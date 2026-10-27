@@ -1,6 +1,7 @@
 package com.example.pamn.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,17 +62,22 @@ fun PhotoThumb(
 /**
  * Trip card for the Explore feed (mockup: title, three thumbnails and time).
  *
+ * The whole card opens the trip detail; only the author row on top opens
+ * the author's profile.
+ *
+ * @param onClick opens the full detail of the trip.
  * @param onAuthorClick navigates to the author's profile.
  */
 @Composable
 fun TripCard(
     trip: Trip,
     author: User?,
+    onClick: () -> Unit,
     onAuthorClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
-        onClick = onAuthorClick,
+        onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
@@ -80,7 +86,10 @@ fun TripCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.clickable(onClick = onAuthorClick),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Avatar(username = author?.username ?: "?", size = 28.dp)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(

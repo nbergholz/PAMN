@@ -1,6 +1,7 @@
 package com.example.pamn.ui.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -21,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,11 +49,13 @@ import com.example.pamn.ui.theme.PAMNTheme
  * Profile screen (mockup page 3), used both for the logged-in user and for
  * other people's profiles.
  *
- * - Header: avatar, username and e-mail.
+ * - Header: avatar, username and e-mail, with the Settings gear on the
+ *   top-right corner of your own profile.
  * - Stats: posts / followers / following. Followers and following open a
  *   dialog listing the users; tapping one opens that user's profile.
  * - On other people's profiles a Follow / Unfollow button is shown.
- * - List of trips with a photo thumbnail on the right.
+ * - List of trips with a photo thumbnail on the right; tapping a trip
+ *   opens its full detail.
  */
 @Composable
 fun ProfileScreen(
@@ -60,15 +65,20 @@ fun ProfileScreen(
     following: List<User>,
     isOwnProfile: Boolean,
     isFollowing: Boolean,
+    darkTheme: Boolean?,
+    onDarkThemeChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onUserClick: (String) -> Unit,
+    onTripClick: (String) -> Unit,
     onToggleFollow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var listToShow by rememberSaveable { mutableStateOf("") }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Top bar: back arrow when browsing someone else's profile.
+        // Top bar: back arrow when browsing someone else's profile,
+        // settings gear on your own profile (top-right, like the mockup).
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -80,6 +90,16 @@ fun ProfileScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back"
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            if (isOwnProfile) {
+                IconButton(onClick = { showSettings = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -162,7 +182,7 @@ fun ProfileScreen(
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(trips, key = { it.id }) { trip ->
-                    TripRow(trip = trip)
+                    TripRow(trip = trip, onClick = { onTripClick(trip.id) })
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 }
             }
@@ -202,6 +222,40 @@ fun ProfileScreen(
             },
             confirmButton = {
                 TextButton(onClick = { listToShow = "" }) { Text("Close") }
+            }
+        )
+    }
+
+    // Settings dialog (gear icon on your own profile).
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("Settings") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Dark mode",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = darkTheme ?: isSystemInDarkTheme(),
+                            onCheckedChange = onDarkThemeChange
+                        )
+                    }
+                    Text(
+                        text = "tripping · version 1.0.0",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSettings = false }) { Text("Close") }
             }
         )
     }
@@ -245,8 +299,11 @@ private fun OwnProfilePreview() {
             following = SampleData.usersByIds(user.followingIds),
             isOwnProfile = true,
             isFollowing = false,
+            darkTheme = false,
+            onDarkThemeChange = {},
             onBack = {},
             onUserClick = {},
+            onTripClick = {},
             onToggleFollow = {}
         )
     }
@@ -264,8 +321,11 @@ private fun OtherProfilePreview() {
             following = SampleData.usersByIds(user.followingIds),
             isOwnProfile = false,
             isFollowing = true,
+            darkTheme = false,
+            onDarkThemeChange = {},
             onBack = {},
             onUserClick = {},
+            onTripClick = {},
             onToggleFollow = {}
         )
     }

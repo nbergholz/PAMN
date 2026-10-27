@@ -21,13 +21,28 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `searchUsers matches usernames ignoring case`() {
+    fun `searchUsers matches the beginning of the username ignoring case`() {
         assertEquals(
             listOf("nicolas"),
             viewModel.searchUsers("nic").map { it.username }
         )
         assertTrue(viewModel.searchUsers("  ").isEmpty())
         assertTrue(viewModel.searchUsers("zzz").isEmpty())
+    }
+
+    @Test
+    fun `searchUsers only matches prefixes so one letter lists them all`() {
+        // Every profile whose username starts with "d".
+        assertEquals(
+            listOf("daniela"),
+            viewModel.searchUsers("d").map { it.username }
+        )
+        assertEquals(
+            listOf("daniela"),
+            viewModel.searchUsers("D").map { it.username }
+        )
+        // "ela" appears inside "daniela" but does not start it.
+        assertTrue(viewModel.searchUsers("ela").isEmpty())
     }
 
     @Test
@@ -41,6 +56,35 @@ class AppViewModelTest {
             viewModel.uiState.value.trips.size,
             viewModel.searchTrips("").size
         )
+    }
+
+    @Test
+    fun `searchTrips also matches prefixes of name place or author`() {
+        // "ath" starts the place "Athens".
+        assertEquals(listOf("Greece"), viewModel.searchTrips("ath").map { it.name })
+        // "d" starts the author "daniela".
+        assertEquals(
+            listOf("Gran Canaria", "Tenerife"),
+            viewModel.searchTrips("d").map { it.name }
+        )
+        // Inside-only matches are rejected.
+        assertTrue(viewModel.searchTrips("ecia").isEmpty())
+    }
+
+    @Test
+    fun `tripById returns the trip with that id`() {
+        assertEquals("Gran Canaria", viewModel.tripById("t_gran_canaria")?.name)
+        assertEquals(null, viewModel.tripById("nope"))
+    }
+
+    @Test
+    fun `setDarkTheme stores the explicit choice from Settings`() {
+        // null means "follow the system setting" until the user chooses.
+        assertEquals(null, viewModel.uiState.value.darkTheme)
+        viewModel.setDarkTheme(true)
+        assertEquals(true, viewModel.uiState.value.darkTheme)
+        viewModel.setDarkTheme(false)
+        assertEquals(false, viewModel.uiState.value.darkTheme)
     }
 
     @Test

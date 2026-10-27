@@ -1,5 +1,6 @@
 package com.example.pamn
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
@@ -24,6 +25,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.pamn.ui.screens.ExploreScreen
 import com.example.pamn.ui.screens.ProfileScreen
+import com.example.pamn.ui.screens.TripDetailScreen
+import com.example.pamn.ui.theme.PAMNTheme
 import com.example.pamn.ui.viewmodel.AppViewModel
 
 /** Navigation routes of the app. */
@@ -31,8 +34,10 @@ object Routes {
     const val EXPLORE = "explore"
     const val PROFILE = "profile"
     const val USER = "user/{userId}"
+    const val TRIP = "trip/{tripId}"
 
     fun user(userId: String) = "user/$userId"
+    fun trip(tripId: String) = "trip/$tripId"
 }
 
 private data class BottomTab(
@@ -49,8 +54,11 @@ private val bottomTabs = listOf(
 
 /**
  * Root of the UI: bottom navigation with the two tabs of the current
- * scope (Friends/Explore and Profile) plus the detail route used to open
- * other people's profiles.
+ * scope (Friends/Explore and Profile) plus the detail routes used to open
+ * other people's profiles and the full content of a trip.
+ *
+ * It also applies the app theme, honouring the dark-mode choice made in
+ * Settings ([AppViewModel.setDarkTheme]).
  */
 @Composable
 fun PamnApp(viewModel: AppViewModel = viewModel()) {
@@ -59,76 +67,110 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            PamnBottomBar(currentRoute = currentRoute) { route ->
-                navController.navigate(route) {
-                    popUpTo(navController.graph.findStartDestination().id) {
-                        saveState = true
+    PAMNTheme(darkTheme = state.darkTheme ?: isSystemInDarkTheme()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                PamnBottomBar(currentRoute = currentRoute) { route ->
+                    navController.navigate(route) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
                     }
-                    launchSingleTop = true
-                    restoreState = true
                 }
             }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = Routes.EXPLORE,
-            modifier = Modifier.padding(innerPadding)
-        ) {
-            composable(Routes.EXPLORE) {
-                ExploreScreen(
-                    query = state.query,
-                    onQueryChange = viewModel::onSearchQuery,
-                    people = viewModel.searchUsers(state.query),
-                    trips = viewModel.searchTrips(state.query),
-                    users = state.users,
-                    onUserClick = { userId ->
-                        navController.navigate(Routes.user(userId))
-                    }
-                )
-            }
-
-            composable(Routes.PROFILE) {
-                val me = viewModel.currentUser()
-                if (me != null) {
-                    ProfileScreen(
-                        user = me,
-                        trips = viewModel.tripsOf(me.id),
-                        followers = viewModel.usersByIds(me.followerIds),
-                        following = viewModel.usersByIds(me.followingIds),
-                        isOwnProfile = true,
-                        isFollowing = false,
-                        onBack = { navController.popBackStack() },
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = Routes.EXPLORE,
+                modifier = Modifier.padding(innerPadding)
+            ) {
+                composable(Routes.EXPLORE) {
+                    ExploreScreen(
+                        query = state.query,
+                        onQueryChange = viewModel::onSearchQuery,
+                        people = viewModel.searchUsers(state.query),
+                        trips = viewModel.searchTrips(state.query),
+                        users = state.users,
                         onUserClick = { userId ->
                             navController.navigate(Routes.user(userId))
                         },
-                        onToggleFollow = {}
+                        onTripClick = { tripId ->
+                            navController.navigate(Routes.trip(tripId))
+                        }
                     )
                 }
-            }
 
-            composable(Routes.USER) { entry ->
-                val userId = entry.arguments?.getString("userId") ?: state.currentUserId
-                val user = viewModel.userById(userId)
-                if (user != null) {
-                    ProfileScreen(
-                        user = user,
-                        trips = viewModel.tripsOf(user.id),
-                        followers = viewModel.usersByIds(user.followerIds),
-                        following = viewModel.usersByIds(user.followingIds),
-                        isOwnProfile = false,
-                        isFollowing = viewModel.isFollowing(user.id),
-                        onBack = { navController.popBackStack() },
-                        onUserClick = { otherId ->
-                            if (otherId != user.id) {
-                                navController.navigate(Routes.user(otherId))
+                composable(Routes.PROFILE) {
+                    val me = viewModel.currentUser()
+                    if (me != null) {
+                        ProfileScreen(
+                            user = me,
+                            trips = viewModel.tripsOf(me.id),
+                            followers = viewModel.usersByIds(me.followerIds),
+                            following = viewModel.usersByIds(me.followingIds),
+                            isOwnProfile = true,
+                            isFollowing = false,
+                            darkTheme = state.darkTheme,
+                            onDarkThemeChange = viewModel::setDarkTheme,
+                            onBack = { navController.popBackStack() },
+                            onUserClick = { userId ->
+                                navController.navigate(Routes.user(userId))
+                            },
+                            onTripClick = { tripId ->
+                                navController.navigate(Routes.trip(tripId))
+                            },
+                            onToggleFollow = {}
+                        )
+                    }
+                }
+
+                composable(Routes.USER) { entry ->
+                    val userId = entry.arguments?.getString("userId") ?: state.currentUserId
+                    val user = viewModel.userById(userId)
+                    if (user != null) {
+                        ProfileScreen(
+                            user = user,
+                            trips = viewModel.tripsOf(user.id),
+                            followers = viewModel.usersByIds(user.followerIds),
+                            following = viewModel.usersByIds(user.followingIds),
+                            isOwnProfile = false,
+                            isFollowing = viewModel.isFollowing(user.id),
+                            darkTheme = state.darkTheme,
+                            onDarkThemeChange = viewModel::setDarkTheme,
+                            onBack = { navController.popBackStack() },
+                            onUserClick = { otherId ->
+                                if (otherId != user.id) {
+                                    navController.navigate(Routes.user(otherId))
+                                }
+                            },
+                            onTripClick = { tripId ->
+                                navController.navigate(Routes.trip(tripId))
+                            },
+                            onToggleFollow = { viewModel.toggleFollow(user.id) }
+                        )
+                    }
+                }
+
+                composable(Routes.TRIP) { entry ->
+                    val tripId = entry.arguments?.getString("tripId")
+                    val trip = tripId?.let { viewModel.tripById(it) }
+                    if (trip != null) {
+                        TripDetailScreen(
+                            trip = trip,
+                            author = viewModel.userById(trip.authorId),
+                            onBack = { navController.popBackStack() },
+                            onAuthorClick = {
+                                if (trip.authorId != state.currentUserId) {
+                                    navController.navigate(Routes.user(trip.authorId))
+                                } else {
+                                    navController.navigate(Routes.PROFILE)
+                                }
                             }
-                        },
-                        onToggleFollow = { viewModel.toggleFollow(user.id) }
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -142,13 +184,15 @@ private fun PamnBottomBar(
 ) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
         bottomTabs.forEach { tab ->
-            val selected = when (tab.route) {
-                Routes.EXPLORE -> currentRoute == Routes.EXPLORE
-                else -> currentRoute == Routes.PROFILE ||
-                    currentRoute?.startsWith("user/") == true
+            // Detail screens (a trip) keep no tab highlighted.
+            val selectedRoute = when {
+                currentRoute == Routes.EXPLORE -> Routes.EXPLORE
+                currentRoute == Routes.PROFILE ||
+                    currentRoute?.startsWith("user/") == true -> Routes.PROFILE
+                else -> null
             }
             NavigationBarItem(
-                selected = selected,
+                selected = selectedRoute == tab.route,
                 onClick = { onNavigate(tab.route) },
                 icon = {
                     Icon(

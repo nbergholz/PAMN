@@ -1,5 +1,6 @@
 package com.example.pamn.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,16 +23,18 @@ import com.example.pamn.data.model.Trip
 
 /**
  * Compact trip row for the list of a profile (mockup: name on the left,
- * photo thumbnail on the right).
+ * photo thumbnail on the right). Tapping it opens the trip detail.
  */
 @Composable
 fun TripRow(
     trip: Trip,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

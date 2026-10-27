@@ -35,25 +35,37 @@ class AppViewModel : ViewModel() {
 
     fun currentUser(): User? = userById(_uiState.value.currentUserId)
 
+    fun tripById(id: String): Trip? = _uiState.value.trips.find { it.id == id }
+
     // --- Search (Explore tab) ---
 
     fun onSearchQuery(query: String) = _uiState.update { it.copy(query = query) }
 
+    /**
+     * Users whose username *starts with* [query], ignoring case.
+     * Runs on every keystroke, so the results update reactively while typing.
+     */
     fun searchUsers(query: String): List<User> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        return _uiState.value.users.filter { it.username.contains(q, ignoreCase = true) }
+        return _uiState.value.users.filter { it.username.startsWith(q, ignoreCase = true) }
     }
 
+    /** Trips whose title, place or author's username starts with [query]. */
     fun searchTrips(query: String): List<Trip> {
         val q = query.trim()
         if (q.isEmpty()) return _uiState.value.trips
         return _uiState.value.trips.filter { trip ->
-            trip.name.contains(q, ignoreCase = true) ||
-                trip.place.contains(q, ignoreCase = true) ||
-                usernameOf(trip.authorId).contains(q, ignoreCase = true)
+            trip.name.startsWith(q, ignoreCase = true) ||
+                trip.place.startsWith(q, ignoreCase = true) ||
+                usernameOf(trip.authorId).startsWith(q, ignoreCase = true)
         }
     }
+
+    // --- Settings ---
+
+    /** Explicit dark-mode choice from the Settings dialog. */
+    fun setDarkTheme(enabled: Boolean) = _uiState.update { it.copy(darkTheme = enabled) }
 
     // --- Follow / unfollow ---
 

@@ -32,10 +32,13 @@ data class Trip(
  * Global UI state exposed by [com.example.pamn.ui.viewmodel.AppViewModel].
  *
  * @param query current text of the search bar in the Explore tab.
+ * @param darkTheme dark-mode choice from Settings; `null` means "follow the
+ *   system setting" until the user picks one explicitly.
  */
 data class AppUiState(
     val currentUserId: String,
     val users: List<User>,
     val trips: List<Trip>,
-    val query: String = ""
+    val query: String = "",
+    val darkTheme: Boolean? = null
 )

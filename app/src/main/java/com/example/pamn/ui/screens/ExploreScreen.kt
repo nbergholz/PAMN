@@ -1,7 +1,7 @@
 package com.example.pamn.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,8 +36,12 @@ import com.example.pamn.ui.theme.PAMNTheme
  * Explore / Friends tab (mockups pages 1 and 4): a search bar
  * "Search user or location" on top of the feed with the latest trips.
  *
+ * Everything lives in a single [LazyColumn] so the whole screen scrolls
+ * smoothly; the search bar is a sticky header that stays pinned while the
+ * feed moves underneath it.
+ *
  * The screen is stateless: the query, the filtered people and the filtered
- * trips come from the ViewModel, so the composable is easy to preview and test.
+ * trips come from the ViewModel, so results update on every keystroke.
  */
 @Composable
 fun ExploreScreen(
@@ -47,66 +51,70 @@ fun ExploreScreen(
     trips: List<Trip>,
     users: List<User>,
     onUserClick: (String) -> Unit,
+    onTripClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val searching = query.isNotBlank()
 
-    Column(modifier = modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            placeholder = { Text("Search user or location") },
-            leadingIcon = {
-                Icon(imageVector = Icons.Filled.Search, contentDescription = "Search")
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(24.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline
-            )
-        )
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (searching && people.isNotEmpty()) {
-                item(key = "header-people") { SectionHeader("People") }
-                items(people, key = { "person-${it.id}" }) { user ->
-                    UserRow(user = user, onClick = { onUserClick(user.id) })
-                }
-            }
-
-            if (searching && trips.isNotEmpty()) {
-                item(key = "header-trips") { SectionHeader("Trips") }
-            }
-
-            if (!searching) {
-                item(key = "header-latest") { SectionHeader("Latest trips") }
-            }
-
-            items(trips, key = { "trip-${it.id}" }) { trip ->
-                TripCard(
-                    trip = trip,
-                    author = users.find { it.id == trip.authorId },
-                    onAuthorClick = { onUserClick(trip.authorId) }
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Search bar pinned at the top while the feed scrolls below it.
+        stickyHeader(key = "search") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(bottom = 8.dp),
+                placeholder = { Text("Search user or location") },
+                leadingIcon = {
+                    Icon(imageVector = Icons.Filled.Search, contentDescription = "Search")
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
                 )
-            }
+            )
+        }
 
-            if (trips.isEmpty() && (!searching || people.isEmpty())) {
-                item(key = "empty") {
-                    EmptyState(
-                        if (searching) "No results for \"$query\""
-                        else "No trips yet. Share your first one!"
-                    )
-                }
+        if (searching && people.isNotEmpty()) {
+            item(key = "header-people") { SectionHeader("People") }
+            items(people, key = { "person-${it.id}" }) { user ->
+                UserRow(user = user, onClick = { onUserClick(user.id) })
+            }
+        }
+
+        if (searching && trips.isNotEmpty()) {
+            item(key = "header-trips") { SectionHeader("Trips") }
+        }
+
+        if (!searching) {
+            item(key = "header-latest") { SectionHeader("Latest trips") }
+        }
+
+        items(trips, key = { "trip-${it.id}" }) { trip ->
+            TripCard(
+                trip = trip,
+                author = users.find { it.id == trip.authorId },
+                onClick = { onTripClick(trip.id) },
+                onAuthorClick = { onUserClick(trip.authorId) }
+            )
+        }
+
+        if (trips.isEmpty() && (!searching || people.isEmpty())) {
+            item(key = "empty") {
+                EmptyState(
+                    if (searching) "No results for \"$query\""
+                    else "No trips yet. Share your first one!"
+                )
             }
         }
     }
@@ -135,7 +143,8 @@ private fun ExploreScreenPreview() {
             people = emptyList(),
             trips = SampleData.trips,
             users = SampleData.users,
-            onUserClick = {}
+            onUserClick = {},
+            onTripClick = {}
         )
     }
 }
@@ -145,12 +154,13 @@ private fun ExploreScreenPreview() {
 private fun ExploreScreenSearchingPreview() {
     PAMNTheme {
         ExploreScreen(
-            query = "ni",
+            query = "d",
             onQueryChange = {},
-            people = listOf(SampleData.users[1]),
-            trips = SampleData.trips.filter { it.authorId == "u_nicolas" },
+            people = SampleData.users.filter { it.username.startsWith("d") },
+            trips = SampleData.trips.filter { it.authorId == "u_daniela" },
             users = SampleData.users,
-            onUserClick = {}
+            onUserClick = {},
+            onTripClick = {}
         )
     }
 }
