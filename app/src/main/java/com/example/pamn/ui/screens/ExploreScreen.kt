@@ -1,0 +1,156 @@
+package com.example.pamn.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.example.pamn.data.SampleData
+import com.example.pamn.data.model.Trip
+import com.example.pamn.data.model.User
+import com.example.pamn.ui.components.EmptyState
+import com.example.pamn.ui.components.TripCard
+import com.example.pamn.ui.components.UserRow
+import com.example.pamn.ui.theme.PAMNTheme
+
+/**
+ * Explore / Friends tab (mockups pages 1 and 4): a search bar
+ * "Search user or location" on top of the feed with the latest trips.
+ *
+ * The screen is stateless: the query, the filtered people and the filtered
+ * trips come from the ViewModel, so the composable is easy to preview and test.
+ */
+@Composable
+fun ExploreScreen(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    people: List<User>,
+    trips: List<Trip>,
+    users: List<User>,
+    onUserClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val searching = query.isNotBlank()
+
+    Column(modifier = modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            placeholder = { Text("Search user or location") },
+            leadingIcon = {
+                Icon(imageVector = Icons.Filled.Search, contentDescription = "Search")
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline
+            )
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (searching && people.isNotEmpty()) {
+                item(key = "header-people") { SectionHeader("People") }
+                items(people, key = { "person-${it.id}" }) { user ->
+                    UserRow(user = user, onClick = { onUserClick(user.id) })
+                }
+            }
+
+            if (searching && trips.isNotEmpty()) {
+                item(key = "header-trips") { SectionHeader("Trips") }
+            }
+
+            if (!searching) {
+                item(key = "header-latest") { SectionHeader("Latest trips") }
+            }
+
+            items(trips, key = { "trip-${it.id}" }) { trip ->
+                TripCard(
+                    trip = trip,
+                    author = users.find { it.id == trip.authorId },
+                    onAuthorClick = { onUserClick(trip.authorId) }
+                )
+            }
+
+            if (trips.isEmpty() && (!searching || people.isEmpty())) {
+                item(key = "empty") {
+                    EmptyState(
+                        if (searching) "No results for \"$query\""
+                        else "No trips yet. Share your first one!"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun ExploreScreenPreview() {
+    PAMNTheme {
+        ExploreScreen(
+            query = "",
+            onQueryChange = {},
+            people = emptyList(),
+            trips = SampleData.trips,
+            users = SampleData.users,
+            onUserClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun ExploreScreenSearchingPreview() {
+    PAMNTheme {
+        ExploreScreen(
+            query = "ni",
+            onQueryChange = {},
+            people = listOf(SampleData.users[1]),
+            trips = SampleData.trips.filter { it.authorId == "u_nicolas" },
+            users = SampleData.users,
+            onUserClick = {}
+        )
+    }
+}
