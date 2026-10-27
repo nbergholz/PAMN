@@ -9,7 +9,9 @@ data class User(
     val followerIds: List<String> = emptyList(),
     val followingIds: List<String> = emptyList(),
     /** Private profiles are only visible to their followers. */
-    val isPrivate: Boolean = false
+    val isPrivate: Boolean = false,
+    /** Users that asked to follow this profile and wait for an answer. */
+    val pendingFollowerRequestIds: List<String> = emptyList()
 )
 
 /** Photo attached to a trip. */

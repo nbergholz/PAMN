@@ -120,7 +120,10 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                             navController.navigate(Routes.trip(tripId))
                         },
                         onToggleFollow = {},
-                        onSettingsClick = { navController.navigate(Routes.SETTINGS) }
+                        onSettingsClick = { navController.navigate(Routes.SETTINGS) },
+                        pendingRequests = viewModel.pendingRequestsForMe(),
+                        onAcceptRequest = viewModel::acceptFollowRequest,
+                        onDeclineRequest = viewModel::declineFollowRequest
                     )
                 }
             }
@@ -139,6 +142,7 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                         isOwnProfile = false,
                         isFollowing = viewModel.isFollowing(user.id),
                         isContentLocked = !viewModel.canSeeProfileContent(user.id),
+                        isRequestPending = viewModel.hasPendingRequest(user.id),
                         onBack = { navController.popBackStack() },
                         onUserClick = { otherId ->
                             if (otherId != user.id) {
@@ -149,7 +153,8 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                             navController.navigate(Routes.trip(tripId))
                         },
                         onToggleFollow = { viewModel.toggleFollow(user.id) },
-                        onSettingsClick = { navController.navigate(Routes.SETTINGS) }
+                        onSettingsClick = { navController.navigate(Routes.SETTINGS) },
+                        onCancelRequest = { viewModel.cancelFollowRequest(user.id) }
                     )
                 }
             }
@@ -174,7 +179,9 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
             }
 
             composable(Routes.SETTINGS) {
-                val me = viewModel.currentUser()
+                // Read from the collected state (not uiState.value) so the
+                // private/public switch recomposes as soon as it is tapped.
+                val me = state.users.find { it.id == state.currentUserId }
                 if (me != null) {
                     SettingsScreen(
                         user = me,

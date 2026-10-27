@@ -129,41 +129,85 @@ class AppViewModel : ViewModel() {
             ?.contains(ownerId) == true
     }
 
-    // --- Follow / unfollow ---
+    // --- Follow / unfollow / follow requests ---
+
+    private fun updateUser(id: String, transform: (User) -> User) {
+        _uiState.update { s ->
+            s.copy(users = s.users.map { if (it.id == id) transform(it) else it })
+        }
+    }
 
     fun isFollowing(targetId: String): Boolean {
         val me = currentUser() ?: return false
         return me.followingIds.contains(targetId)
     }
 
+    /**
+     * Follow button action:
+     * - if you already follow [targetId], unfollows immediately;
+     * - public profiles are followed immediately;
+     * - private profiles receive a follow *request* that their owner must
+     *   accept before you become a follower.
+     */
     fun toggleFollow(targetId: String) {
         val state = _uiState.value
-        if (targetId == state.currentUserId) return
-        val me = state.users.find { it.id == state.currentUserId } ?: return
+        val meId = state.currentUserId
+        if (targetId == meId) return
+        val me = state.users.find { it.id == meId } ?: return
         val target = state.users.find { it.id == targetId } ?: return
 
-        val nowFollowing = !me.followingIds.contains(targetId)
-        val updatedMe = if (nowFollowing) {
-            me.copy(followingIds = me.followingIds + targetId)
-        } else {
-            me.copy(followingIds = me.followingIds - targetId)
+        if (me.followingIds.contains(targetId)) {
+            updateUser(meId) { it.copy(followingIds = it.followingIds - targetId) }
+            updateUser(targetId) { it.copy(followerIds = it.followerIds - meId) }
+            return
         }
-        val updatedTarget = if (nowFollowing) {
-            target.copy(followerIds = target.followerIds + state.currentUserId)
-        } else {
-            target.copy(followerIds = target.followerIds - state.currentUserId)
-        }
-
-        _uiState.update { s ->
-            s.copy(
-                users = s.users.map { user ->
-                    when (user.id) {
-                        state.currentUserId -> updatedMe
-                        targetId -> updatedTarget
-                        else -> user
-                    }
+        if (target.isPrivate) {
+            if (!target.pendingFollowerRequestIds.contains(meId)) {
+                updateUser(targetId) {
+                    it.copy(pendingFollowerRequestIds = it.pendingFollowerRequestIds + meId)
                 }
+            }
+            return
+        }
+        updateUser(meId) { it.copy(followingIds = me.followingIds + targetId) }
+        updateUser(targetId) { it.copy(followerIds = target.followerIds + meId) }
+    }
+
+    /** True while the logged-in user's request on [targetId] waits for an answer. */
+    fun hasPendingRequest(targetId: String): Boolean =
+        userById(targetId)
+            ?.pendingFollowerRequestIds
+            ?.contains(_uiState.value.currentUserId) == true
+
+    /** Withdraws a follow request that has not been answered yet. */
+    fun cancelFollowRequest(targetId: String) {
+        val meId = _uiState.value.currentUserId
+        updateUser(targetId) {
+            it.copy(pendingFollowerRequestIds = it.pendingFollowerRequestIds - meId)
+        }
+    }
+
+    /** Users that asked to follow the logged-in user, in order. */
+    fun pendingRequestsForMe(): List<User> =
+        usersByIds(currentUser()?.pendingFollowerRequestIds ?: emptyList())
+
+    /** Accepts a request: the requester starts following the logged-in user. */
+    fun acceptFollowRequest(requesterId: String) {
+        val meId = _uiState.value.currentUserId
+        updateUser(meId) {
+            it.copy(
+                pendingFollowerRequestIds = it.pendingFollowerRequestIds - requesterId,
+                followerIds = it.followerIds + requesterId
             )
+        }
+        updateUser(requesterId) { it.copy(followingIds = it.followingIds + meId) }
+    }
+
+    /** Rejects a request without connecting the two users. */
+    fun declineFollowRequest(requesterId: String) {
+        val meId = _uiState.value.currentUserId
+        updateUser(meId) {
+            it.copy(pendingFollowerRequestIds = it.pendingFollowerRequestIds - requesterId)
         }
     }
 }

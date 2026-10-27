@@ -3,11 +3,11 @@ package com.example.pamn.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -24,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,9 +55,14 @@ import com.example.pamn.ui.theme.PAMNTheme
  *
  * - Header: avatar, username and e-mail, with the Settings gear on the
  *   top-right corner of your own profile (opens [SettingsScreen]).
+ * - Everything below the top bar lives in a single [LazyColumn], so the
+ *   whole profile scrolls when there are many trips.
  * - Stats: posts / followers / following. Followers and following open a
  *   dialog listing the users; tapping one opens that user's profile.
- * - On other people's profiles a Follow / Unfollow button is shown.
+ * - Follow requests ([pendingRequests]): a banner on your own profile to
+ *   accept or decline who can see your posts.
+ * - On other people's profiles the button shows Follow, Unfollow or
+ *   Requested (private profiles answer with a request you can cancel).
  * - When the profile is private and the visitor does not follow it, the
  *   stats and the trips are replaced by a lock notice ([isContentLocked]).
  * - List of trips with a photo thumbnail on the right; tapping a trip
@@ -74,9 +82,15 @@ fun ProfileScreen(
     onTripClick: (String) -> Unit,
     onToggleFollow: () -> Unit,
     onSettingsClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pendingRequests: List<User> = emptyList(),
+    isRequestPending: Boolean = false,
+    onAcceptRequest: (String) -> Unit = {},
+    onDeclineRequest: (String) -> Unit = {},
+    onCancelRequest: () -> Unit = {}
 ) {
     var listToShow by rememberSaveable { mutableStateOf("") }
+    var showRequests by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Top bar: back arrow when browsing someone else's profile,
@@ -107,87 +121,118 @@ fun ProfileScreen(
             }
         }
 
-        // Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            Avatar(username = user.username, size = 64.dp)
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = user.username,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = user.email,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // Stats: posts / followers / following.
-        // A locked (private, not followed) profile only shows the notice.
-        if (isContentLocked) {
-            PrivateProfileNotice()
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                StatItem(count = trips.size, label = "posts")
-                StatItem(
-                    count = followers.size,
-                    label = "followers",
-                    onClick = { listToShow = "followers" }
-                )
-                StatItem(
-                    count = following.size,
-                    label = "following",
-                    onClick = { listToShow = "following" }
-                )
-            }
-        }
-
-        // Follow / unfollow (only on other people's profiles)
-        if (!isOwnProfile) {
-            Spacer(modifier = Modifier.height(4.dp))
-            if (isFollowing) {
-                OutlinedButton(
-                    onClick = onToggleFollow,
+            // Header
+            item(key = "header") {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Unfollow")
-                }
-            } else {
-                Button(
-                    onClick = onToggleFollow,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Text("Follow")
+                    Avatar(username = user.username, size = 64.dp)
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = user.username,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = user.email,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-        }
 
-        // Trips (hidden on locked profiles)
-        if (!isContentLocked) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            if (trips.isEmpty()) {
-                EmptyState(message = "No trips yet")
-            } else {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+            // Follow requests banner (only on your own profile)
+            if (isOwnProfile && pendingRequests.isNotEmpty()) {
+                item(key = "requests") {
+                    FollowRequestsBanner(
+                        count = pendingRequests.size,
+                        onClick = { showRequests = true }
+                    )
+                }
+            }
+
+            // Stats: posts / followers / following.
+            // A locked (private, not followed) profile only shows the notice.
+            item(key = "stats") {
+                if (isContentLocked) {
+                    PrivateProfileNotice()
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        StatItem(count = trips.size, label = "posts")
+                        StatItem(
+                            count = followers.size,
+                            label = "followers",
+                            onClick = { listToShow = "followers" }
+                        )
+                        StatItem(
+                            count = following.size,
+                            label = "following",
+                            onClick = { listToShow = "following" }
+                        )
+                    }
+                }
+            }
+
+            // Follow / unfollow / requested (only on other people's profiles)
+            if (!isOwnProfile) {
+                item(key = "follow") {
+                    Spacer(modifier = Modifier.size(4.dp))
+                    when {
+                        isFollowing -> OutlinedButton(
+                            onClick = onToggleFollow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Text("Unfollow")
+                        }
+
+                        isRequestPending -> OutlinedButton(
+                            onClick = onCancelRequest,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Text("Requested")
+                        }
+
+                        else -> Button(
+                            onClick = onToggleFollow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Text("Follow")
+                        }
+                    }
+                }
+            }
+
+            // Trips (hidden on locked profiles)
+            if (!isContentLocked) {
+                item(key = "divider") {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
+                if (trips.isEmpty()) {
+                    item(key = "empty") {
+                        EmptyState(message = "No trips yet")
+                    }
+                } else {
                     items(trips, key = { it.id }) { trip ->
                         TripRow(trip = trip, onClick = { onTripClick(trip.id) })
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -195,6 +240,46 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+
+    // Follow requests dialog (accept / decline who can see your posts)
+    if (showRequests && pendingRequests.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showRequests = false },
+            title = { Text("Follow requests") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    pendingRequests.forEach { requester ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Avatar(username = requester.username, size = 36.dp)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = requester.username,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { onDeclineRequest(requester.id) }
+                                ) {
+                                    Text("Decline")
+                                }
+                                Button(onClick = { onAcceptRequest(requester.id) }) {
+                                    Text("Accept")
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRequests = false }) { Text("Close") }
+            }
+        )
     }
 
     // Followers / following dialog
@@ -232,6 +317,57 @@ fun ProfileScreen(
                 TextButton(onClick = { listToShow = "" }) { Text("Close") }
             }
         )
+    }
+}
+
+/**
+ * Banner shown on your own profile when people are waiting for your
+ * answer to follow you. Opens the accept / decline dialog.
+ */
+@Composable
+private fun FollowRequestsBanner(count: Int, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PersonAdd,
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = if (count == 1) "1 follow request"
+                    else "$count follow requests",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Accept or decline the people who want to follow you",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
     }
 }
 
@@ -309,7 +445,8 @@ private fun OwnProfilePreview() {
             onUserClick = {},
             onTripClick = {},
             onToggleFollow = {},
-            onSettingsClick = {}
+            onSettingsClick = {},
+            pendingRequests = SampleData.usersByIds(user.pendingFollowerRequestIds)
         )
     }
 }
@@ -353,7 +490,8 @@ private fun LockedProfilePreview() {
             onUserClick = {},
             onTripClick = {},
             onToggleFollow = {},
-            onSettingsClick = {}
+            onSettingsClick = {},
+            isRequestPending = true
         )
     }
 }

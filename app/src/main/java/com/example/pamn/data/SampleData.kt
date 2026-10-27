@@ -22,7 +22,9 @@ object SampleData {
             username = "daniela",
             email = "daniela.melian102@alu.ulpgc.es",
             followerIds = listOf("u_nicolas", "u_lucia", "u_mark"),
-            followingIds = listOf("u_nicolas", "u_sofia")
+            followingIds = listOf("u_nicolas", "u_sofia"),
+            // pablo and eva asked to follow her, waiting for an answer.
+            pendingFollowerRequestIds = listOf("u_pablo", "u_eva")
         ),
         User(
             id = "u_nicolas",
@@ -44,7 +46,7 @@ object SampleData {
             email = "mark@example.com",
             followerIds = listOf("u_nicolas"),
             followingIds = listOf("u_nicolas"),
-            // Private demo profile: invisible to people who do not follow him.
+            // Private demo profile: following him requires an accepted request.
             isPrivate = true
         ),
         User(
@@ -53,6 +55,16 @@ object SampleData {
             email = "sofia@example.com",
             followerIds = listOf("u_daniela"),
             followingIds = listOf("u_daniela", "u_nicolas")
+        ),
+        User(
+            id = "u_pablo",
+            username = "pablo_trip",
+            email = "pablo@example.com"
+        ),
+        User(
+            id = "u_eva",
+            username = "eva.wild",
+            email = "eva@example.com"
         )
     )
 
@@ -116,6 +128,46 @@ object SampleData {
             date = "18/10/2025",
             photos = listOf(photo("to1"), photo("to2")),
             description = "Neon nights in Shibuya."
+        ),
+        Trip(
+            id = "t_kyoto",
+            name = "Kyoto",
+            place = "Japan",
+            authorId = "u_pablo",
+            time = "18:20",
+            date = "18/12/2025",
+            photos = listOf(photo("ky1"), photo("ky2")),
+            description = "Bamboo forests and quiet temples."
+        ),
+        Trip(
+            id = "t_berlin",
+            name = "Berlin",
+            place = "Germany",
+            authorId = "u_nicolas",
+            time = "11:00",
+            date = "05/10/2025",
+            photos = listOf(photo("be1"), photo("be2")),
+            description = "Cold autumn walk by the Spree."
+        ),
+        Trip(
+            id = "t_amsterdam",
+            name = "Amsterdam",
+            place = "Netherlands",
+            authorId = "u_lucia",
+            time = "16:40",
+            date = "20/01/2026",
+            photos = listOf(photo("am1"), photo("am2")),
+            description = "Canals at golden hour."
+        ),
+        Trip(
+            id = "t_santorini",
+            name = "Santorini",
+            place = "Oia",
+            authorId = "u_sofia",
+            time = "07:15",
+            date = "25/09/2025",
+            photos = listOf(photo("sa1"), photo("sa2")),
+            description = "White houses and blue domes."
         )
     )
 

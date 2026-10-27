@@ -109,20 +109,57 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `private profiles are only visible to their followers`() {
+    fun `private profiles only open after an accepted follow request`() {
         // mark is private and the current user does not follow him.
         assertFalse(viewModel.canSeeProfileContent("u_mark"))
         assertTrue(viewModel.searchTrips("").none { it.authorId == "u_mark" })
 
-        // Following him unlocks his posts and his profile.
+        // Following a private profile sends a request instead of following.
         viewModel.toggleFollow("u_mark")
-        assertTrue(viewModel.canSeeProfileContent("u_mark"))
-        assertTrue(viewModel.searchTrips("").any { it.authorId == "u_mark" })
+        assertTrue(viewModel.hasPendingRequest("u_mark"))
+        assertFalse(viewModel.isFollowing("u_mark"))
+        assertFalse(viewModel.canSeeProfileContent("u_mark"))
+
+        // Cancelling the request leaves everything as it was.
+        viewModel.cancelFollowRequest("u_mark")
+        assertFalse(viewModel.hasPendingRequest("u_mark"))
+        assertFalse(viewModel.isFollowing("u_mark"))
 
         // Your own profile is always visible to you.
         viewModel.setProfilePrivate(true)
         assertTrue(viewModel.canSeeProfileContent(viewModel.uiState.value.currentUserId))
         assertTrue(viewModel.canSeeProfileContent("u_daniela"))
+    }
+
+    @Test
+    fun `follow requests connect the users only when accepted`() {
+        // The sample data gives daniela requests from pablo and eva.
+        assertEquals(
+            listOf("pablo_trip", "eva.wild"),
+            viewModel.pendingRequestsForMe().map { it.username }
+        )
+
+        // Declining does not connect anyone.
+        viewModel.declineFollowRequest("u_eva")
+        assertEquals(listOf("pablo_trip"), viewModel.pendingRequestsForMe().map { it.username })
+        assertFalse(viewModel.userById("u_eva")!!.followingIds.contains("u_daniela"))
+        assertFalse(viewModel.currentUser()!!.followerIds.contains("u_eva"))
+
+        // Accepting makes the requester follow the logged-in user.
+        viewModel.acceptFollowRequest("u_pablo")
+        assertTrue(viewModel.pendingRequestsForMe().isEmpty())
+        assertTrue(viewModel.userById("u_pablo")!!.followingIds.contains("u_daniela"))
+        assertTrue(viewModel.currentUser()!!.followerIds.contains("u_pablo"))
+    }
+
+    @Test
+    fun `public profiles are still followed instantly`() {
+        // pablo is public and is not followed yet, so no request is needed.
+        val target = "u_pablo"
+        assertFalse(viewModel.hasPendingRequest(target))
+        viewModel.toggleFollow(target)
+        assertTrue(viewModel.isFollowing(target))
+        assertFalse(viewModel.hasPendingRequest(target))
     }
 
     @Test
