@@ -100,7 +100,9 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
             }
 
             composable(Routes.PROFILE) {
-                val me = viewModel.currentUser()
+                // Reading state.users here subscribes this destination to the
+                // StateFlow, so the screen refreshes whenever it changes.
+                val me = state.users.find { it.id == state.currentUserId }
                 if (me != null) {
                     ProfileScreen(
                         user = me,
@@ -125,7 +127,9 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
 
             composable(Routes.USER) { entry ->
                 val userId = entry.arguments?.getString("userId") ?: state.currentUserId
-                val user = viewModel.userById(userId)
+                // Derived from the collected state on purpose: this is what
+                // makes Follow / Unfollow and the private lock re-compose.
+                val user = state.users.find { it.id == userId }
                 if (user != null) {
                     ProfileScreen(
                         user = user,
@@ -152,7 +156,7 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
 
             composable(Routes.TRIP) { entry ->
                 val tripId = entry.arguments?.getString("tripId")
-                val trip = tripId?.let { viewModel.tripById(it) }
+                val trip = state.trips.find { it.id == tripId }
                 if (trip != null) {
                     TripDetailScreen(
                         trip = trip,
