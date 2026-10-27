@@ -1,7 +1,6 @@
 package com.example.pamn.ui.screens
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,11 +9,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -23,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.pamn.data.SampleData
@@ -50,10 +51,12 @@ import com.example.pamn.ui.theme.PAMNTheme
  * other people's profiles.
  *
  * - Header: avatar, username and e-mail, with the Settings gear on the
- *   top-right corner of your own profile.
+ *   top-right corner of your own profile (opens [SettingsScreen]).
  * - Stats: posts / followers / following. Followers and following open a
  *   dialog listing the users; tapping one opens that user's profile.
  * - On other people's profiles a Follow / Unfollow button is shown.
+ * - When the profile is private and the visitor does not follow it, the
+ *   stats and the trips are replaced by a lock notice ([isContentLocked]).
  * - List of trips with a photo thumbnail on the right; tapping a trip
  *   opens its full detail.
  */
@@ -65,16 +68,15 @@ fun ProfileScreen(
     following: List<User>,
     isOwnProfile: Boolean,
     isFollowing: Boolean,
-    darkTheme: Boolean?,
-    onDarkThemeChange: (Boolean) -> Unit,
+    isContentLocked: Boolean,
     onBack: () -> Unit,
     onUserClick: (String) -> Unit,
     onTripClick: (String) -> Unit,
     onToggleFollow: () -> Unit,
+    onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var listToShow by rememberSaveable { mutableStateOf("") }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Top bar: back arrow when browsing someone else's profile,
@@ -95,7 +97,7 @@ fun ProfileScreen(
             }
             Spacer(modifier = Modifier.weight(1f))
             if (isOwnProfile) {
-                IconButton(onClick = { showSettings = true }) {
+                IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = Icons.Filled.Settings,
                         contentDescription = "Settings",
@@ -129,24 +131,29 @@ fun ProfileScreen(
             }
         }
 
-        // Stats: posts / followers / following
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            StatItem(count = trips.size, label = "posts")
-            StatItem(
-                count = followers.size,
-                label = "followers",
-                onClick = { listToShow = "followers" }
-            )
-            StatItem(
-                count = following.size,
-                label = "following",
-                onClick = { listToShow = "following" }
-            )
+        // Stats: posts / followers / following.
+        // A locked (private, not followed) profile only shows the notice.
+        if (isContentLocked) {
+            PrivateProfileNotice()
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                StatItem(count = trips.size, label = "posts")
+                StatItem(
+                    count = followers.size,
+                    label = "followers",
+                    onClick = { listToShow = "followers" }
+                )
+                StatItem(
+                    count = following.size,
+                    label = "following",
+                    onClick = { listToShow = "following" }
+                )
+            }
         }
 
         // Follow / unfollow (only on other people's profiles)
@@ -174,16 +181,17 @@ fun ProfileScreen(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-
-        // Trips
-        if (trips.isEmpty()) {
-            EmptyState(message = "No trips yet")
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(trips, key = { it.id }) { trip ->
-                    TripRow(trip = trip, onClick = { onTripClick(trip.id) })
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        // Trips (hidden on locked profiles)
+        if (!isContentLocked) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            if (trips.isEmpty()) {
+                EmptyState(message = "No trips yet")
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(trips, key = { it.id }) { trip ->
+                        TripRow(trip = trip, onClick = { onTripClick(trip.id) })
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    }
                 }
             }
         }
@@ -225,38 +233,35 @@ fun ProfileScreen(
             }
         )
     }
+}
 
-    // Settings dialog (gear icon on your own profile).
-    if (showSettings) {
-        AlertDialog(
-            onDismissRequest = { showSettings = false },
-            title = { Text("Settings") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Dark mode",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = darkTheme ?: isSystemInDarkTheme(),
-                            onCheckedChange = onDarkThemeChange
-                        )
-                    }
-                    Text(
-                        text = "tripping · version 1.0.0",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSettings = false }) { Text("Close") }
-            }
+/** Lock notice shown instead of the stats and trips of a private profile. */
+@Composable
+private fun PrivateProfileNotice() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Lock,
+            contentDescription = null,
+            modifier = Modifier.size(36.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = "This profile is private",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = "Only followers can see the posts and followers of this profile.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -299,12 +304,12 @@ private fun OwnProfilePreview() {
             following = SampleData.usersByIds(user.followingIds),
             isOwnProfile = true,
             isFollowing = false,
-            darkTheme = false,
-            onDarkThemeChange = {},
+            isContentLocked = false,
             onBack = {},
             onUserClick = {},
             onTripClick = {},
-            onToggleFollow = {}
+            onToggleFollow = {},
+            onSettingsClick = {}
         )
     }
 }
@@ -321,12 +326,34 @@ private fun OtherProfilePreview() {
             following = SampleData.usersByIds(user.followingIds),
             isOwnProfile = false,
             isFollowing = true,
-            darkTheme = false,
-            onDarkThemeChange = {},
+            isContentLocked = false,
             onBack = {},
             onUserClick = {},
             onTripClick = {},
-            onToggleFollow = {}
+            onToggleFollow = {},
+            onSettingsClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun LockedProfilePreview() {
+    PAMNTheme {
+        val user = SampleData.users.first { it.isPrivate }
+        ProfileScreen(
+            user = user,
+            trips = SampleData.trips.filter { it.authorId == user.id },
+            followers = SampleData.usersByIds(user.followerIds),
+            following = SampleData.usersByIds(user.followingIds),
+            isOwnProfile = false,
+            isFollowing = false,
+            isContentLocked = true,
+            onBack = {},
+            onUserClick = {},
+            onTripClick = {},
+            onToggleFollow = {},
+            onSettingsClick = {}
         )
     }
 }

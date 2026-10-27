@@ -43,7 +43,9 @@ object SampleData {
             username = "markwanderer",
             email = "mark@example.com",
             followerIds = listOf("u_nicolas"),
-            followingIds = listOf("u_nicolas")
+            followingIds = listOf("u_nicolas"),
+            // Private demo profile: invisible to people who do not follow him.
+            isPrivate = true
         ),
         User(
             id = "u_sofia",

@@ -7,7 +7,9 @@ data class User(
     val email: String,
     val avatarUrl: String? = null,
     val followerIds: List<String> = emptyList(),
-    val followingIds: List<String> = emptyList()
+    val followingIds: List<String> = emptyList(),
+    /** Private profiles are only visible to their followers. */
+    val isPrivate: Boolean = false
 )
 
 /** Photo attached to a trip. */
@@ -28,17 +30,20 @@ data class Trip(
     val description: String = ""
 )
 
+/** Possible failures when saving the profile data from Settings. */
+enum class ProfileEditError { EMPTY_USERNAME, USERNAME_TAKEN, INVALID_EMAIL }
+
+/** Possible failures when changing the password from Settings. */
+enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH }
+
 /**
  * Global UI state exposed by [com.example.pamn.ui.viewmodel.AppViewModel].
  *
  * @param query current text of the search bar in the Explore tab.
- * @param darkTheme dark-mode choice from Settings; `null` means "follow the
- *   system setting" until the user picks one explicitly.
  */
 data class AppUiState(
     val currentUserId: String,
     val users: List<User>,
     val trips: List<Trip>,
-    val query: String = "",
-    val darkTheme: Boolean? = null
+    val query: String = ""
 )

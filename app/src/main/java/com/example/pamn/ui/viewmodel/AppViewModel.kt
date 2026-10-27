@@ -3,6 +3,8 @@ package com.example.pamn.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import com.example.pamn.data.SampleData
 import com.example.pamn.data.model.AppUiState
+import com.example.pamn.data.model.PasswordChangeError
+import com.example.pamn.data.model.ProfileEditError
 import com.example.pamn.data.model.Trip
 import com.example.pamn.data.model.User
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,21 +53,81 @@ class AppViewModel : ViewModel() {
         return _uiState.value.users.filter { it.username.startsWith(q, ignoreCase = true) }
     }
 
-    /** Trips whose title, place or author's username starts with [query]. */
+    /** Trips the current user is allowed to see, optionally prefix-filtered. */
     fun searchTrips(query: String): List<Trip> {
+        val state = _uiState.value
+        val visible = state.trips.filter { trip -> canSeeProfileContent(trip.authorId) }
         val q = query.trim()
-        if (q.isEmpty()) return _uiState.value.trips
-        return _uiState.value.trips.filter { trip ->
+        if (q.isEmpty()) return visible
+        return visible.filter { trip ->
             trip.name.startsWith(q, ignoreCase = true) ||
                 trip.place.startsWith(q, ignoreCase = true) ||
                 usernameOf(trip.authorId).startsWith(q, ignoreCase = true)
         }
     }
 
-    // --- Settings ---
+    // --- Settings screen ---
 
-    /** Explicit dark-mode choice from the Settings dialog. */
-    fun setDarkTheme(enabled: Boolean) = _uiState.update { it.copy(darkTheme = enabled) }
+    /**
+     * Mock password of the account. It only lives in memory: with the real
+     * backend it will be handled by Firebase Auth and never stored here.
+     */
+    private var accountPassword: String = "123456"
+
+    /** Saves username / e-mail of the logged-in user, or explains the failure. */
+    fun updateProfile(username: String, email: String): ProfileEditError? {
+        val state = _uiState.value
+        val name = username.trim()
+        val mail = email.trim()
+        if (name.isEmpty()) return ProfileEditError.EMPTY_USERNAME
+        if (!mail.contains("@") || !mail.contains(".")) return ProfileEditError.INVALID_EMAIL
+        if (state.users.any { it.id != state.currentUserId && it.username.equals(name, true) }) {
+            return ProfileEditError.USERNAME_TAKEN
+        }
+        _uiState.update { s ->
+            s.copy(
+                users = s.users.map { user ->
+                    if (user.id == s.currentUserId) user.copy(username = name, email = mail)
+                    else user
+                }
+            )
+        }
+        return null
+    }
+
+    /** Validates and replaces the mock password of the account. */
+    fun changePassword(current: String, newPassword: String, confirm: String): PasswordChangeError? {
+        if (current != accountPassword) return PasswordChangeError.WRONG_CURRENT
+        if (newPassword.length < 6) return PasswordChangeError.TOO_SHORT
+        if (newPassword != confirm) return PasswordChangeError.MISMATCH
+        accountPassword = newPassword
+        return null
+    }
+
+    /** Turns the private/public switch of Settings on or off. */
+    fun setProfilePrivate(isPrivate: Boolean) {
+        _uiState.update { s ->
+            s.copy(
+                users = s.users.map { user ->
+                    if (user.id == s.currentUserId) user.copy(isPrivate = isPrivate) else user
+                }
+            )
+        }
+    }
+
+    /**
+     * Visibility rule: your own profile and public profiles are always
+     * visible; a private profile is only visible to its followers.
+     */
+    fun canSeeProfileContent(ownerId: String): Boolean {
+        val state = _uiState.value
+        val owner = state.users.find { it.id == ownerId } ?: return true
+        if (!owner.isPrivate) return true
+        if (owner.id == state.currentUserId) return true
+        return state.users.find { it.id == state.currentUserId }
+            ?.followingIds
+            ?.contains(ownerId) == true
+    }
 
     // --- Follow / unfollow ---
 

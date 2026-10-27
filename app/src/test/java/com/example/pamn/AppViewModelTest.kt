@@ -1,5 +1,7 @@
 package com.example.pamn
 
+import com.example.pamn.data.model.PasswordChangeError
+import com.example.pamn.data.model.ProfileEditError
 import com.example.pamn.ui.viewmodel.AppViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,10 +54,11 @@ class AppViewModelTest {
             listOf("Gran Canaria"),
             viewModel.searchTrips("las palmas").map { it.name }
         )
-        assertEquals(
-            viewModel.uiState.value.trips.size,
-            viewModel.searchTrips("").size
-        )
+        // Without query every visible trip is returned; the private trip of
+        // mark does not appear because the current user does not follow him.
+        val visible = viewModel.searchTrips("")
+        assertEquals(viewModel.uiState.value.trips.size - 1, visible.size)
+        assertTrue(visible.none { it.authorId == "u_mark" })
     }
 
     @Test
@@ -78,13 +81,48 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `setDarkTheme stores the explicit choice from Settings`() {
-        // null means "follow the system setting" until the user chooses.
-        assertEquals(null, viewModel.uiState.value.darkTheme)
-        viewModel.setDarkTheme(true)
-        assertEquals(true, viewModel.uiState.value.darkTheme)
-        viewModel.setDarkTheme(false)
-        assertEquals(false, viewModel.uiState.value.darkTheme)
+    fun `updateProfile saves valid data and rejects invalid input`() {
+        assertEquals(
+            null,
+            viewModel.updateProfile("daniela.m", "daniela.m@alu.ulpgc.es")
+        )
+        assertEquals("daniela.m", viewModel.currentUser()!!.username)
+        assertEquals("daniela.m@alu.ulpgc.es", viewModel.currentUser()!!.email)
+
+        assertEquals(ProfileEditError.EMPTY_USERNAME, viewModel.updateProfile("   ", "a@b.es"))
+        assertEquals(ProfileEditError.INVALID_EMAIL, viewModel.updateProfile("otra", "sin-arroba"))
+        assertEquals(ProfileEditError.USERNAME_TAKEN, viewModel.updateProfile("nicolas", "a@b.es"))
+        // Failed attempts keep the previous data.
+        assertEquals("daniela.m", viewModel.currentUser()!!.username)
+    }
+
+    @Test
+    fun `changePassword validates current password length and confirmation`() {
+        assertEquals(PasswordChangeError.WRONG_CURRENT, viewModel.changePassword("000000", "nueva123", "nueva123"))
+        assertEquals(PasswordChangeError.TOO_SHORT, viewModel.changePassword("123456", "abc", "abc"))
+        assertEquals(PasswordChangeError.MISMATCH, viewModel.changePassword("123456", "nueva123", "nueva321"))
+
+        assertEquals(null, viewModel.changePassword("123456", "nueva123", "nueva123"))
+        // The old password stops working once it has been changed.
+        assertEquals(PasswordChangeError.WRONG_CURRENT, viewModel.changePassword("123456", "otra123", "otra123"))
+        assertEquals(null, viewModel.changePassword("nueva123", "otra123", "otra123"))
+    }
+
+    @Test
+    fun `private profiles are only visible to their followers`() {
+        // mark is private and the current user does not follow him.
+        assertFalse(viewModel.canSeeProfileContent("u_mark"))
+        assertTrue(viewModel.searchTrips("").none { it.authorId == "u_mark" })
+
+        // Following him unlocks his posts and his profile.
+        viewModel.toggleFollow("u_mark")
+        assertTrue(viewModel.canSeeProfileContent("u_mark"))
+        assertTrue(viewModel.searchTrips("").any { it.authorId == "u_mark" })
+
+        // Your own profile is always visible to you.
+        viewModel.setProfilePrivate(true)
+        assertTrue(viewModel.canSeeProfileContent(viewModel.uiState.value.currentUserId))
+        assertTrue(viewModel.canSeeProfileContent("u_daniela"))
     }
 
     @Test
