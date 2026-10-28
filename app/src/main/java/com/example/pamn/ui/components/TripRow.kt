@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.pamn.data.model.Trip
+import com.example.pamn.data.model.placesLabel
 
 /**
  * Compact trip row for the list of a profile (mockup: name on the left,
@@ -57,7 +58,7 @@ fun TripRow(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "${trip.place} · ${trip.date}",
+                    text = "${trip.placesLabel} · ${trip.date}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

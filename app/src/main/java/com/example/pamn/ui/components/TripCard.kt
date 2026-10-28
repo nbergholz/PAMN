@@ -34,6 +34,7 @@ import coil.compose.AsyncImage
 import com.example.pamn.data.model.Trip
 import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.data.model.User
+import com.example.pamn.data.model.placesLabel
 
 /**
  * Rounded photo thumbnail. Shows a warm placeholder background while the
@@ -148,7 +149,7 @@ fun TripCard(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = trip.place,
+                    text = trip.placesLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

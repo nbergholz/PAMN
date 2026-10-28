@@ -72,7 +72,7 @@ object SampleData {
         Trip(
             id = "t_gran_canaria",
             name = "Gran Canaria",
-            place = "Las Palmas GC",
+            places = listOf("Las Palmas GC", "Tejeda", "Maspalomas"),
             authorId = "u_daniela",
             time = "14:00",
             date = "12/03/2026",
@@ -82,7 +82,7 @@ object SampleData {
         Trip(
             id = "t_tenerife",
             name = "Tenerife",
-            place = "Santa Cruz",
+            places = listOf("Santa Cruz", "La Laguna"),
             authorId = "u_daniela",
             time = "09:30",
             date = "02/02/2026",
@@ -92,7 +92,7 @@ object SampleData {
         Trip(
             id = "t_greece",
             name = "Greece",
-            place = "Athens",
+            places = listOf("Athens", "Mykonos"),
             authorId = "u_nicolas",
             time = "14:00",
             date = "20/01/2026",
@@ -102,7 +102,7 @@ object SampleData {
         Trip(
             id = "t_paris",
             name = "Paris",
-            place = "France",
+            places = listOf("Paris", "Versailles"),
             authorId = "u_lucia",
             time = "18:45",
             date = "11/12/2025",
@@ -112,7 +112,7 @@ object SampleData {
         Trip(
             id = "t_rome",
             name = "Rome",
-            place = "Italy",
+            places = listOf("Rome", "Vatican City"),
             authorId = "u_mark",
             time = "12:15",
             date = "03/11/2025",
@@ -122,7 +122,7 @@ object SampleData {
         Trip(
             id = "t_tokyo",
             name = "Tokyo",
-            place = "Japan",
+            places = listOf("Tokyo", "Hakone"),
             authorId = "u_sofia",
             time = "21:05",
             date = "18/10/2025",
@@ -132,7 +132,7 @@ object SampleData {
         Trip(
             id = "t_kyoto",
             name = "Kyoto",
-            place = "Japan",
+            places = listOf("Kyoto", "Nara"),
             authorId = "u_pablo",
             time = "18:20",
             date = "18/12/2025",
@@ -142,7 +142,7 @@ object SampleData {
         Trip(
             id = "t_berlin",
             name = "Berlin",
-            place = "Germany",
+            places = listOf("Berlin", "Potsdam"),
             authorId = "u_nicolas",
             time = "11:00",
             date = "05/10/2025",
@@ -152,7 +152,7 @@ object SampleData {
         Trip(
             id = "t_amsterdam",
             name = "Amsterdam",
-            place = "Netherlands",
+            places = listOf("Amsterdam", "Utrecht"),
             authorId = "u_lucia",
             time = "16:40",
             date = "20/01/2026",
@@ -162,7 +162,7 @@ object SampleData {
         Trip(
             id = "t_santorini",
             name = "Santorini",
-            place = "Oia",
+            places = listOf("Oia", "Fira"),
             authorId = "u_sofia",
             time = "07:15",
             date = "25/09/2025",

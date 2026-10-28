@@ -24,13 +24,22 @@ data class TripPhoto(
 data class Trip(
     val id: String,
     val name: String,
-    val place: String,
+    /** Places visited during the trip; a trip can cross several of them. */
+    val places: List<String>,
     val authorId: String,
     val time: String,
     val date: String,
     val photos: List<TripPhoto> = emptyList(),
     val description: String = ""
 )
+
+/**
+ * Compact label of the visited places for feed cards and list rows, e.g.
+ * "Las Palmas GC · +2" when the trip crosses more than one place.
+ */
+val Trip.placesLabel: String
+    get() = places.firstOrNull().orEmpty() +
+        if (places.size > 1) " · +${places.size - 1}" else ""
 
 /** Possible failures when saving the profile data from Settings. */
 enum class ProfileEditError { EMPTY_USERNAME, USERNAME_TAKEN, INVALID_EMAIL }

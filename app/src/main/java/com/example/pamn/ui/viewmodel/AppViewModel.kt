@@ -61,7 +61,7 @@ class AppViewModel : ViewModel() {
         if (q.isEmpty()) return visible
         return visible.filter { trip ->
             trip.name.startsWith(q, ignoreCase = true) ||
-                trip.place.startsWith(q, ignoreCase = true) ||
+                trip.places.any { it.startsWith(q, ignoreCase = true) } ||
                 usernameOf(trip.authorId).startsWith(q, ignoreCase = true)
         }
     }

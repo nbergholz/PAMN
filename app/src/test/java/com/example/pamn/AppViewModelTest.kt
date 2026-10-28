@@ -75,6 +75,14 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `searchTrips looks into every place of a multi-stop trip`() {
+        // The second and third stops of a trip are also searchable.
+        assertEquals(listOf("Gran Canaria"), viewModel.searchTrips("tejeda").map { it.name })
+        assertEquals(listOf("Greece"), viewModel.searchTrips("mykonos").map { it.name })
+        assertEquals(listOf("Gran Canaria"), viewModel.searchTrips("maspalomas").map { it.name })
+    }
+
+    @Test
     fun `tripById returns the trip with that id`() {
         assertEquals("Gran Canaria", viewModel.tripById("t_gran_canaria")?.name)
         assertEquals(null, viewModel.tripById("nope"))
