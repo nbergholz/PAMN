@@ -3,6 +3,7 @@ package com.example.pamn.data
 import com.example.pamn.data.model.AppUiState
 import com.example.pamn.data.model.Trip
 import com.example.pamn.data.model.TripPhoto
+import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.User
 
 /**
@@ -15,6 +16,10 @@ object SampleData {
 
     private fun photo(seed: String) =
         TripPhoto(id = seed, url = "https://picsum.photos/seed/$seed/600/400")
+
+    /** One stop of a trip with the photos taken there. */
+    private fun place(name: String, vararg seeds: String) =
+        TripPlace(name = name, photos = seeds.map { photo(it) })
 
     val users: List<User> = listOf(
         User(
@@ -72,101 +77,122 @@ object SampleData {
         Trip(
             id = "t_gran_canaria",
             name = "Gran Canaria",
-            places = listOf("Las Palmas GC", "Tejeda", "Maspalomas"),
+            places = listOf(
+                place("Las Palmas GC", "gc1", "gc2", "gc3"),
+                place("Tejeda", "td1", "td2"),
+                place("Maspalomas", "mp1")
+            ),
             authorId = "u_daniela",
             time = "14:00",
             date = "12/03/2026",
-            photos = listOf(photo("gc1"), photo("gc2"), photo("gc3")),
             description = "Sunset walk at the Bufa."
         ),
         Trip(
             id = "t_tenerife",
             name = "Tenerife",
-            places = listOf("Santa Cruz", "La Laguna"),
+            places = listOf(
+                place("Santa Cruz", "tf1", "tf2"),
+                place("La Laguna", "tl1")
+            ),
             authorId = "u_daniela",
             time = "09:30",
             date = "02/02/2026",
-            photos = listOf(photo("tf1"), photo("tf2")),
             description = "Hike up to Mount Teide."
         ),
         Trip(
             id = "t_greece",
             name = "Greece",
-            places = listOf("Athens", "Mykonos"),
+            places = listOf(
+                place("Athens", "gr1", "gr2", "gr3"),
+                place("Mykonos", "my1")
+            ),
             authorId = "u_nicolas",
             time = "14:00",
             date = "20/01/2026",
-            photos = listOf(photo("gr1"), photo("gr2"), photo("gr3")),
             description = "The Acropolis at sunrise."
         ),
         Trip(
             id = "t_paris",
             name = "Paris",
-            places = listOf("Paris", "Versailles"),
+            places = listOf(
+                place("Paris", "pa1", "pa2"),
+                place("Versailles", "ve1")
+            ),
             authorId = "u_lucia",
             time = "18:45",
             date = "11/12/2025",
-            photos = listOf(photo("pa1"), photo("pa2")),
             description = "Croissants and the Seine."
         ),
         Trip(
             id = "t_rome",
             name = "Rome",
-            places = listOf("Rome", "Vatican City"),
+            places = listOf(
+                place("Rome", "ro1", "ro2", "ro3"),
+                place("Vatican City", "va1")
+            ),
             authorId = "u_mark",
             time = "12:15",
             date = "03/11/2025",
-            photos = listOf(photo("ro1"), photo("ro2"), photo("ro3")),
             description = "Lost in the old town."
         ),
         Trip(
             id = "t_tokyo",
             name = "Tokyo",
-            places = listOf("Tokyo", "Hakone"),
+            places = listOf(
+                place("Tokyo", "to1", "to2"),
+                place("Hakone", "ha1")
+            ),
             authorId = "u_sofia",
             time = "21:05",
             date = "18/10/2025",
-            photos = listOf(photo("to1"), photo("to2")),
             description = "Neon nights in Shibuya."
         ),
         Trip(
             id = "t_kyoto",
             name = "Kyoto",
-            places = listOf("Kyoto", "Nara"),
+            places = listOf(
+                place("Kyoto", "ky1", "ky2"),
+                place("Nara", "na1")
+            ),
             authorId = "u_pablo",
             time = "18:20",
             date = "18/12/2025",
-            photos = listOf(photo("ky1"), photo("ky2")),
             description = "Bamboo forests and quiet temples."
         ),
         Trip(
             id = "t_berlin",
             name = "Berlin",
-            places = listOf("Berlin", "Potsdam"),
+            places = listOf(
+                place("Berlin", "be1", "be2"),
+                place("Potsdam", "po1")
+            ),
             authorId = "u_nicolas",
             time = "11:00",
             date = "05/10/2025",
-            photos = listOf(photo("be1"), photo("be2")),
             description = "Cold autumn walk by the Spree."
         ),
         Trip(
             id = "t_amsterdam",
             name = "Amsterdam",
-            places = listOf("Amsterdam", "Utrecht"),
+            places = listOf(
+                place("Amsterdam", "am1", "am2"),
+                place("Utrecht", "ut1")
+            ),
             authorId = "u_lucia",
             time = "16:40",
             date = "20/01/2026",
-            photos = listOf(photo("am1"), photo("am2")),
             description = "Canals at golden hour."
         ),
         Trip(
             id = "t_santorini",
             name = "Santorini",
-            places = listOf("Oia", "Fira"),
+            places = listOf(
+                place("Oia", "sa1", "sa2"),
+                place("Fira", "fi1")
+            ),
             authorId = "u_sofia",
             time = "07:15",
             date = "25/09/2025",
-            photos = listOf(photo("sa1"), photo("sa2")),
             description = "White houses and blue domes."
         )
     )

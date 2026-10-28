@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.pamn.data.model.Trip
+import com.example.pamn.data.model.allPhotos
 import com.example.pamn.data.model.placesLabel
 
 /**
@@ -65,7 +66,7 @@ fun TripRow(
             }
         }
         Spacer(modifier = Modifier.width(12.dp))
-        val thumb = trip.photos.firstOrNull()
+        val thumb = trip.allPhotos.firstOrNull()
         if (thumb != null) {
             PhotoThumb(
                 photo = thumb,

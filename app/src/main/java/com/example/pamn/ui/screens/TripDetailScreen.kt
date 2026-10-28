@@ -1,5 +1,8 @@
 package com.example.pamn.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Place
@@ -30,7 +34,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.example.pamn.data.SampleData
 import com.example.pamn.data.model.Trip
 import com.example.pamn.data.model.TripPhoto
+import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.User
 import com.example.pamn.ui.components.Avatar
 import com.example.pamn.ui.components.PhotoThumb
@@ -46,8 +55,13 @@ import com.example.pamn.ui.theme.PAMNTheme
 import kotlinx.coroutines.launch
 
 /**
- * Full detail of a trip: swipeable gallery with every photo, author row,
- * title, place, date and the complete description.
+ * Full detail of a trip: author row, title and then one section per
+ * visited place. The name of the place comes first and its own gallery of
+ * photos sits right below it, so every stop of the itinerary shows the
+ * pictures taken there.
+ *
+ * On your own trips each place also has an "add photo" button that opens
+ * the system photo picker and attaches the image to that place.
  *
  * Opened from any trip card (Explore) or trip row (Profile).
  */
@@ -55,10 +69,24 @@ import kotlinx.coroutines.launch
 fun TripDetailScreen(
     trip: Trip,
     author: User?,
+    currentUserId: String,
+    onAddPhoto: (placeIndex: Int, photoUrl: String) -> Unit,
     onBack: () -> Unit,
     onAuthorClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Index of the place that is waiting for a photo from the picker.
+    var pendingPlaceIndex by remember { mutableIntStateOf(-1) }
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val placeIndex = pendingPlaceIndex
+        if (uri != null && placeIndex >= 0) {
+            onAddPhoto(placeIndex, uri.toString())
+        }
+        pendingPlaceIndex = -1
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         // Top bar with the back arrow.
         Row(
@@ -86,10 +114,6 @@ fun TripDetailScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (trip.photos.isNotEmpty()) {
-                item(key = "gallery") { PhotoGallery(photos = trip.photos) }
-            }
-
             item(key = "author") {
                 Row(
                     modifier = Modifier
@@ -131,34 +155,23 @@ fun TripDetailScreen(
                 )
             }
 
-            item(key = "meta") {
-                // One row per visited place: a trip can cross several of
-                // them. The first row also carries the date of the trip.
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    trip.places.forEachIndexed { index, place ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.Place,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = place,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            if (index == 0) {
-                                Text(
-                                    text = trip.date,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            // One section per visited place: the name of the place and,
+            // right below it, the gallery with the photos taken there.
+            trip.places.forEachIndexed { index, place ->
+                item(key = "place_$index") {
+                    PlaceSection(
+                        place = place,
+                        date = if (index == 0) trip.date else null,
+                        isOwner = trip.authorId == currentUserId,
+                        onAddPhotoClick = {
+                            pendingPlaceIndex = index
+                            photoPicker.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
                                 )
-                            }
+                            )
                         }
-                    }
+                    )
                 }
             }
 
@@ -182,7 +195,69 @@ fun TripDetailScreen(
 }
 
 /**
- * Gallery with every photo of the trip: swipeable pager, "2 / 3" counter
+ * One stop of the trip: the name of the place (with the date of the trip
+ * on the first stop and an "add photo" button for the owner) and, below * the name, the gallery with the photos of that place.
+ */
+@Composable
+private fun PlaceSection(
+    place: TripPlace,
+    date: String?,
+    isOwner: Boolean,
+    onAddPhotoClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.Place,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = place.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            if (date != null) {
+                Text(
+                    text = date,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            if (isOwner) {
+                IconButton(
+                    onClick = onAddPhotoClick,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "Add photo to ${place.name}",
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        if (place.photos.isNotEmpty()) {
+            PhotoGallery(photos = place.photos)
+        } else if (isOwner) {
+            Text(
+                text = "No photos here yet. Tap + to add the first one.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * Gallery with the photos of one place: swipeable pager, "2 / 3" counter
  * and side arrows so the photos can also be changed with a single tap
  * (handy when the app runs on the emulator with a mouse).
  */
@@ -245,7 +320,7 @@ private fun PhotoGallery(photos: List<TripPhoto>) {
     }
 }
 
-/** Round side arrow of the trip gallery. */
+/** Round side arrow of a gallery. */
 @Composable
 private fun GalleryArrow(
     isNext: Boolean,
@@ -277,6 +352,8 @@ private fun TripDetailScreenPreview() {
         TripDetailScreen(
             trip = trip,
             author = SampleData.users.find { it.id == trip.authorId },
+            currentUserId = trip.authorId,
+            onAddPhoto = { _, _ -> },
             onBack = {},
             onAuthorClick = {}
         )

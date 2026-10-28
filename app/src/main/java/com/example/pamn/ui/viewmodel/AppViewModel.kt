@@ -6,6 +6,7 @@ import com.example.pamn.data.model.AppUiState
 import com.example.pamn.data.model.PasswordChangeError
 import com.example.pamn.data.model.ProfileEditError
 import com.example.pamn.data.model.Trip
+import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.data.model.User
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +45,33 @@ class AppViewModel : ViewModel() {
     fun onSearchQuery(query: String) = _uiState.update { it.copy(query = query) }
 
     /**
+     * Attaches a photo picked with the system photo picker to one place of
+     * a trip. Each stop of an itinerary keeps its own gallery.
+     */
+    fun addTripPhoto(tripId: String, placeIndex: Int, photoUrl: String) {
+        val photo = TripPhoto(id = "up_${System.currentTimeMillis()}", url = photoUrl)
+        _uiState.update { state ->
+            state.copy(
+                trips = state.trips.map { trip ->
+                    if (trip.id != tripId) {
+                        trip
+                    } else {
+                        trip.copy(
+                            places = trip.places.mapIndexed { index, place ->
+                                if (index == placeIndex) {
+                                    place.copy(photos = place.photos + photo)
+                                } else {
+                                    place
+                                }
+                            }
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    /**
      * Users whose username *starts with* [query], ignoring case.
      * Runs on every keystroke, so the results update reactively while typing.
      */
@@ -61,7 +89,7 @@ class AppViewModel : ViewModel() {
         if (q.isEmpty()) return visible
         return visible.filter { trip ->
             trip.name.startsWith(q, ignoreCase = true) ||
-                trip.places.any { it.startsWith(q, ignoreCase = true) } ||
+                trip.places.any { it.name.startsWith(q, ignoreCase = true) } ||
                 usernameOf(trip.authorId).startsWith(q, ignoreCase = true)
         }
     }

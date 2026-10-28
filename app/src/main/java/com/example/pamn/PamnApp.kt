@@ -166,6 +166,10 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                     TripDetailScreen(
                         trip = trip,
                         author = viewModel.userById(trip.authorId),
+                        currentUserId = state.currentUserId,
+                        onAddPhoto = { placeIndex, photoUrl ->
+                            viewModel.addTripPhoto(trip.id, placeIndex, photoUrl)
+                        },
                         onBack = { navController.popBackStack() },
                         onAuthorClick = {
                             if (trip.authorId != state.currentUserId) {

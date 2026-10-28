@@ -83,6 +83,21 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `addTripPhoto appends the image to the chosen place only`() {
+        val trip = viewModel.tripById("t_gran_canaria")!!
+        val otherPlaceBefore = trip.places[0].photos.size
+
+        viewModel.addTripPhoto("t_gran_canaria", 1, "https://example.com/new.jpg")
+
+        val updated = viewModel.tripById("t_gran_canaria")!!
+        // The picked photo lands in Tejeda (index 1)...
+        assertEquals(3, updated.places[1].photos.size)
+        assertEquals("https://example.com/new.jpg", updated.places[1].photos.last().url)
+        // ...and the other stops stay untouched.
+        assertEquals(otherPlaceBefore, updated.places[0].photos.size)
+    }
+
+    @Test
     fun `tripById returns the trip with that id`() {
         assertEquals("Gran Canaria", viewModel.tripById("t_gran_canaria")?.name)
         assertEquals(null, viewModel.tripById("nope"))

@@ -34,6 +34,7 @@ import coil.compose.AsyncImage
 import com.example.pamn.data.model.Trip
 import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.data.model.User
+import com.example.pamn.data.model.allPhotos
 import com.example.pamn.data.model.placesLabel
 
 /**
@@ -128,7 +129,7 @@ fun TripCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                trip.photos.take(3).forEach { photo ->
+                trip.allPhotos.take(3).forEach { photo ->
                     PhotoThumb(
                         photo = photo,
                         modifier = Modifier

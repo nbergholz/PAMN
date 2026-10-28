@@ -24,21 +24,33 @@ data class TripPhoto(
 data class Trip(
     val id: String,
     val name: String,
-    /** Places visited during the trip; a trip can cross several of them. */
-    val places: List<String>,
+    /** Stops of the trip; each place carries its own photos. */
+    val places: List<TripPlace>,
     val authorId: String,
     val time: String,
     val date: String,
-    val photos: List<TripPhoto> = emptyList(),
     val description: String = ""
 )
+
+/** A stop of the trip: the name of the place and the photos taken there. */
+data class TripPlace(
+    val name: String,
+    val photos: List<TripPhoto> = emptyList()
+)
+
+/**
+ * Every photo of the trip, place after place (used by the feed cards of
+ * Explore and the trip rows of a profile).
+ */
+val Trip.allPhotos: List<TripPhoto>
+    get() = places.flatMap { it.photos }
 
 /**
  * Compact label of the visited places for feed cards and list rows, e.g.
  * "Las Palmas GC · +2" when the trip crosses more than one place.
  */
 val Trip.placesLabel: String
-    get() = places.firstOrNull().orEmpty() +
+    get() = places.firstOrNull()?.name.orEmpty() +
         if (places.size > 1) " · +${places.size - 1}" else ""
 
 /** Possible failures when saving the profile data from Settings. */
