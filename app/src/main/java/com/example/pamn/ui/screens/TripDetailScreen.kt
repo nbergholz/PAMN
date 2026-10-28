@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -27,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +43,7 @@ import com.example.pamn.data.model.User
 import com.example.pamn.ui.components.Avatar
 import com.example.pamn.ui.components.PhotoThumb
 import com.example.pamn.ui.theme.PAMNTheme
+import kotlinx.coroutines.launch
 
 /**
  * Full detail of a trip: swipeable gallery with every photo, author row,
@@ -169,12 +174,14 @@ fun TripDetailScreen(
 }
 
 /**
- * Horizontal pager with every photo of the trip and a "2 / 3" counter
- * on the bottom-right corner.
+ * Gallery with every photo of the trip: swipeable pager, "2 / 3" counter
+ * and side arrows so the photos can also be changed with a single tap
+ * (handy when the app runs on the emulator with a mouse).
  */
 @Composable
 private fun PhotoGallery(photos: List<TripPhoto>) {
     val pagerState = rememberPagerState(pageCount = { photos.size })
+    val scope = rememberCoroutineScope()
 
     Box {
         HorizontalPager(
@@ -191,6 +198,25 @@ private fun PhotoGallery(photos: List<TripPhoto>) {
         }
 
         if (photos.size > 1) {
+            GalleryArrow(
+                isNext = false,
+                onClick = {
+                    if (pagerState.currentPage > 0) {
+                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                    }
+                },
+                modifier = Modifier.align(Alignment.CenterStart)
+            )
+            GalleryArrow(
+                isNext = true,
+                onClick = {
+                    if (pagerState.currentPage < photos.size - 1) {
+                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                    }
+                },
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
+
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -208,6 +234,30 @@ private fun PhotoGallery(photos: List<TripPhoto>) {
                 )
             }
         }
+    }
+}
+
+/** Round side arrow of the trip gallery. */
+@Composable
+private fun GalleryArrow(
+    isNext: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .padding(8.dp)
+            .background(
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                shape = CircleShape
+            )
+    ) {
+        Icon(
+            imageVector = if (isNext) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
+            contentDescription = if (isNext) "Next photo" else "Previous photo",
+            tint = MaterialTheme.colorScheme.surface
+        )
     }
 }
 
