@@ -37,3 +37,16 @@ val Pink80 = Color(0xFFEFB8C8)
 val Purple40 = Color(0xFF6650a4)
 val PurpleGrey40 = Color(0xFF625b71)
 val Pink40 = Color(0xFF7D5260)
+
+// ---------------------------------------------------------------------------
+// Alternative palette contributed by Nicolás (develop, 0c45c76).
+// Kept so the team can pick one canonical palette later; the scheme that is
+// actually applied in Theme.kt is the logo palette above, which all the
+// screens and mockups were designed against. Swapping is a one-file change.
+// ---------------------------------------------------------------------------
+val NavyBlue = Color(0xFF2B3A4C)
+val TerracottaOrange = Color(0xFFDE6C47)
+val MustardYellow = Color(0xFFF0B643)
+val SlateBlue = Color(0xFF6B8CA6)
+val CreamBackground = Color(0xFFF7F4EB)
+val WhiteSurface = Color(0xFFFFFFFF)
