@@ -83,6 +83,7 @@ fun ProfileScreen(
     onToggleFollow: () -> Unit,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onEditTripClick: ((String) -> Unit)? = null,
     pendingRequests: List<User> = emptyList(),
     isRequestPending: Boolean = false,
     onAcceptRequest: (String) -> Unit = {},
@@ -234,7 +235,17 @@ fun ProfileScreen(
                     }
                 } else {
                     items(trips, key = { it.id }) { trip ->
-                        TripRow(trip = trip, onClick = { onTripClick(trip.id) })
+                        TripRow(
+                            trip = trip,
+                            onClick = { onTripClick(trip.id) },
+                            // The pencil to edit or delete a trip only
+                            // shows on the trips of your own profile.
+                            onEditClick = if (isOwnProfile && onEditTripClick != null) {
+                                { onEditTripClick(trip.id) }
+                            } else {
+                                null
+                            }
+                        )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     }
                 }

@@ -213,7 +213,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Only your followers can see your posts and followers.",
+                                text = "Only your followers can see your posts and followers. Switching to public accepts every pending follow request automatically.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -22,6 +22,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.pamn.ui.screens.EditTripScreen
 import com.example.pamn.ui.screens.ExploreScreen
 import com.example.pamn.ui.screens.ProfileScreen
 import com.example.pamn.ui.screens.SettingsScreen
@@ -34,10 +35,12 @@ object Routes {
     const val PROFILE = "profile"
     const val USER = "user/{userId}"
     const val TRIP = "trip/{tripId}"
+    const val TRIP_EDIT = "trip/{tripId}/edit"
     const val SETTINGS = "settings"
 
     fun user(userId: String) = "user/$userId"
     fun trip(tripId: String) = "trip/$tripId"
+    fun tripEdit(tripId: String) = "trip/$tripId/edit"
 }
 
 private data class BottomTab(
@@ -119,6 +122,9 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                         onTripClick = { tripId ->
                             navController.navigate(Routes.trip(tripId))
                         },
+                        onEditTripClick = { tripId ->
+                            navController.navigate(Routes.tripEdit(tripId))
+                        },
                         onToggleFollow = {},
                         onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                         pendingRequests = viewModel.pendingRequestsForMe(),
@@ -177,6 +183,27 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                             } else {
                                 navController.navigate(Routes.PROFILE)
                             }
+                        }
+                    )
+                }
+            }
+
+            composable(Routes.TRIP_EDIT) { entry ->
+                // Editor of a trip: reached from the pencil icon next to
+                // each trip of your own profile.
+                val tripId = entry.arguments?.getString("tripId")
+                val trip = state.trips.find { it.id == tripId }
+                if (trip != null) {
+                    EditTripScreen(
+                        trip = trip,
+                        onBack = { navController.popBackStack() },
+                        onSave = { name, description, places ->
+                            viewModel.updateTrip(trip.id, name, description, places)
+                            navController.popBackStack()
+                        },
+                        onDelete = {
+                            viewModel.deleteTrip(trip.id)
+                            navController.popBackStack()
                         }
                     )
                 }

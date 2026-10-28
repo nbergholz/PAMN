@@ -7,6 +7,7 @@ import com.example.pamn.data.model.PasswordChangeError
 import com.example.pamn.data.model.ProfileEditError
 import com.example.pamn.data.model.Trip
 import com.example.pamn.data.model.TripPhoto
+import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.User
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +73,31 @@ class AppViewModel : ViewModel() {
     }
 
     /**
+     * Saves the edited content of a trip from the edit screen: name,
+     * description and the whole list of stops (places with their photos).
+     */
+    fun updateTrip(tripId: String, name: String, description: String, places: List<TripPlace>) {
+        _uiState.update { state ->
+            state.copy(
+                trips = state.trips.map { trip ->
+                    if (trip.id == tripId) {
+                        trip.copy(name = name, description = description, places = places)
+                    } else {
+                        trip
+                    }
+                }
+            )
+        }
+    }
+
+    /** Removes a trip from the feed and from the profile of its author. */
+    fun deleteTrip(tripId: String) {
+        _uiState.update { state ->
+            state.copy(trips = state.trips.filterNot { it.id == tripId })
+        }
+    }
+
+    /**
      * Users whose username *starts with* [query], ignoring case.
      * Runs on every keystroke, so the results update reactively while typing.
      */
@@ -132,14 +158,41 @@ class AppViewModel : ViewModel() {
         return null
     }
 
-    /** Turns the private/public switch of Settings on or off. */
+    /**
+     * Turns the private/public switch of Settings on or off.
+     *
+     * Going public opens the profile and **accepts every pending follow
+     * request automatically**, so the requests banner disappears and the
+     * requesters start following the logged-in user.
+     */
     fun setProfilePrivate(isPrivate: Boolean) {
         _uiState.update { s ->
-            s.copy(
-                users = s.users.map { user ->
-                    if (user.id == s.currentUserId) user.copy(isPrivate = isPrivate) else user
-                }
-            )
+            val me = s.users.find { it.id == s.currentUserId } ?: return@update s
+            if (me.isPrivate == isPrivate) return@update s
+            if (isPrivate) {
+                s.copy(
+                    users = s.users.map { user ->
+                        if (user.id == me.id) user.copy(isPrivate = true) else user
+                    }
+                )
+            } else {
+                val requesters = me.pendingFollowerRequestIds
+                s.copy(
+                    users = s.users.map { user ->
+                        when {
+                            user.id == me.id -> user.copy(
+                                isPrivate = false,
+                                pendingFollowerRequestIds = emptyList(),
+                                followerIds = (user.followerIds + requesters).distinct()
+                            )
+                            requesters.contains(user.id) -> user.copy(
+                                followingIds = (user.followingIds + me.id).distinct()
+                            )
+                            else -> user
+                        }
+                    }
+                )
+            }
         }
     }
 
@@ -215,9 +268,15 @@ class AppViewModel : ViewModel() {
         }
     }
 
-    /** Users that asked to follow the logged-in user, in order. */
-    fun pendingRequestsForMe(): List<User> =
-        usersByIds(currentUser()?.pendingFollowerRequestIds ?: emptyList())
+    /**
+     * Users that asked to follow the logged-in user, in order.
+     * Public profiles do not use follow requests, so nothing can pend.
+     */
+    fun pendingRequestsForMe(): List<User> {
+        val me = currentUser() ?: return emptyList()
+        if (!me.isPrivate) return emptyList()
+        return usersByIds(me.pendingFollowerRequestIds)
+    }
 
     /** Accepts a request: the requester starts following the logged-in user. */
     fun acceptFollowRequest(requesterId: String) {

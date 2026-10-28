@@ -2,6 +2,7 @@ package com.example.pamn
 
 import com.example.pamn.data.model.PasswordChangeError
 import com.example.pamn.data.model.ProfileEditError
+import com.example.pamn.data.model.TripPlace
 import com.example.pamn.ui.viewmodel.AppViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -206,6 +207,49 @@ class AppViewModelTest {
         val before = viewModel.userById(me.id)
         viewModel.toggleFollow(me.id)
         assertEquals(before, viewModel.userById(me.id))
+    }
+
+    @Test
+    fun `updateTrip saves the edited name description and places`() {
+        viewModel.updateTrip(
+            "t_tenerife",
+            "Tenerife Norte",
+            "New description.",
+            listOf(TripPlace("Puerto de la Cruz"))
+        )
+
+        val trip = viewModel.tripById("t_tenerife")!!
+        assertEquals("Tenerife Norte", trip.name)
+        assertEquals("New description.", trip.description)
+        assertEquals(listOf("Puerto de la Cruz"), trip.places.map { it.name })
+        // The rest of the trips stay untouched.
+        assertEquals("Gran Canaria", viewModel.tripById("t_gran_canaria")!!.name)
+    }
+
+    @Test
+    fun `deleteTrip removes the trip from the feed and the profile`() {
+        viewModel.deleteTrip("t_gran_canaria")
+
+        assertEquals(null, viewModel.tripById("t_gran_canaria"))
+        assertTrue(viewModel.tripsOf("u_daniela").none { it.id == "t_gran_canaria" })
+        assertTrue(viewModel.searchTrips("").none { it.id == "t_gran_canaria" })
+    }
+
+    @Test
+    fun `going public accepts every pending follow request`() {
+        // The sample data gives daniela 2 pending requests while private.
+        assertEquals(2, viewModel.pendingRequestsForMe().size)
+
+        viewModel.setProfilePrivate(false)
+
+        assertFalse(viewModel.currentUser()!!.isPrivate)
+        // The banner has nothing left to show...
+        assertTrue(viewModel.pendingRequestsForMe().isEmpty())
+        // ...and both requesters follow the profile now.
+        assertTrue(viewModel.userById("u_pablo")!!.followingIds.contains("u_daniela"))
+        assertTrue(viewModel.userById("u_eva")!!.followingIds.contains("u_daniela"))
+        assertTrue(viewModel.currentUser()!!.followerIds.contains("u_pablo"))
+        assertTrue(viewModel.currentUser()!!.followerIds.contains("u_eva"))
     }
 
     @Test

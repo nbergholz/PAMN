@@ -28,7 +28,11 @@ object SampleData {
             email = "daniela.melian102@alu.ulpgc.es",
             followerIds = listOf("u_nicolas", "u_lucia", "u_mark"),
             followingIds = listOf("u_nicolas", "u_sofia"),
-            // pablo and eva asked to follow her, waiting for an answer.
+            // Follow requests only exist on private profiles. Daniela is
+            // private with two pending requests so the whole flow can be
+            // demonstrated: banner, accept/decline, and switching the
+            // profile to public accepts them automatically.
+            isPrivate = true,
             pendingFollowerRequestIds = listOf("u_pablo", "u_eva")
         ),
         User(
