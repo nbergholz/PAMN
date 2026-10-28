@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -174,22 +173,6 @@ fun TripDetailScreen(
                     )
                 }
             }
-
-            item(key = "divider") {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            }
-
-            item(key = "description") {
-                Text(
-                    text = trip.description.ifBlank { "No description yet." },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (trip.description.isBlank()) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
-                )
-            }
         }
     }
 }
@@ -259,63 +242,81 @@ private fun PlaceSection(
 /**
  * Gallery with the photos of one place: swipeable pager, "2 / 3" counter
  * and side arrows so the photos can also be changed with a single tap
- * (handy when the app runs on the emulator with a mouse).
+ * (handy when the app runs on the emulator with a mouse). Every photo
+ * shows its own description right below it.
  */
 @Composable
 private fun PhotoGallery(photos: List<TripPhoto>) {
     val pagerState = rememberPagerState(pageCount = { photos.size })
     val scope = rememberCoroutineScope()
 
-    Box {
-        HorizontalPager(
-            state = pagerState,
-            pageSpacing = 8.dp
-        ) { page ->
-            PhotoThumb(
-                photo = photos[page],
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(230.dp),
-                cornerRadius = 16.dp
-            )
-        }
-
-        if (photos.size > 1) {
-            GalleryArrow(
-                isNext = false,
-                onClick = {
-                    if (pagerState.currentPage > 0) {
-                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                    }
-                },
-                modifier = Modifier.align(Alignment.CenterStart)
-            )
-            GalleryArrow(
-                isNext = true,
-                onClick = {
-                    if (pagerState.currentPage < photos.size - 1) {
-                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                    }
-                },
-                modifier = Modifier.align(Alignment.CenterEnd)
-            )
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(12.dp)
-                    .background(
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = "${pagerState.currentPage + 1} / ${photos.size}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.surface
+    Column {
+        Box {
+            HorizontalPager(
+                state = pagerState,
+                pageSpacing = 8.dp
+            ) { page ->
+                PhotoThumb(
+                    photo = photos[page],
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(230.dp),
+                    cornerRadius = 16.dp
                 )
             }
+
+            if (photos.size > 1) {
+                GalleryArrow(
+                    isNext = false,
+                    onClick = {
+                        if (pagerState.currentPage > 0) {
+                            scope.launch {
+                                pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                            }
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
+                GalleryArrow(
+                    isNext = true,
+                    onClick = {
+                        if (pagerState.currentPage < photos.size - 1) {
+                            scope.launch {
+                                pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                            }
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "${pagerState.currentPage + 1} / ${photos.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.surface
+                    )
+                }
+            }
+        }
+
+        // Each photo carries its own description, right below the image.
+        val caption = photos[pagerState.currentPage].description
+        if (caption.isNotBlank()) {
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
         }
     }
 }

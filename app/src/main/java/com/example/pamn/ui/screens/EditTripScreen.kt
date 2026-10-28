@@ -3,10 +3,7 @@ package com.example.pamn.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -60,20 +56,20 @@ import com.example.pamn.ui.theme.PAMNTheme
  * own profile.
  *
  * Everything is edited against a local copy of the trip: nothing changes
- * until *Save changes* is tapped (going back discards the edits). Every
- * destructive action — delete trip, remove place, remove photo — asks
- * for confirmation with a dialog first.
+ * until *Save changes* is tapped (going back discards the edits). The
+ * description belongs to each photo, edited with a text field next to
+ * its thumbnail. Every destructive action — delete trip, remove place,
+ * remove photo — asks for confirmation with a dialog first.
  */
 @Composable
 fun EditTripScreen(
     trip: Trip,
     onBack: () -> Unit,
-    onSave: (name: String, description: String, places: List<TripPlace>) -> Unit,
+    onSave: (name: String, places: List<TripPlace>) -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var name by rememberSaveable(trip.id) { mutableStateOf(trip.name) }
-    var description by rememberSaveable(trip.id) { mutableStateOf(trip.description) }
     var places by remember(trip.id) { mutableStateOf(trip.places) }
     var pendingPlaceIndex by remember { mutableIntStateOf(-1) }
     var confirmAction by remember { mutableStateOf<ConfirmAction?>(null) }
@@ -132,19 +128,8 @@ fun EditTripScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Description: typing or clearing it is plain editing, so it
-            // does not need a confirmation dialog.
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                label = { Text("Description") },
-                placeholder = { Text("Add a description of your trip") },
-                minLines = 3,
-                maxLines = 6,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Stops of the trip, each one with its own photos.
+            // Stops of the trip, each one with its own photos. The
+            // description of every photo is edited next to its thumbnail.
             Text(
                 text = "Places",
                 style = MaterialTheme.typography.titleSmall,
@@ -170,6 +155,23 @@ fun EditTripScreen(
                                 ActivityResultContracts.PickVisualMedia.ImageOnly
                             )
                         )
+                    },
+                    onPhotoDescriptionChange = { photoIndex, newDescription ->
+                        places = places.mapIndexed { i, p ->
+                            if (i != index) {
+                                p
+                            } else {
+                                p.copy(
+                                    photos = p.photos.mapIndexed { j, photo ->
+                                        if (j == photoIndex) {
+                                            photo.copy(description = newDescription)
+                                        } else {
+                                            photo
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     },
                     onRemovePhotoClick = { photoIndex ->
                         confirmAction = ConfirmAction.RemovePhoto(index, photoIndex, place.name)
@@ -213,7 +215,6 @@ fun EditTripScreen(
                 onClick = {
                     onSave(
                         name.trim(),
-                        description.trim(),
                         places
                             .filter { it.name.isNotBlank() }
                             .map { it.copy(name = it.name.trim()) }
@@ -271,7 +272,10 @@ fun EditTripScreen(
     }
 }
 
-/** Editor of one stop: name field, photo thumbnails with remove and add. */
+/**
+ * Editor of one stop: name field and, below it, one row per photo with
+ * its thumbnail, its own description field and the remove button.
+ */
 @Composable
 private fun EditPlaceCard(
     place: TripPlace,
@@ -279,6 +283,7 @@ private fun EditPlaceCard(
     onNameChange: (String) -> Unit,
     onRemoveClick: () -> Unit,
     onAddPhotoClick: () -> Unit,
+    onPhotoDescriptionChange: (Int, String) -> Unit,
     onRemovePhotoClick: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -316,36 +321,29 @@ private fun EditPlaceCard(
                 }
             }
 
-            if (place.photos.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    place.photos.forEachIndexed { photoIndex, photo ->
-                        Box {
-                            PhotoThumb(
-                                photo = photo,
-                                modifier = Modifier.size(72.dp),
-                                cornerRadius = 10.dp
-                            )
-                            // Small ✕ on the top-right corner of the photo.
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .size(20.dp)
-                                    .background(
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                                        shape = CircleShape
-                                    )
-                                    .clickable { onRemovePhotoClick(photoIndex) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Remove photo ${photoIndex + 1} of place ${placeIndex + 1}",
-                                    modifier = Modifier.size(13.dp),
-                                    tint = MaterialTheme.colorScheme.surface
-                                )
-                            }
-                        }
+            place.photos.forEachIndexed { photoIndex, photo ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PhotoThumb(
+                        photo = photo,
+                        modifier = Modifier.size(64.dp),
+                        cornerRadius = 10.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    // The description belongs to the photo itself.
+                    OutlinedTextField(
+                        value = photo.description,
+                        onValueChange = { onPhotoDescriptionChange(photoIndex, it) },
+                        label = { Text("Description") },
+                        placeholder = { Text("Say something about this photo") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { onRemovePhotoClick(photoIndex) }) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Remove photo ${photoIndex + 1} of place ${placeIndex + 1}",
+                            tint = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
             }
@@ -407,7 +405,7 @@ private fun EditTripScreenPreview() {
         EditTripScreen(
             trip = SampleData.trips.first(),
             onBack = {},
-            onSave = { _, _, _ -> },
+            onSave = { _, _ -> },
             onDelete = {}
         )
     }

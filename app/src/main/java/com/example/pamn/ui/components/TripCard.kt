@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Place
@@ -25,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -62,11 +62,17 @@ fun PhotoThumb(
 }
 
 /**
- * Trip card for the Explore feed (mockup: title, three thumbnails and time).
+ * Trip card for the Explore feed, drawn as a **speech bubble** so the
+ * feed reads like a conversation of trips: the avatar of the author sits
+ * next to the bubble and your own trips float to the right side, like
+ * your own messages in a chat. The corner next to the avatar is pointy,
+ * the "tail" of the bubble.
  *
- * The whole card opens the trip detail; only the author row on top opens
- * the author's profile.
+ * The whole bubble opens the trip detail; only the avatar opens the
+ * author's profile.
  *
+ * @param isOwnTrip true when the logged-in user wrote this trip, which
+ * puts the bubble on the right side of the conversation.
  * @param onClick opens the full detail of the trip.
  * @param onAuthorClick navigates to the author's profile.
  */
@@ -74,93 +80,118 @@ fun PhotoThumb(
 fun TripCard(
     trip: Trip,
     author: User?,
+    isOwnTrip: Boolean,
     onClick: () -> Unit,
     onAuthorClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        onClick = onClick,
+    val bubbleShape = RoundedCornerShape(
+        topStart = 18.dp,
+        topEnd = 18.dp,
+        // Pointy corner next to the avatar: the tail of the bubble.
+        bottomStart = if (isOwnTrip) 18.dp else 4.dp,
+        bottomEnd = if (isOwnTrip) 4.dp else 18.dp
+    )
+
+    Row(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        horizontalArrangement = if (isOwnTrip) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.clickable(onClick = onAuthorClick),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Avatar(username = author?.username ?: "?", size = 28.dp)
-                Spacer(modifier = Modifier.width(8.dp))
+        if (!isOwnTrip) {
+            Avatar(
+                username = author?.username ?: "?",
+                size = 34.dp,
+                modifier = Modifier.clickable(onClick = onAuthorClick)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(0.82f),
+            horizontalAlignment = if (isOwnTrip) Alignment.End else Alignment.Start
+        ) {
+            // Sender line above the bubble, like in a chat.
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = author?.username ?: "unknown",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = trip.time,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            Text(
-                text = trip.name,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            if (trip.description.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = trip.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                trip.allPhotos.take(3).forEach { photo ->
-                    PhotoThumb(
-                        photo = photo,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(92.dp)
+            Card(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth(),
+                shape = bubbleShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = trip.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        trip.allPhotos.take(3).forEach { photo ->
+                            PhotoThumb(
+                                photo = photo,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(84.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Place,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = trip.placesLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = trip.date,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.Place,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = trip.placesLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    text = trip.date,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        if (isOwnTrip) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Avatar(
+                username = author?.username ?: "?",
+                size = 34.dp,
+                modifier = Modifier.clickable(onClick = onAuthorClick)
+            )
         }
     }
 }

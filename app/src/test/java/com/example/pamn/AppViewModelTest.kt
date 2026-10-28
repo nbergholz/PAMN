@@ -3,6 +3,7 @@ package com.example.pamn
 import com.example.pamn.data.model.PasswordChangeError
 import com.example.pamn.data.model.ProfileEditError
 import com.example.pamn.data.model.TripPlace
+import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.ui.viewmodel.AppViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -210,18 +211,25 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `updateTrip saves the edited name description and places`() {
+    fun `updateTrip saves the edited name places and photo captions`() {
         viewModel.updateTrip(
             "t_tenerife",
             "Tenerife Norte",
-            "New description.",
-            listOf(TripPlace("Puerto de la Cruz"))
+            listOf(
+                TripPlace(
+                    name = "Puerto de la Cruz",
+                    photos = listOf(
+                        TripPhoto(id = "new_photo", url = "u", description = "By the pool")
+                    )
+                )
+            )
         )
 
         val trip = viewModel.tripById("t_tenerife")!!
         assertEquals("Tenerife Norte", trip.name)
-        assertEquals("New description.", trip.description)
         assertEquals(listOf("Puerto de la Cruz"), trip.places.map { it.name })
+        // The description belongs to the photo and is saved with the trip.
+        assertEquals("By the pool", trip.places[0].photos[0].description)
         // The rest of the trips stay untouched.
         assertEquals("Gran Canaria", viewModel.tripById("t_gran_canaria")!!.name)
     }

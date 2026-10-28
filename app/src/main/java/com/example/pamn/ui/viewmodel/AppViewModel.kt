@@ -73,15 +73,15 @@ class AppViewModel : ViewModel() {
     }
 
     /**
-     * Saves the edited content of a trip from the edit screen: name,
-     * description and the whole list of stops (places with their photos).
+     * Saves the edited content of a trip from the edit screen: name and
+     * the whole list of stops (places with their photos and captions).
      */
-    fun updateTrip(tripId: String, name: String, description: String, places: List<TripPlace>) {
+    fun updateTrip(tripId: String, name: String, places: List<TripPlace>) {
         _uiState.update { state ->
             state.copy(
                 trips = state.trips.map { trip ->
                     if (trip.id == tripId) {
-                        trip.copy(name = name, description = description, places = places)
+                        trip.copy(name = name, places = places)
                     } else {
                         trip
                     }

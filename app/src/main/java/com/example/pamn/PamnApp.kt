@@ -93,6 +93,7 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                     people = viewModel.searchUsers(state.query),
                     trips = viewModel.searchTrips(state.query),
                     users = state.users,
+                    currentUserId = state.currentUserId,
                     onUserClick = { userId ->
                         navController.navigate(Routes.user(userId))
                     },
@@ -197,8 +198,8 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                     EditTripScreen(
                         trip = trip,
                         onBack = { navController.popBackStack() },
-                        onSave = { name, description, places ->
-                            viewModel.updateTrip(trip.id, name, description, places)
+                        onSave = { name, places ->
+                            viewModel.updateTrip(trip.id, name, places)
                             navController.popBackStack()
                         },
                         onDelete = {

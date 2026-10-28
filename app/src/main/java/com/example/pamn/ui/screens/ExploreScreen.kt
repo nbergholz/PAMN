@@ -52,6 +52,7 @@ fun ExploreScreen(
     people: List<User>,
     trips: List<Trip>,
     users: List<User>,
+    currentUserId: String,
     onUserClick: (String) -> Unit,
     onTripClick: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -118,6 +119,8 @@ fun ExploreScreen(
             TripCard(
                 trip = trip,
                 author = users.find { it.id == trip.authorId },
+                // Your own trips float to the right side of the chat.
+                isOwnTrip = trip.authorId == currentUserId,
                 onClick = { onTripClick(trip.id) },
                 onAuthorClick = { onUserClick(trip.authorId) }
             )
@@ -157,6 +160,7 @@ private fun ExploreScreenPreview() {
             people = emptyList(),
             trips = SampleData.trips,
             users = SampleData.users,
+            currentUserId = "u_daniela",
             onUserClick = {},
             onTripClick = {}
         )
@@ -173,6 +177,7 @@ private fun ExploreScreenSearchingPreview() {
             people = SampleData.users.filter { it.username.startsWith("d") },
             trips = SampleData.trips.filter { it.authorId == "u_daniela" },
             users = SampleData.users,
+            currentUserId = "u_daniela",
             onUserClick = {},
             onTripClick = {}
         )

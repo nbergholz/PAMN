@@ -14,10 +14,14 @@ data class User(
     val pendingFollowerRequestIds: List<String> = emptyList()
 )
 
-/** Photo attached to a trip. */
+/**
+ * Photo attached to a trip. The description belongs to the photo: each
+ * picture carries its own caption, edited from the trip editor.
+ */
 data class TripPhoto(
     val id: String,
-    val url: String
+    val url: String,
+    val description: String = ""
 )
 
 /** Trip: the core element of the app. */
@@ -28,8 +32,7 @@ data class Trip(
     val places: List<TripPlace>,
     val authorId: String,
     val time: String,
-    val date: String,
-    val description: String = ""
+    val date: String
 )
 
 /** A stop of the trip: the name of the place and the photos taken there. */

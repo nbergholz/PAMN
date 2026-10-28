@@ -72,6 +72,15 @@ fun TripRow(
             }
         }
         Spacer(modifier = Modifier.width(12.dp))
+        val thumb = trip.allPhotos.firstOrNull()
+        if (thumb != null) {
+            PhotoThumb(
+                photo = thumb,
+                modifier = Modifier.size(56.dp),
+                cornerRadius = 12.dp
+            )
+        }
+        // The pencil sits at the far right of the row.
         if (onEditClick != null) {
             IconButton(onClick = onEditClick) {
                 Icon(
@@ -80,14 +89,6 @@ fun TripRow(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-        val thumb = trip.allPhotos.firstOrNull()
-        if (thumb != null) {
-            PhotoThumb(
-                photo = thumb,
-                modifier = Modifier.size(56.dp),
-                cornerRadius = 12.dp
-            )
         }
     }
 }
