@@ -106,7 +106,9 @@ object SampleData {
                 place("Maspalomas", "14/03/2026", "mp1")
             ),
             authorId = "u_daniela",
-            time = "14:00"
+            time = "14:00",
+            // nicolas liked the first trip of daniela.
+            likedBy = listOf("u_nicolas")
         ),
         Trip(
             id = "t_tenerife",
@@ -126,7 +128,8 @@ object SampleData {
                 place("Mykonos", "21/01/2026", "my1")
             ),
             authorId = "u_nicolas",
-            time = "14:00"
+            time = "14:00",
+            likedBy = listOf("u_daniela", "u_lucia", "u_sofia")
         ),
         Trip(
             id = "t_paris",
@@ -136,7 +139,8 @@ object SampleData {
                 place("Versailles", "12/12/2025", "ve1")
             ),
             authorId = "u_lucia",
-            time = "18:45"
+            time = "18:45",
+            likedBy = listOf("u_nicolas", "u_daniela")
         ),
         Trip(
             id = "t_rome",
@@ -156,7 +160,8 @@ object SampleData {
                 place("Hakone", "19/10/2025", "ha1")
             ),
             authorId = "u_sofia",
-            time = "21:05"
+            time = "21:05",
+            likedBy = listOf("u_daniela", "u_nicolas")
         ),
         Trip(
             id = "t_kyoto",

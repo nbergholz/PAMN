@@ -31,7 +31,9 @@ data class Trip(
     /** Stops of the trip; each place carries its own date and photos. */
     val places: List<TripPlace>,
     val authorId: String,
-    val time: String
+    val time: String,
+    /** Users that liked the trip; the last one is the like count. */
+    val likedBy: List<String> = emptyList()
 )
 
 /** A stop of the trip: name, its own date and the photos taken there. */

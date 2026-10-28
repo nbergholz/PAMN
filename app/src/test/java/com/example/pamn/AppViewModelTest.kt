@@ -212,6 +212,29 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `toggleLike likes and unlikes a trip`() {
+        // Rome arrives with no likes at all.
+        val rome = viewModel.tripById("t_rome")!!
+        assertTrue(rome.likedBy.isEmpty())
+        assertFalse(viewModel.hasLiked(rome))
+
+        viewModel.toggleLike("t_rome")
+
+        val liked = viewModel.tripById("t_rome")!!
+        assertTrue(viewModel.hasLiked(liked))
+        assertEquals(listOf("u_daniela"), liked.likedBy)
+
+        viewModel.toggleLike("t_rome")
+
+        val unliked = viewModel.tripById("t_rome")!!
+        assertFalse(viewModel.hasLiked(unliked))
+        assertTrue(unliked.likedBy.isEmpty())
+        // The likes of the other trips stay untouched.
+        assertEquals(3, viewModel.tripById("t_greece")!!.likedBy.size)
+        assertEquals(2, viewModel.tripById("t_paris")!!.likedBy.size)
+    }
+
+    @Test
     fun `updateTrip saves the edited name places and photo captions`() {
         viewModel.updateTrip(
             "t_tenerife",

@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,6 +84,8 @@ fun PhotoThumb(
 fun TripCard(
     trip: Trip,
     author: User?,
+    isLiked: Boolean,
+    onLikeClick: () -> Unit,
     isOwnTrip: Boolean,
     onClick: () -> Unit,
     onAuthorClick: () -> Unit,
@@ -176,6 +181,13 @@ fun TripCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.weight(1f))
+                        // Heart to like the trip of a friend.
+                        LikeButton(
+                            isLiked = isLiked,
+                            count = trip.likedBy.size,
+                            onClick = onLikeClick
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = trip.startDate,
                             style = MaterialTheme.typography.bodySmall,
@@ -192,6 +204,44 @@ fun TripCard(
                 username = author?.username ?: "?",
                 size = 34.dp,
                 modifier = Modifier.clickable(onClick = onAuthorClick)
+            )
+        }
+    }
+}
+
+/**
+ * Heart button with the like count, shared by the feed bubbles and the
+ * trip detail. Filled and red once the logged-in user liked the trip.
+ */
+@Composable
+fun LikeButton(
+    isLiked: Boolean,
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+            Icon(
+                imageVector = if (isLiked) {
+                    Icons.Filled.Favorite
+                } else {
+                    Icons.Filled.FavoriteBorder
+                },
+                contentDescription = if (isLiked) "Unlike trip" else "Like trip",
+                modifier = Modifier.size(20.dp),
+                tint = if (isLiked) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
+        if (count > 0) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

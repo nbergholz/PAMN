@@ -49,6 +49,7 @@ import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.User
 import com.example.pamn.ui.components.Avatar
+import com.example.pamn.ui.components.LikeButton
 import com.example.pamn.ui.components.PhotoThumb
 import com.example.pamn.ui.theme.PAMNTheme
 import kotlinx.coroutines.launch
@@ -69,6 +70,8 @@ fun TripDetailScreen(
     trip: Trip,
     author: User?,
     currentUserId: String,
+    isLiked: Boolean,
+    onLikeClick: () -> Unit,
     onAddPhoto: (placeIndex: Int, photoUrl: String) -> Unit,
     onBack: () -> Unit,
     onAuthorClick: () -> Unit,
@@ -141,6 +144,13 @@ fun TripDetailScreen(
                         text = trip.time,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    // Like the trip from the detail as well.
+                    LikeButton(
+                        isLiked = isLiked,
+                        count = trip.likedBy.size,
+                        onClick = onLikeClick
                     )
                 }
             }
@@ -356,6 +366,8 @@ private fun TripDetailScreenPreview() {
             trip = trip,
             author = SampleData.users.find { it.id == trip.authorId },
             currentUserId = trip.authorId,
+            isLiked = true,
+            onLikeClick = {},
             onAddPhoto = { _, _ -> },
             onBack = {},
             onAuthorClick = {}

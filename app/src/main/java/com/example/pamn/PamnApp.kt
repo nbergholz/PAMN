@@ -99,6 +99,9 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                     },
                     onTripClick = { tripId ->
                         navController.navigate(Routes.trip(tripId))
+                    },
+                    onTripLikeClick = { tripId ->
+                        viewModel.toggleLike(tripId)
                     }
                 )
             }
@@ -174,6 +177,8 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                         trip = trip,
                         author = viewModel.userById(trip.authorId),
                         currentUserId = state.currentUserId,
+                        isLiked = viewModel.hasLiked(trip),
+                        onLikeClick = { viewModel.toggleLike(trip.id) },
                         onAddPhoto = { placeIndex, photoUrl ->
                             viewModel.addTripPhoto(trip.id, placeIndex, photoUrl)
                         },

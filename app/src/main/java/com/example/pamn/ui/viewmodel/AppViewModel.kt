@@ -97,6 +97,32 @@ class AppViewModel : ViewModel() {
         }
     }
 
+    /** True when the logged-in user liked the trip. */
+    fun hasLiked(trip: Trip): Boolean =
+        trip.likedBy.contains(uiState.value.currentUserId)
+
+    /** Adds or removes the like of the logged-in user on a trip. */
+    fun toggleLike(tripId: String) {
+        _uiState.update { s ->
+            s.copy(
+                trips = s.trips.map { trip ->
+                    if (trip.id == tripId) {
+                        val me = s.currentUserId
+                        trip.copy(
+                            likedBy = if (trip.likedBy.contains(me)) {
+                                trip.likedBy - me
+                            } else {
+                                trip.likedBy + me
+                            }
+                        )
+                    } else {
+                        trip
+                    }
+                }
+            )
+        }
+    }
+
     /**
      * Users whose username *starts with* [query], ignoring case.
      * Runs on every keystroke, so the results update reactively while typing.

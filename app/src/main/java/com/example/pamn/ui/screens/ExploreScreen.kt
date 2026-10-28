@@ -55,6 +55,7 @@ fun ExploreScreen(
     currentUserId: String,
     onUserClick: (String) -> Unit,
     onTripClick: (String) -> Unit,
+    onTripLikeClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val searching = query.isNotBlank()
@@ -119,6 +120,8 @@ fun ExploreScreen(
             TripCard(
                 trip = trip,
                 author = users.find { it.id == trip.authorId },
+                isLiked = trip.likedBy.contains(currentUserId),
+                onLikeClick = { onTripLikeClick(trip.id) },
                 // Your own trips float to the right side of the chat.
                 isOwnTrip = trip.authorId == currentUserId,
                 onClick = { onTripClick(trip.id) },
@@ -162,7 +165,8 @@ private fun ExploreScreenPreview() {
             users = SampleData.users,
             currentUserId = "u_daniela",
             onUserClick = {},
-            onTripClick = {}
+            onTripClick = {},
+            onTripLikeClick = {}
         )
     }
 }
@@ -179,7 +183,8 @@ private fun ExploreScreenSearchingPreview() {
             users = SampleData.users,
             currentUserId = "u_daniela",
             onUserClick = {},
-            onTripClick = {}
+            onTripClick = {},
+            onTripLikeClick = {}
         )
     }
 }
