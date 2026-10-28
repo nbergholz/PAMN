@@ -145,12 +145,21 @@ fun TripCard(
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = trip.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    // Trip title with the like heart at the top-right corner.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = trip.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        LikeButton(
+                            isLiked = isLiked,
+                            count = trip.likedBy.size,
+                            onClick = onLikeClick
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -181,13 +190,6 @@ fun TripCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.weight(1f))
-                        // Heart to like the trip of a friend.
-                        LikeButton(
-                            isLiked = isLiked,
-                            count = trip.likedBy.size,
-                            onClick = onLikeClick
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = trip.startDate,
                             style = MaterialTheme.typography.bodySmall,
