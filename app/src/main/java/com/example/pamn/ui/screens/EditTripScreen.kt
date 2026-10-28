@@ -112,6 +112,10 @@ fun EditTripScreen(
             )
         }
 
+        // SCROLL: the trip editor (name field, one card per place with
+        // its date and photos, and the add-place button) is this Column
+        // with verticalScroll, so the whole form scrolls when the keyboard
+        // or a long trip pushes content off the screen.
         Column(
             modifier = Modifier
                 .fillMaxSize()

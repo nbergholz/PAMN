@@ -111,8 +111,12 @@ fun TripDetailScreen(
             )
         }
 
+        // SCROLL: the author row, the trip title and one section per
+        // visited place live in this LazyColumn. The weight(1f) is what
+        // makes it scrollable: inside this Column, a LazyColumn with
+        // fillMaxSize() gets unbounded height and gets cut off instead.
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

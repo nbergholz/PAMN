@@ -60,6 +60,9 @@ fun ExploreScreen(
 ) {
     val searching = query.isNotBlank()
 
+    // SCROLL: the feed is this LazyColumn (it is the root of the screen,
+    // so it always scrolls); the search bar is a stickyHeader pinned on
+    // top while the trip bubbles scroll below it.
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),

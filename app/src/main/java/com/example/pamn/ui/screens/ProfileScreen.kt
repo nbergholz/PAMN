@@ -122,8 +122,13 @@ fun ProfileScreen(
             }
         }
 
+        // SCROLL: everything below the top bar (header, stats, requests
+        // banner and the trip lists) lives in this LazyColumn. The
+        // weight(1f) is what makes it scrollable: inside this Column, a
+        // LazyColumn with fillMaxSize() gets unbounded height and simply
+        // gets cut off instead of scrolling.
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
             // Header
