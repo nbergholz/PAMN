@@ -4,6 +4,7 @@ import com.example.pamn.data.model.PasswordChangeError
 import com.example.pamn.data.model.ProfileEditError
 import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.TripPhoto
+import com.example.pamn.data.model.startDate
 import com.example.pamn.ui.viewmodel.AppViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -232,6 +233,25 @@ class AppViewModelTest {
         assertEquals("By the pool", trip.places[0].photos[0].description)
         // The rest of the trips stay untouched.
         assertEquals("Gran Canaria", viewModel.tripById("t_gran_canaria")!!.name)
+    }
+
+    @Test
+    fun `every place keeps its own date`() {
+        viewModel.updateTrip(
+            "t_tenerife",
+            "Tenerife",
+            listOf(
+                TripPlace(name = "Santa Cruz", date = "02/02/2026"),
+                TripPlace(name = "La Laguna", date = "03/02/2026")
+            )
+        )
+
+        val trip = viewModel.tripById("t_tenerife")!!
+        // Every stop shows its own date...
+        assertEquals("02/02/2026", trip.places[0].date)
+        assertEquals("03/02/2026", trip.places[1].date)
+        // ...and the trip begins with the date of the first one.
+        assertEquals("02/02/2026", trip.startDate)
     }
 
     @Test

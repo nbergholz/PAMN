@@ -145,6 +145,11 @@ fun EditTripScreen(
                             if (i == index) p.copy(name = newName) else p
                         }
                     },
+                    onDateChange = { newDate ->
+                        places = places.mapIndexed { i, p ->
+                            if (i == index) p.copy(date = newDate) else p
+                        }
+                    },
                     onRemoveClick = {
                         confirmAction = ConfirmAction.RemovePlace(index, place.name)
                     },
@@ -273,14 +278,16 @@ fun EditTripScreen(
 }
 
 /**
- * Editor of one stop: name field and, below it, one row per photo with
- * its thumbnail, its own description field and the remove button.
+ * Editor of one stop: name and date fields (trips can span several
+ * days) and, below them, one row per photo with its thumbnail, its own
+ * description field and the remove button.
  */
 @Composable
 private fun EditPlaceCard(
     place: TripPlace,
     placeIndex: Int,
     onNameChange: (String) -> Unit,
+    onDateChange: (String) -> Unit,
     onRemoveClick: () -> Unit,
     onAddPhotoClick: () -> Unit,
     onPhotoDescriptionChange: (Int, String) -> Unit,
@@ -320,6 +327,16 @@ private fun EditPlaceCard(
                     )
                 }
             }
+
+            // Every stop has its own date.
+            OutlinedTextField(
+                value = place.date,
+                onValueChange = onDateChange,
+                label = { Text("Date") },
+                placeholder = { Text("dd/mm/yyyy") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             place.photos.forEachIndexed { photoIndex, photo ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -22,15 +22,17 @@ object SampleData {
         )
 
     /**
-     * One stop of a trip with the photos taken there. [captions] maps the
-     * id of a photo to the description shown with it.
+     * One stop of a trip with its own date and the photos taken there.
+     * [captions] maps the id of a photo to its description.
      */
     private fun place(
         name: String,
+        date: String,
         vararg seeds: String,
         captions: Map<String, String> = emptyMap()
     ) = TripPlace(
         name = name,
+        date = date,
         photos = seeds.map { seed -> photo(seed, captions[seed].orEmpty()) }
     )
 
@@ -96,114 +98,105 @@ object SampleData {
             name = "Gran Canaria",
             places = listOf(
                 place(
-                    "Las Palmas GC", "gc1", "gc2", "gc3",
+                    "Las Palmas GC", "12/03/2026", "gc1", "gc2", "gc3",
                     captions = mapOf("gc1" to "Sunset walk at the Bufa.")
                 ),
-                place("Tejeda", "td1", "td2", captions = mapOf("td1" to "Roque Nublo hike.")),
-                place("Maspalomas", "mp1")
+                // The trip spans three days: every stop has its own date.
+                place("Tejeda", "13/03/2026", "td1", "td2", captions = mapOf("td1" to "Roque Nublo hike.")),
+                place("Maspalomas", "14/03/2026", "mp1")
             ),
             authorId = "u_daniela",
-            time = "14:00",
-            date = "12/03/2026"
+            time = "14:00"
         ),
         Trip(
             id = "t_tenerife",
             name = "Tenerife",
             places = listOf(
-                place("Santa Cruz", "tf1", "tf2", captions = mapOf("tf1" to "Hike up to Mount Teide.")),
-                place("La Laguna", "tl1")
+                place("Santa Cruz", "02/02/2026", "tf1", "tf2", captions = mapOf("tf1" to "Hike up to Mount Teide.")),
+                place("La Laguna", "03/02/2026", "tl1")
             ),
             authorId = "u_daniela",
-            time = "09:30",
-            date = "02/02/2026"
+            time = "09:30"
         ),
         Trip(
             id = "t_greece",
             name = "Greece",
             places = listOf(
-                place("Athens", "gr1", "gr2", "gr3", captions = mapOf("gr1" to "The Acropolis at sunrise.")),
-                place("Mykonos", "my1")
+                place("Athens", "20/01/2026", "gr1", "gr2", "gr3", captions = mapOf("gr1" to "The Acropolis at sunrise.")),
+                place("Mykonos", "21/01/2026", "my1")
             ),
             authorId = "u_nicolas",
-            time = "14:00",
-            date = "20/01/2026"
+            time = "14:00"
         ),
         Trip(
             id = "t_paris",
             name = "Paris",
             places = listOf(
-                place("Paris", "pa1", "pa2", captions = mapOf("pa1" to "Croissants and the Seine.")),
-                place("Versailles", "ve1")
+                place("Paris", "11/12/2025", "pa1", "pa2", captions = mapOf("pa1" to "Croissants and the Seine.")),
+                place("Versailles", "12/12/2025", "ve1")
             ),
             authorId = "u_lucia",
-            time = "18:45",
-            date = "11/12/2025"
+            time = "18:45"
         ),
         Trip(
             id = "t_rome",
             name = "Rome",
             places = listOf(
-                place("Rome", "ro1", "ro2", "ro3", captions = mapOf("ro1" to "Lost in the old town.")),
-                place("Vatican City", "va1")
+                place("Rome", "03/11/2025", "ro1", "ro2", "ro3", captions = mapOf("ro1" to "Lost in the old town.")),
+                place("Vatican City", "04/11/2025", "va1")
             ),
             authorId = "u_mark",
-            time = "12:15",
-            date = "03/11/2025"
+            time = "12:15"
         ),
         Trip(
             id = "t_tokyo",
             name = "Tokyo",
             places = listOf(
-                place("Tokyo", "to1", "to2", captions = mapOf("to1" to "Neon nights in Shibuya.")),
-                place("Hakone", "ha1")
+                place("Tokyo", "18/10/2025", "to1", "to2", captions = mapOf("to1" to "Neon nights in Shibuya.")),
+                place("Hakone", "19/10/2025", "ha1")
             ),
             authorId = "u_sofia",
-            time = "21:05",
-            date = "18/10/2025"
+            time = "21:05"
         ),
         Trip(
             id = "t_kyoto",
             name = "Kyoto",
             places = listOf(
-                place("Kyoto", "ky1", "ky2", captions = mapOf("ky1" to "Bamboo forests and quiet temples.")),
-                place("Nara", "na1")
+                place("Kyoto", "18/12/2025", "ky1", "ky2", captions = mapOf("ky1" to "Bamboo forests and quiet temples.")),
+                place("Nara", "19/12/2025", "na1")
             ),
             authorId = "u_pablo",
-            time = "18:20",
-            date = "18/12/2025"
+            time = "18:20"
         ),
         Trip(
             id = "t_berlin",
             name = "Berlin",
             places = listOf(
-                place("Berlin", "be1", "be2", captions = mapOf("be1" to "Cold autumn walk by the Spree.")),
-                place("Potsdam", "po1")
+                place("Berlin", "05/10/2025", "be1", "be2", captions = mapOf("be1" to "Cold autumn walk by the Spree.")),
+                place("Potsdam", "06/10/2025", "po1")
             ),
             authorId = "u_nicolas",
-            time = "11:00",
-            date = "05/10/2025"
+            time = "11:00"
         ),
         Trip(
             id = "t_amsterdam",
             name = "Amsterdam",
             places = listOf(
-                place("Amsterdam", "am1", "am2", captions = mapOf("am1" to "Canals at golden hour.")),
-                place("Utrecht", "ut1")
+                place("Amsterdam", "20/01/2026", "am1", "am2", captions = mapOf("am1" to "Canals at golden hour.")),
+                place("Utrecht", "21/01/2026", "ut1")
             ),
             authorId = "u_lucia",
-            time = "16:40",
-            date = "20/01/2026"
+            time = "16:40"
         ),
         Trip(
             id = "t_santorini",
             name = "Santorini",
             places = listOf(
-                place("Oia", "sa1", "sa2", captions = mapOf("sa1" to "White houses and blue domes.")),
-                place("Fira", "fi1")
+                place("Oia", "25/09/2025", "sa1", "sa2", captions = mapOf("sa1" to "White houses and blue domes.")),
+                place("Fira", "26/09/2025", "fi1")
             ),
             authorId = "u_sofia",
-            time = "07:15",
-            date = "25/09/2025"
+            time = "07:15"
         )
     )
 

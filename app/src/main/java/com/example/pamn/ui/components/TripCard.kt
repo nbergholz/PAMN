@@ -36,6 +36,7 @@ import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.data.model.User
 import com.example.pamn.data.model.allPhotos
 import com.example.pamn.data.model.placesLabel
+import com.example.pamn.data.model.startDate
 
 /**
  * Rounded photo thumbnail. Shows a warm placeholder background while the
@@ -176,7 +177,7 @@ fun TripCard(
                         )
                         Spacer(modifier = Modifier.weight(1f))
                         Text(
-                            text = trip.date,
+                            text = trip.startDate,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.example.pamn.data.model.Trip
 import com.example.pamn.data.model.allPhotos
 import com.example.pamn.data.model.placesLabel
+import com.example.pamn.data.model.startDate
 
 /**
  * Compact trip row for the list of a profile (mockup: name on the left,
@@ -65,7 +66,7 @@ fun TripRow(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "${trip.placesLabel} · ${trip.date}",
+                    text = "${trip.placesLabel} · ${trip.startDate}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

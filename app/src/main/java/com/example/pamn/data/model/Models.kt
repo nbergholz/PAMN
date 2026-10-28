@@ -28,18 +28,26 @@ data class TripPhoto(
 data class Trip(
     val id: String,
     val name: String,
-    /** Stops of the trip; each place carries its own photos. */
+    /** Stops of the trip; each place carries its own date and photos. */
     val places: List<TripPlace>,
     val authorId: String,
-    val time: String,
-    val date: String
+    val time: String
 )
 
-/** A stop of the trip: the name of the place and the photos taken there. */
+/** A stop of the trip: name, its own date and the photos taken there. */
 data class TripPlace(
     val name: String,
+    /** Date of this stop, e.g. "12/03/2026"; trips can span several days. */
+    val date: String = "",
     val photos: List<TripPhoto> = emptyList()
 )
+
+/**
+ * Date of the first stop: the day the trip began. Feed cards and list
+ * rows show it, while the trip detail shows the date of every place.
+ */
+val Trip.startDate: String
+    get() = places.firstOrNull()?.date.orEmpty()
 
 /**
  * Every photo of the trip, place after place (used by the feed cards of

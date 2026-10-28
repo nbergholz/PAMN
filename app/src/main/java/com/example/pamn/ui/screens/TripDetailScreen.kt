@@ -154,13 +154,14 @@ fun TripDetailScreen(
                 )
             }
 
-            // One section per visited place: the name of the place and,
-            // right below it, the gallery with the photos taken there.
+            // One section per visited place: the name of the place (with
+            // its own date) and, right below it, the gallery with the
+            // photos taken there.
             trip.places.forEachIndexed { index, place ->
                 item(key = "place_$index") {
                     PlaceSection(
                         place = place,
-                        date = if (index == 0) trip.date else null,
+                        date = place.date,
                         isOwner = trip.authorId == currentUserId,
                         onAddPhotoClick = {
                             pendingPlaceIndex = index
@@ -178,13 +179,14 @@ fun TripDetailScreen(
 }
 
 /**
- * One stop of the trip: the name of the place (with the date of the trip
- * on the first stop and an "add photo" button for the owner) and, below * the name, the gallery with the photos of that place.
+ * One stop of the trip: the name of the place, its own date and an
+ * "add photo" button for the owner; below the name, the gallery with
+ * the photos of that place.
  */
 @Composable
 private fun PlaceSection(
     place: TripPlace,
-    date: String?,
+    date: String,
     isOwner: Boolean,
     onAddPhotoClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -204,7 +206,7 @@ private fun PlaceSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.weight(1f))
-            if (date != null) {
+            if (date.isNotBlank()) {
                 Text(
                     text = date,
                     style = MaterialTheme.typography.bodyMedium,
