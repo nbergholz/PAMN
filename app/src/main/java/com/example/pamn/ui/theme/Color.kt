@@ -9,8 +9,11 @@ import androidx.compose.ui.graphics.Color
  */
 
 // Brand colors
+// Orange is too light for text (3.1:1 on cream, 3.5:1 under white text),
+// so it is only used for graphics such as pins, the logo and avatars.
+// Text, buttons and icons use OrangeDark, which meets WCAG AA.
 val Orange = Color(0xFFDB6637)          // continents and pins in the logo
-val OrangeDark = Color(0xFFB44E22)      // pressed / high emphasis orange
+val OrangeDark = Color(0xFFA8461C)      // primary: 5.9:1 under white, 5.1:1 on cream
 val OrangeContainer = Color(0xFFF9DFD0) // light orange tint (chips, indicators)
 val Amber = Color(0xFFEFA741)           // paper plane
 val Navy = Color(0xFF243A4F)            // wordmark and outlines: text color
@@ -21,7 +24,7 @@ val Cream = Color(0xFFF5EFDF)           // logo background
 val WarmWhite = Color(0xFFFFFCF4)       // cards on top of the cream background
 
 // Text and lines
-val TextMuted = Color(0xFF6B7A88)
+val TextMuted = Color(0xFF5E6C79)       // 4.7:1 on cream (WCAG AA)
 val OutlineWarm = Color(0xFFD9D1BF)
 
 // Dark theme surfaces (deep navy, keeps the same brand feel)

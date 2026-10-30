@@ -61,19 +61,27 @@ com.example.tripping
 ## 3. Design System & Accessibility (WCAG Level AA)
 
 ### 3.1. Color Palette (`ui/theme/Color.kt`)
-Derived from the official brand logo[cite: 1]:
-*   **Primary (`NavyBlue`):** `#2B3A4C` – Main text, top bars, bottom navigation active indicators, outlines[cite: 1].
-*   **Secondary (`TerracottaOrange`):** `#DE6C47` – Floating Action Button (FAB) `+`, primary CTAs, active highlights[cite: 1].
-*   **Tertiary (`MustardYellow`):** `#F0B643` – Secondary accents, badges, highlights[cite: 1].
-*   **Muted Accent (`SlateBlue`):** `#6B8CA6` – Unselected icons, secondary text/hints, tags[cite: 1].
-*   **Background (`CreamBackground`):** `#F7F4EB` – Default screen background[cite: 1].
-*   **Surface (`WhiteSurface`):** `#FFFFFF` – Cards, bottom sheets, chat bubbles (other users), dialogs.
+Derived from the official brand logo[cite: 1]. Orange is the main brand color, split into two tones for accessibility:
+*   **Primary (`OrangeDark`):** `#A8461C` – Buttons and primary CTAs (with white text), active bottom navigation item, links, accent text and icons.
+*   **Brand Orange (`Orange`):** `#DB6637` – Graphics only, never for text: map pins, logo, illustrations, avatars.
+*   **Primary Container (`OrangeContainer`):** `#F9DFD0` – Light orange tint for chips and the selected-tab indicator pill.
+*   **Text (`Navy`):** `#243A4F` – Main text and outlines[cite: 1].
+*   **Secondary (`SteelBlue`):** `#688DAA` – Secondary accents, tags[cite: 1].
+*   **Tertiary (`Amber`):** `#EFA741` – Highlights, badges[cite: 1].
+*   **Muted Text (`TextMuted`):** `#5E6C79` – Secondary text, hints, unselected icons.
+*   **Error (`Maroon`):** `#B0545B` – Error messages and destructive actions.
+*   **Background / Surface (`Cream`):** `#F5EFDF` – Default screen background[cite: 1].
+*   **Cards (`WarmWhite`):** `#FFFCF4` – Cards, bottom sheets, chat bubbles, dialogs.
+*   **Dark Theme:** Navy surfaces (`#1A2634` / `#213143`) with `Amber` as primary and cream text.
+
+*Note:* An alternative palette (`NavyBlue`, `TerracottaOrange`, `MustardYellow`, `SlateBlue`, `CreamBackground`, `WhiteSurface`) is kept in `Color.kt` but is not applied.
 
 ### 3.2. WCAG 2.1 Level AA Compliance Rules
 *   **Contrast Ratios:**
     *   Normal text (< 18pt) must have a contrast ratio of at least **4.5:1** against its background.
-    *   *Verified Pairings:* `NavyBlue` (`#2B3A4C`) on `CreamBackground` (`#F7F4EB`) yields **10.4:1** (Passes AAA). `NavyBlue` on `WhiteSurface` (`#FFFFFF`) yields **11.6:1** (Passes AAA).
-    *   *Warning Pairing:* White text on `TerracottaOrange` (`#DE6C47`) yields ~3.1:1. Therefore, for buttons using `TerracottaOrange`, use **bold large text (18pt+ / 14pt+ bold)** OR use `NavyBlue` text on `TerracottaOrange` / `MustardYellow` backgrounds for maximum legibility.
+    *   Non-text graphics (icons, pins, outlines of controls) need at least **3:1**.
+    *   *Verified Pairings:* `Navy` on `Cream` **10.2:1** · White on `OrangeDark` **5.9:1** · `OrangeDark` on `Cream` **5.1:1** · `OrangeDark` on `OrangeContainer` **4.6:1** · `TextMuted` on `Cream` **4.7:1** · `Amber` on dark background `#1A2634` **7.5:1**.
+    *   *Warning Pairings:* The brand `Orange` (`#DB6637`) fails for text in every combination: white on it **3.5:1**, `Navy` on it **3.3:1**, it on `Cream` **3.1:1**. Use it only for graphics (≥ 3:1 on `Cream`) and use `OrangeDark` for anything with text.
 *   **Touch Targets:** All interactive elements (pins, nav items, gear icon, buttons) must have a minimum touch target of **48dp x 48dp** (`Modifier.minimumInteractiveComponentSize()`).
 *   **Screen Readers (TalkBack):** Every meaningful `Icon`, `Image`, and custom map pin must provide a clear `contentDescription`. Decorative elements must set `contentDescription = null`.
 *   **Color Independence:** Selected trips on the map must not rely *solely* on color changes; they must also change scale (size), elevation, or display an outline/halo ring.
@@ -187,7 +195,7 @@ Document ID: Auto-generated `tripId`
     *   **Actions:** "Log in" button[cite: 3], "Forgot password?" link (triggers Firebase password reset email dialog)[cite: 3], "Don't have an account? Register" link[cite: 3].
 
 ### 5.2. Global Bottom Navigation Bar
-Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Label**[cite: 2]. Selected tab receives a highlight background pill (using `TerracottaOrange` or `MustardYellow` with `NavyBlue` icon/text)[cite: 2].
+Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Label**[cite: 2]. Selected tab receives a highlight background pill (`OrangeContainer` pill with `OrangeDark` icon/text)[cite: 2].
 *   **Left Tab:** Icon: Group/People (`Icons.Outlined.Group`) | Label: `"Friends"`[cite: 2].
 *   **Center Tab (Default Start Destination):** Icon: Globe (`Icons.Outlined.Public`) | Label: `"Map"`[cite: 2].
 *   **Right Tab:** Icon: Circular User Profile Picture (fallback to `Icons.Outlined.AccountCircle`) | Label: `"Profile"`[cite: 2].
