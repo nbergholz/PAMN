@@ -39,7 +39,7 @@ val PurpleGrey40 = Color(0xFF625b71)
 val Pink40 = Color(0xFF7D5260)
 
 // ---------------------------------------------------------------------------
-// Alternative palette contributed by Nicolás (develop, 0c45c76).
+// Alternative palette contributed by Niko (develop, 0c45c76).
 // Kept so the team can pick one canonical palette later; the scheme that is
 // actually applied in Theme.kt is the logo palette above, which all the
 // screens and mockups were designed against. Swapping is a one-file change.
