@@ -1,0 +1,267 @@
+package com.example.pamn.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.pamn.data.model.Trip
+import com.example.pamn.data.model.TripPhoto
+import com.example.pamn.data.model.User
+import com.example.pamn.data.model.allPhotos
+import com.example.pamn.data.model.placesLabel
+import com.example.pamn.data.model.startDate
+
+/**
+ * Rounded photo thumbnail. Shows a warm placeholder background while the
+ * image is loading or if it fails (offline device).
+ */
+@Composable
+fun PhotoThumb(
+    photo: TripPhoto,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 10.dp
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        AsyncImage(
+            model = photo.url,
+            contentDescription = "Trip photo",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+/**
+ * Trip card for the Explore feed, drawn as a **speech bubble** so the
+ * feed reads like a conversation of trips: the avatar of the author sits
+ * next to the bubble and your own trips float to the right side, like
+ * your own messages in a chat. The corner next to the avatar is pointy,
+ * the "tail" of the bubble.
+ *
+ * The whole bubble opens the trip detail; only the avatar opens the
+ * author's profile.
+ *
+ * @param isOwnTrip true when the logged-in user wrote this trip, which
+ * puts the bubble on the right side of the conversation.
+ * @param onClick opens the full detail of the trip.
+ * @param onAuthorClick navigates to the author's profile.
+ */
+@Composable
+fun TripCard(
+    trip: Trip,
+    author: User?,
+    isLiked: Boolean,
+    onLikeClick: () -> Unit,
+    isOwnTrip: Boolean,
+    onClick: () -> Unit,
+    onAuthorClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bubbleShape = RoundedCornerShape(
+        topStart = 18.dp,
+        topEnd = 18.dp,
+        // Pointy corner next to the avatar: the tail of the bubble.
+        bottomStart = if (isOwnTrip) 18.dp else 4.dp,
+        bottomEnd = if (isOwnTrip) 4.dp else 18.dp
+    )
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = if (isOwnTrip) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Top
+    ) {
+        if (!isOwnTrip) {
+            Avatar(
+                username = author?.username ?: "?",
+                size = 34.dp,
+                modifier = Modifier.clickable(onClick = onAuthorClick)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(0.82f),
+            horizontalAlignment = if (isOwnTrip) Alignment.End else Alignment.Start
+        ) {
+            // Sender line above the bubble, like in a chat.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = author?.username ?: "unknown",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = trip.time,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Card(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth(),
+                shape = bubbleShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    // Trip title with the like heart at the top-right corner.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = trip.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        LikeButton(
+                            isLiked = isLiked,
+                            count = trip.likedBy.size,
+                            onClick = onLikeClick
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        trip.allPhotos.take(3).forEach { photo ->
+                            PhotoThumb(
+                                photo = photo,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(84.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Place,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = trip.placesLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = trip.startDate,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isOwnTrip) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Avatar(
+                username = author?.username ?: "?",
+                size = 34.dp,
+                modifier = Modifier.clickable(onClick = onAuthorClick)
+            )
+        }
+    }
+}
+
+/**
+ * Heart button with the like count, shared by the feed bubbles and the
+ * trip detail. Filled and red once the logged-in user liked the trip.
+ */
+@Composable
+fun LikeButton(
+    isLiked: Boolean,
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+            Icon(
+                imageVector = if (isLiked) {
+                    Icons.Filled.Favorite
+                } else {
+                    Icons.Filled.FavoriteBorder
+                },
+                contentDescription = if (isLiked) "Unlike trip" else "Like trip",
+                modifier = Modifier.size(20.dp),
+                tint = if (isLiked) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
+        if (count > 0) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Empty-state message shared by the Explore and Profile screens. */
+@Composable
+fun EmptyState(message: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}

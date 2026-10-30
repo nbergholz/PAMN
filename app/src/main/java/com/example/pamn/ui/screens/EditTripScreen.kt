@@ -1,0 +1,433 @@
+package com.example.pamn.ui.screens
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.example.pamn.data.SampleData
+import com.example.pamn.data.model.Trip
+import com.example.pamn.data.model.TripPhoto
+import com.example.pamn.data.model.TripPlace
+import com.example.pamn.ui.components.PhotoThumb
+import com.example.pamn.ui.theme.PAMNTheme
+
+/**
+ * Editor of a trip, opened from the pencil icon next to each trip of your
+ * own profile.
+ *
+ * Everything is edited against a local copy of the trip: nothing changes
+ * until *Save changes* is tapped (going back discards the edits). The
+ * description belongs to each photo, edited with a text field next to
+ * its thumbnail. Every destructive action — delete trip, remove place,
+ * remove photo — asks for confirmation with a dialog first.
+ */
+@Composable
+fun EditTripScreen(
+    trip: Trip,
+    onBack: () -> Unit,
+    onSave: (name: String, places: List<TripPlace>) -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var name by rememberSaveable(trip.id) { mutableStateOf(trip.name) }
+    var places by remember(trip.id) { mutableStateOf(trip.places) }
+    var pendingPlaceIndex by remember { mutableIntStateOf(-1) }
+    var confirmAction by remember { mutableStateOf<ConfirmAction?>(null) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val placeIndex = pendingPlaceIndex
+        if (uri != null && placeIndex >= 0) {
+            val photo = TripPhoto(
+                id = "ed_${System.currentTimeMillis()}",
+                url = uri.toString()
+            )
+            places = places.mapIndexed { index, place ->
+                if (index == placeIndex) place.copy(photos = place.photos + photo) else place
+            }
+        }
+        pendingPlaceIndex = -1
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // Top bar with the back arrow.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back"
+                )
+            }
+            Text(
+                text = "Edit trip",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        // SCROLL: the trip editor (name field, one card per place with
+        // its date and photos, and the add-place button) is this Column
+        // with verticalScroll, so the whole form scrolls when the keyboard
+        // or a long trip pushes content off the screen.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Name of the trip.
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Trip name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Stops of the trip, each one with its own photos. The
+            // description of every photo is edited next to its thumbnail.
+            Text(
+                text = "Places",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            places.forEachIndexed { index, place ->
+                EditPlaceCard(
+                    place = place,
+                    placeIndex = index,
+                    onNameChange = { newName ->
+                        places = places.mapIndexed { i, p ->
+                            if (i == index) p.copy(name = newName) else p
+                        }
+                    },
+                    onDateChange = { newDate ->
+                        places = places.mapIndexed { i, p ->
+                            if (i == index) p.copy(date = newDate) else p
+                        }
+                    },
+                    onRemoveClick = {
+                        confirmAction = ConfirmAction.RemovePlace(index, place.name)
+                    },
+                    onAddPhotoClick = {
+                        pendingPlaceIndex = index
+                        photoPicker.launch(
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    onPhotoDescriptionChange = { photoIndex, newDescription ->
+                        places = places.mapIndexed { i, p ->
+                            if (i != index) {
+                                p
+                            } else {
+                                p.copy(
+                                    photos = p.photos.mapIndexed { j, photo ->
+                                        if (j == photoIndex) {
+                                            photo.copy(description = newDescription)
+                                        } else {
+                                            photo
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    },
+                    onRemovePhotoClick = { photoIndex ->
+                        confirmAction = ConfirmAction.RemovePhoto(index, photoIndex, place.name)
+                    }
+                )
+            }
+
+            OutlinedButton(
+                onClick = { places = places + TripPlace(name = "") },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add place")
+            }
+
+            // Delete the whole trip (behind a confirmation dialog).
+            Button(
+                onClick = { confirmAction = ConfirmAction.DeleteTrip },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Delete trip")
+            }
+
+            // Save the edits. Stops without a name are discarded.
+            Button(
+                onClick = {
+                    onSave(
+                        name.trim(),
+                        places
+                            .filter { it.name.isNotBlank() }
+                            .map { it.copy(name = it.name.trim()) }
+                    )
+                },
+                enabled = name.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Save changes")
+            }
+
+            Spacer(modifier = Modifier.size(16.dp))
+        }
+    }
+
+    // Single dialog reused by every destructive action of this screen.
+    confirmAction?.let { action ->
+        val texts = action.texts()
+        AlertDialog(
+            onDismissRequest = { confirmAction = null },
+            title = { Text(texts.title) },
+            text = { Text(texts.message) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        when (action) {
+                            is ConfirmAction.DeleteTrip -> onDelete()
+
+                            is ConfirmAction.RemovePlace ->
+                                places = places.filterIndexed { i, _ -> i != action.placeIndex }
+
+                            is ConfirmAction.RemovePhoto ->
+                                places = places.mapIndexed { i, place ->
+                                    if (i != action.placeIndex) {
+                                        place
+                                    } else {
+                                        place.copy(
+                                            photos = place.photos.filterIndexed { j, _ ->
+                                                j != action.photoIndex
+                                            }
+                                        )
+                                    }
+                                }
+                        }
+                        confirmAction = null
+                    }
+                ) {
+                    Text(texts.confirmLabel, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmAction = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+/**
+ * Editor of one stop: name and date fields (trips can span several
+ * days) and, below them, one row per photo with its thumbnail, its own
+ * description field and the remove button.
+ */
+@Composable
+private fun EditPlaceCard(
+    place: TripPlace,
+    placeIndex: Int,
+    onNameChange: (String) -> Unit,
+    onDateChange: (String) -> Unit,
+    onRemoveClick: () -> Unit,
+    onAddPhotoClick: () -> Unit,
+    onPhotoDescriptionChange: (Int, String) -> Unit,
+    onRemovePhotoClick: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Place,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                OutlinedTextField(
+                    value = place.name,
+                    onValueChange = onNameChange,
+                    label = { Text("Place") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onRemoveClick) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = "Remove place ${placeIndex + 1}",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+
+            // Every stop has its own date.
+            OutlinedTextField(
+                value = place.date,
+                onValueChange = onDateChange,
+                label = { Text("Date") },
+                placeholder = { Text("dd/mm/yyyy") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            place.photos.forEachIndexed { photoIndex, photo ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PhotoThumb(
+                        photo = photo,
+                        modifier = Modifier.size(64.dp),
+                        cornerRadius = 10.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    // The description belongs to the photo itself.
+                    OutlinedTextField(
+                        value = photo.description,
+                        onValueChange = { onPhotoDescriptionChange(photoIndex, it) },
+                        label = { Text("Description") },
+                        placeholder = { Text("Say something about this photo") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { onRemovePhotoClick(photoIndex) }) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Remove photo ${photoIndex + 1} of place ${placeIndex + 1}",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            OutlinedButton(onClick = onAddPhotoClick) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add photo")
+            }
+        }
+    }
+}
+
+/** Destructive actions of the editor, each one behind a confirmation. */
+private sealed interface ConfirmAction {
+    data object DeleteTrip : ConfirmAction
+    data class RemovePlace(val placeIndex: Int, val placeName: String) : ConfirmAction
+    data class RemovePhoto(
+        val placeIndex: Int,
+        val photoIndex: Int,
+        val placeName: String
+    ) : ConfirmAction
+}
+
+private data class ConfirmationTexts(
+    val title: String,
+    val message: String,
+    val confirmLabel: String
+)
+
+private fun ConfirmAction.texts(): ConfirmationTexts = when (this) {
+    ConfirmAction.DeleteTrip -> ConfirmationTexts(
+        title = "Delete trip?",
+        message = "The trip and all its places and photos will be removed. This cannot be undone.",
+        confirmLabel = "Delete"
+    )
+
+    is ConfirmAction.RemovePlace -> ConfirmationTexts(
+        title = "Remove place?",
+        message = "\"$placeName\" and the photos taken there will be removed from the trip.",
+        confirmLabel = "Remove"
+    )
+
+    is ConfirmAction.RemovePhoto -> ConfirmationTexts(
+        title = "Remove photo?",
+        message = "The photo will be removed from \"$placeName\".",
+        confirmLabel = "Remove"
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun EditTripScreenPreview() {
+    PAMNTheme {
+        EditTripScreen(
+            trip = SampleData.trips.first(),
+            onBack = {},
+            onSave = { _, _ -> },
+            onDelete = {}
+        )
+    }
+}

@@ -2,6 +2,48 @@ package com.example.pamn.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+/**
+ * Brand palette extracted from the official "tripping" logo:
+ * burnt orange and amber over a cream background, with navy outlines
+ * and steel-blue accents.
+ */
+
+// Brand colors
+val Orange = Color(0xFFDB6637)          // continents and pins in the logo
+val OrangeDark = Color(0xFFB44E22)      // pressed / high emphasis orange
+val OrangeContainer = Color(0xFFF9DFD0) // light orange tint (chips, indicators)
+val Amber = Color(0xFFEFA741)           // paper plane
+val Navy = Color(0xFF243A4F)            // wordmark and outlines: text color
+val SteelBlue = Color(0xFF688DAA)       // blue pins in the logo
+val SteelBlueContainer = Color(0xFFDFE8EF)
+val Maroon = Color(0xFFB0545B)          // red pins in the logo
+val Cream = Color(0xFFF5EFDF)           // logo background
+val WarmWhite = Color(0xFFFFFCF4)       // cards on top of the cream background
+
+// Text and lines
+val TextMuted = Color(0xFF6B7A88)
+val OutlineWarm = Color(0xFFD9D1BF)
+
+// Dark theme surfaces (deep navy, keeps the same brand feel)
+val NavyBackground = Color(0xFF1A2634)
+val NavySurface = Color(0xFF213143)
+val NavySurfaceVariant = Color(0xFF2A3D51)
+val CreamOnDark = Color(0xFFF5EFDF)
+
+// Legacy colors from the Android template (kept so nothing breaks)
+val Purple80 = Color(0xFFD0BCFF)
+val PurpleGrey80 = Color(0xFFCCC2DC)
+val Pink80 = Color(0xFFEFB8C8)
+val Purple40 = Color(0xFF6650a4)
+val PurpleGrey40 = Color(0xFF625b71)
+val Pink40 = Color(0xFF7D5260)
+
+// ---------------------------------------------------------------------------
+// Alternative palette contributed by Nicolás (develop, 0c45c76).
+// Kept so the team can pick one canonical palette later; the scheme that is
+// actually applied in Theme.kt is the logo palette above, which all the
+// screens and mockups were designed against. Swapping is a one-file change.
+// ---------------------------------------------------------------------------
 val NavyBlue = Color(0xFF2B3A4C)
 val TerracottaOrange = Color(0xFFDE6C47)
 val MustardYellow = Color(0xFFF0B643)

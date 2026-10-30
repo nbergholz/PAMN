@@ -1,0 +1,273 @@
+package com.example.pamn.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.example.pamn.data.SampleData
+import com.example.pamn.data.model.PasswordChangeError
+import com.example.pamn.data.model.ProfileEditError
+import com.example.pamn.data.model.User
+import com.example.pamn.ui.theme.PAMNTheme
+
+/**
+ * Settings screen, opened with the gear icon on your own profile.
+ *
+ * Three sections:
+ * - **Edit profile**: username and e-mail, validated by the ViewModel.
+ * - **Change password**: current / new / confirmation, also validated
+ *   (mock password, it will be Firebase Auth in the persistence stage).
+ * - **Private / public profile**: when private, only your followers can
+ *   see your posts and followers.
+ *
+ * The screen is stateless; every action is a lambda wired to the ViewModel.
+ */
+@Composable
+fun SettingsScreen(
+    user: User,
+    onBack: () -> Unit,
+    onUpdateProfile: (String, String) -> ProfileEditError?,
+    onChangePassword: (String, String, String) -> PasswordChangeError?,
+    onSetPrivate: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var username by rememberSaveable(user.username) { mutableStateOf(user.username) }
+    var email by rememberSaveable(user.email) { mutableStateOf(user.email) }
+    var profileMessage by rememberSaveable { mutableStateOf("") }
+    var profileOk by rememberSaveable { mutableStateOf(false) }
+
+    var currentPassword by rememberSaveable { mutableStateOf("") }
+    var newPassword by rememberSaveable { mutableStateOf("") }
+    var confirmPassword by rememberSaveable { mutableStateOf("") }
+    var passwordMessage by rememberSaveable { mutableStateOf("") }
+    var passwordOk by rememberSaveable { mutableStateOf(false) }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // Top bar with the back arrow.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back"
+                )
+            }
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        // SCROLL: every settings block (edit profile, change password,
+        // privacy switch) lives in this LazyColumn. The weight(1f) is what
+        // makes it scrollable: inside this Column, a LazyColumn with
+        // fillMaxSize() gets unbounded height and gets cut off instead.
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // --- Edit profile ---
+            item(key = "edit-profile") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader("Edit profile")
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Username") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("E-mail") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                    )
+                    Button(
+                        onClick = {
+                            val error = onUpdateProfile(username, email)
+                            profileOk = error == null
+                            profileMessage = when (error) {
+                                null -> "Profile updated"
+                                ProfileEditError.EMPTY_USERNAME -> "The username cannot be empty"
+                                ProfileEditError.USERNAME_TAKEN -> "That username is already taken"
+                                ProfileEditError.INVALID_EMAIL -> "Enter a valid e-mail address"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Save changes")
+                    }
+                    ResultMessage(message = profileMessage, success = profileOk)
+                }
+            }
+
+            // --- Change password ---
+            item(key = "change-password") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader("Change password")
+                    OutlinedTextField(
+                        value = currentPassword,
+                        onValueChange = { currentPassword = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Current password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    )
+                    OutlinedTextField(
+                        value = newPassword,
+                        onValueChange = { newPassword = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("New password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    )
+                    OutlinedTextField(
+                        value = confirmPassword,
+                        onValueChange = { confirmPassword = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Confirm new password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    )
+                    Button(
+                        onClick = {
+                            val error = onChangePassword(currentPassword, newPassword, confirmPassword)
+                            passwordOk = error == null
+                            passwordMessage = when (error) {
+                                null -> {
+                                    currentPassword = ""
+                                    newPassword = ""
+                                    confirmPassword = ""
+                                    "Password changed"
+                                }
+                                PasswordChangeError.WRONG_CURRENT -> "The current password is not correct"
+                                PasswordChangeError.TOO_SHORT -> "The new password needs at least 6 characters"
+                                PasswordChangeError.MISMATCH -> "The passwords do not match"
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Change password")
+                    }
+                    ResultMessage(message = passwordMessage, success = passwordOk)
+                    Text(
+                        text = "Demo: the current password is 123456",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // --- Privacy ---
+            item(key = "privacy") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader("Privacy")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Private profile",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Only your followers can see your posts and followers. Switching to public accepts every pending follow request automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = user.isPrivate,
+                            onCheckedChange = onSetPrivate
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
+    Text(
+        text = title,
+        modifier = modifier,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary
+    )
+}
+
+/** Success (brand blue) or error (maroon) feedback line of a form. */
+@Composable
+private fun ResultMessage(message: String, success: Boolean) {
+    if (message.isNotEmpty()) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (success) MaterialTheme.colorScheme.secondary
+            else MaterialTheme.colorScheme.error
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun SettingsScreenPreview() {
+    PAMNTheme {
+        SettingsScreen(
+            user = SampleData.users.first(),
+            onBack = {},
+            onUpdateProfile = { _, _ -> null },
+            onChangePassword = { _, _, _ -> null },
+            onSetPrivate = {}
+        )
+    }
+}

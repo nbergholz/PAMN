@@ -1,0 +1,312 @@
+package com.example.pamn
+
+import com.example.pamn.data.model.PasswordChangeError
+import com.example.pamn.data.model.ProfileEditError
+import com.example.pamn.data.model.TripPlace
+import com.example.pamn.data.model.TripPhoto
+import com.example.pamn.data.model.startDate
+import com.example.pamn.ui.viewmodel.AppViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * Unit tests for [AppViewModel], the ViewModel shared by the
+ * Explore and Profile screens.
+ */
+class AppViewModelTest {
+
+    private lateinit var viewModel: AppViewModel
+
+    @Before
+    fun setUp() {
+        viewModel = AppViewModel()
+    }
+
+    @Test
+    fun `searchUsers matches the beginning of the username ignoring case`() {
+        assertEquals(
+            listOf("nicolas"),
+            viewModel.searchUsers("nic").map { it.username }
+        )
+        assertTrue(viewModel.searchUsers("  ").isEmpty())
+        assertTrue(viewModel.searchUsers("zzz").isEmpty())
+    }
+
+    @Test
+    fun `searchUsers only matches prefixes so one letter lists them all`() {
+        // Every profile whose username starts with "d".
+        assertEquals(
+            listOf("daniela"),
+            viewModel.searchUsers("d").map { it.username }
+        )
+        assertEquals(
+            listOf("daniela"),
+            viewModel.searchUsers("D").map { it.username }
+        )
+        // "ela" appears inside "daniela" but does not start it.
+        assertTrue(viewModel.searchUsers("ela").isEmpty())
+    }
+
+    @Test
+    fun `searchTrips matches name place and author`() {
+        assertEquals(listOf("Greece"), viewModel.searchTrips("greece").map { it.name })
+        assertEquals(
+            listOf("Gran Canaria"),
+            viewModel.searchTrips("las palmas").map { it.name }
+        )
+        // Without query every visible trip is returned; the private trip of
+        // mark does not appear because the current user does not follow him.
+        val visible = viewModel.searchTrips("")
+        assertEquals(viewModel.uiState.value.trips.size - 1, visible.size)
+        assertTrue(visible.none { it.authorId == "u_mark" })
+    }
+
+    @Test
+    fun `searchTrips also matches prefixes of name place or author`() {
+        // "ath" starts the place "Athens".
+        assertEquals(listOf("Greece"), viewModel.searchTrips("ath").map { it.name })
+        // "d" starts the author "daniela".
+        assertEquals(
+            listOf("Gran Canaria", "Tenerife"),
+            viewModel.searchTrips("d").map { it.name }
+        )
+        // Inside-only matches are rejected.
+        assertTrue(viewModel.searchTrips("ecia").isEmpty())
+    }
+
+    @Test
+    fun `searchTrips looks into every place of a multi-stop trip`() {
+        // The second and third stops of a trip are also searchable.
+        assertEquals(listOf("Gran Canaria"), viewModel.searchTrips("tejeda").map { it.name })
+        assertEquals(listOf("Greece"), viewModel.searchTrips("mykonos").map { it.name })
+        assertEquals(listOf("Gran Canaria"), viewModel.searchTrips("maspalomas").map { it.name })
+    }
+
+    @Test
+    fun `addTripPhoto appends the image to the chosen place only`() {
+        val trip = viewModel.tripById("t_gran_canaria")!!
+        val otherPlaceBefore = trip.places[0].photos.size
+
+        viewModel.addTripPhoto("t_gran_canaria", 1, "https://example.com/new.jpg")
+
+        val updated = viewModel.tripById("t_gran_canaria")!!
+        // The picked photo lands in Tejeda (index 1)...
+        assertEquals(3, updated.places[1].photos.size)
+        assertEquals("https://example.com/new.jpg", updated.places[1].photos.last().url)
+        // ...and the other stops stay untouched.
+        assertEquals(otherPlaceBefore, updated.places[0].photos.size)
+    }
+
+    @Test
+    fun `tripById returns the trip with that id`() {
+        assertEquals("Gran Canaria", viewModel.tripById("t_gran_canaria")?.name)
+        assertEquals(null, viewModel.tripById("nope"))
+    }
+
+    @Test
+    fun `updateProfile saves valid data and rejects invalid input`() {
+        assertEquals(
+            null,
+            viewModel.updateProfile("daniela.m", "daniela.m@alu.ulpgc.es")
+        )
+        assertEquals("daniela.m", viewModel.currentUser()!!.username)
+        assertEquals("daniela.m@alu.ulpgc.es", viewModel.currentUser()!!.email)
+
+        assertEquals(ProfileEditError.EMPTY_USERNAME, viewModel.updateProfile("   ", "a@b.es"))
+        assertEquals(ProfileEditError.INVALID_EMAIL, viewModel.updateProfile("otra", "sin-arroba"))
+        assertEquals(ProfileEditError.USERNAME_TAKEN, viewModel.updateProfile("nicolas", "a@b.es"))
+        // Failed attempts keep the previous data.
+        assertEquals("daniela.m", viewModel.currentUser()!!.username)
+    }
+
+    @Test
+    fun `changePassword validates current password length and confirmation`() {
+        assertEquals(PasswordChangeError.WRONG_CURRENT, viewModel.changePassword("000000", "nueva123", "nueva123"))
+        assertEquals(PasswordChangeError.TOO_SHORT, viewModel.changePassword("123456", "abc", "abc"))
+        assertEquals(PasswordChangeError.MISMATCH, viewModel.changePassword("123456", "nueva123", "nueva321"))
+
+        assertEquals(null, viewModel.changePassword("123456", "nueva123", "nueva123"))
+        // The old password stops working once it has been changed.
+        assertEquals(PasswordChangeError.WRONG_CURRENT, viewModel.changePassword("123456", "otra123", "otra123"))
+        assertEquals(null, viewModel.changePassword("nueva123", "otra123", "otra123"))
+    }
+
+    @Test
+    fun `private profiles only open after an accepted follow request`() {
+        // mark is private and the current user does not follow him.
+        assertFalse(viewModel.canSeeProfileContent("u_mark"))
+        assertTrue(viewModel.searchTrips("").none { it.authorId == "u_mark" })
+
+        // Following a private profile sends a request instead of following.
+        viewModel.toggleFollow("u_mark")
+        assertTrue(viewModel.hasPendingRequest("u_mark"))
+        assertFalse(viewModel.isFollowing("u_mark"))
+        assertFalse(viewModel.canSeeProfileContent("u_mark"))
+
+        // Cancelling the request leaves everything as it was.
+        viewModel.cancelFollowRequest("u_mark")
+        assertFalse(viewModel.hasPendingRequest("u_mark"))
+        assertFalse(viewModel.isFollowing("u_mark"))
+
+        // Your own profile is always visible to you.
+        viewModel.setProfilePrivate(true)
+        assertTrue(viewModel.canSeeProfileContent(viewModel.uiState.value.currentUserId))
+        assertTrue(viewModel.canSeeProfileContent("u_daniela"))
+    }
+
+    @Test
+    fun `follow requests connect the users only when accepted`() {
+        // The sample data gives daniela requests from pablo and eva.
+        assertEquals(
+            listOf("pablo_trip", "eva.wild"),
+            viewModel.pendingRequestsForMe().map { it.username }
+        )
+
+        // Declining does not connect anyone.
+        viewModel.declineFollowRequest("u_eva")
+        assertEquals(listOf("pablo_trip"), viewModel.pendingRequestsForMe().map { it.username })
+        assertFalse(viewModel.userById("u_eva")!!.followingIds.contains("u_daniela"))
+        assertFalse(viewModel.currentUser()!!.followerIds.contains("u_eva"))
+
+        // Accepting makes the requester follow the logged-in user.
+        viewModel.acceptFollowRequest("u_pablo")
+        assertTrue(viewModel.pendingRequestsForMe().isEmpty())
+        assertTrue(viewModel.userById("u_pablo")!!.followingIds.contains("u_daniela"))
+        assertTrue(viewModel.currentUser()!!.followerIds.contains("u_pablo"))
+    }
+
+    @Test
+    fun `public profiles are still followed instantly`() {
+        // pablo is public and is not followed yet, so no request is needed.
+        val target = "u_pablo"
+        assertFalse(viewModel.hasPendingRequest(target))
+        viewModel.toggleFollow(target)
+        assertTrue(viewModel.isFollowing(target))
+        assertFalse(viewModel.hasPendingRequest(target))
+    }
+
+    @Test
+    fun `toggleFollow updates both users and can be undone`() {
+        val target = "u_lucia"
+        assertFalse(viewModel.isFollowing(target))
+
+        viewModel.toggleFollow(target)
+        assertTrue(viewModel.isFollowing(target))
+        assertTrue(viewModel.userById(target)!!.followerIds.contains("u_daniela"))
+        assertTrue(viewModel.currentUser()!!.followingIds.contains(target))
+
+        viewModel.toggleFollow(target)
+        assertFalse(viewModel.isFollowing(target))
+        assertFalse(viewModel.userById(target)!!.followerIds.contains("u_daniela"))
+    }
+
+    @Test
+    fun `toggleFollow does nothing on the current user`() {
+        val me = viewModel.currentUser()!!
+        val before = viewModel.userById(me.id)
+        viewModel.toggleFollow(me.id)
+        assertEquals(before, viewModel.userById(me.id))
+    }
+
+    @Test
+    fun `toggleLike likes and unlikes a trip`() {
+        // Rome arrives with no likes at all.
+        val rome = viewModel.tripById("t_rome")!!
+        assertTrue(rome.likedBy.isEmpty())
+        assertFalse(viewModel.hasLiked(rome))
+
+        viewModel.toggleLike("t_rome")
+
+        val liked = viewModel.tripById("t_rome")!!
+        assertTrue(viewModel.hasLiked(liked))
+        assertEquals(listOf("u_daniela"), liked.likedBy)
+
+        viewModel.toggleLike("t_rome")
+
+        val unliked = viewModel.tripById("t_rome")!!
+        assertFalse(viewModel.hasLiked(unliked))
+        assertTrue(unliked.likedBy.isEmpty())
+        // The likes of the other trips stay untouched.
+        assertEquals(3, viewModel.tripById("t_greece")!!.likedBy.size)
+        assertEquals(2, viewModel.tripById("t_paris")!!.likedBy.size)
+    }
+
+    @Test
+    fun `updateTrip saves the edited name places and photo captions`() {
+        viewModel.updateTrip(
+            "t_tenerife",
+            "Tenerife Norte",
+            listOf(
+                TripPlace(
+                    name = "Puerto de la Cruz",
+                    photos = listOf(
+                        TripPhoto(id = "new_photo", url = "u", description = "By the pool")
+                    )
+                )
+            )
+        )
+
+        val trip = viewModel.tripById("t_tenerife")!!
+        assertEquals("Tenerife Norte", trip.name)
+        assertEquals(listOf("Puerto de la Cruz"), trip.places.map { it.name })
+        // The description belongs to the photo and is saved with the trip.
+        assertEquals("By the pool", trip.places[0].photos[0].description)
+        // The rest of the trips stay untouched.
+        assertEquals("Gran Canaria", viewModel.tripById("t_gran_canaria")!!.name)
+    }
+
+    @Test
+    fun `every place keeps its own date`() {
+        viewModel.updateTrip(
+            "t_tenerife",
+            "Tenerife",
+            listOf(
+                TripPlace(name = "Santa Cruz", date = "02/02/2026"),
+                TripPlace(name = "La Laguna", date = "03/02/2026")
+            )
+        )
+
+        val trip = viewModel.tripById("t_tenerife")!!
+        // Every stop shows its own date...
+        assertEquals("02/02/2026", trip.places[0].date)
+        assertEquals("03/02/2026", trip.places[1].date)
+        // ...and the trip begins with the date of the first one.
+        assertEquals("02/02/2026", trip.startDate)
+    }
+
+    @Test
+    fun `deleteTrip removes the trip from the feed and the profile`() {
+        viewModel.deleteTrip("t_gran_canaria")
+
+        assertEquals(null, viewModel.tripById("t_gran_canaria"))
+        assertTrue(viewModel.tripsOf("u_daniela").none { it.id == "t_gran_canaria" })
+        assertTrue(viewModel.searchTrips("").none { it.id == "t_gran_canaria" })
+    }
+
+    @Test
+    fun `going public accepts every pending follow request`() {
+        // The sample data gives daniela 2 pending requests while private.
+        assertEquals(2, viewModel.pendingRequestsForMe().size)
+
+        viewModel.setProfilePrivate(false)
+
+        assertFalse(viewModel.currentUser()!!.isPrivate)
+        // The banner has nothing left to show...
+        assertTrue(viewModel.pendingRequestsForMe().isEmpty())
+        // ...and both requesters follow the profile now.
+        assertTrue(viewModel.userById("u_pablo")!!.followingIds.contains("u_daniela"))
+        assertTrue(viewModel.userById("u_eva")!!.followingIds.contains("u_daniela"))
+        assertTrue(viewModel.currentUser()!!.followerIds.contains("u_pablo"))
+        assertTrue(viewModel.currentUser()!!.followerIds.contains("u_eva"))
+    }
+
+    @Test
+    fun `tripsOf returns only the trips of that user`() {
+        val trips = viewModel.tripsOf("u_daniela")
+        assertEquals(2, trips.size)
+        assertTrue(trips.all { it.authorId == "u_daniela" })
+    }
+}

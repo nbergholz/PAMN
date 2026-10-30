@@ -3,6 +3,23 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Windows MAX_PATH workaround -----------------------------------------------
+// This repository lives inside a folder whose name is ~170 chars long and
+// contains Spanish accents. With it, the compiled unit-test classes end up
+// at ~300 chars, over the 260-char Windows limit, so the Gradle test worker
+// cannot load them (ClassNotFoundException) even though they exist.
+// When the project path is long (its own length plus the ~130 chars that
+// the build internals add must stay below 260), build outputs are redirected
+// to a short path in the user's temp directory. Short paths (e.g. teammates'
+// machines) keep the default build/ directory.
+val isPathTooLong = rootProject.projectDir.absolutePath.length > 140
+if (isPathTooLong) {
+    layout.buildDirectory = file(
+        "${System.getProperty("java.io.tmpdir").trimEnd('\\')}/pamn-build/app"
+    )
+}
+// -----------------------------------------------------------------------------
+
 android {
     namespace = "com.example.pamn"
     compileSdk {
@@ -40,11 +57,15 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.coil.compose)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

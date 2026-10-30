@@ -1,59 +1,71 @@
 package com.example.pamn.ui.theme
 
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 
-// Light Theme Palette
+/**
+ * App theme based on the "tripping" logo:
+ * orange as the primary color, navy for text and steel blue as accent,
+ * all over a cream background. Dynamic color is disabled so the brand
+ * palette from the logo is respected on every device.
+ */
 private val LightColorScheme = lightColorScheme(
-    primary = NavyBlue,
-    secondary = TerracottaOrange,
-    tertiary = MustardYellow,
-    background = CreamBackground,
-    surface = WhiteSurface,
+    primary = Orange,
     onPrimary = Color.White,
+    primaryContainer = OrangeContainer,
+    onPrimaryContainer = OrangeDark,
+    secondary = SteelBlue,
     onSecondary = Color.White,
-    onBackground = NavyBlue,
-    onSurface = NavyBlue
+    secondaryContainer = SteelBlueContainer,
+    onSecondaryContainer = Navy,
+    tertiary = Amber,
+    onTertiary = Navy,
+    background = Cream,
+    onBackground = Navy,
+    surface = Cream,
+    onSurface = Navy,
+    surfaceVariant = WarmWhite,
+    onSurfaceVariant = TextMuted,
+    outline = OutlineWarm,
+    outlineVariant = OutlineWarm,
+    error = Maroon,
+    onError = Color.White
 )
 
-// Dark Theme Palette (Adjusted for contrast)
 private val DarkColorScheme = darkColorScheme(
-    primary = TerracottaOrange, 
-    secondary = MustardYellow,
-    tertiary = SlateBlue,
-    background = NavyBlue, // Uses the dark blue as background in dark mode
-    surface = Color(0xFF1E293B), // Slightly lighter blue for surfaces
-    onPrimary = NavyBlue,
-    onSecondary = NavyBlue,
-    onBackground = CreamBackground,
-    onSurface = CreamBackground
+    primary = Amber,
+    onPrimary = Navy,
+    primaryContainer = OrangeDark,
+    onPrimaryContainer = OrangeContainer,
+    secondary = SteelBlue,
+    onSecondary = Navy,
+    secondaryContainer = NavySurfaceVariant,
+    onSecondaryContainer = CreamOnDark,
+    tertiary = Amber,
+    onTertiary = Navy,
+    background = NavyBackground,
+    onBackground = CreamOnDark,
+    surface = NavyBackground,
+    onSurface = CreamOnDark,
+    surfaceVariant = NavySurface,
+    onSurfaceVariant = Color(0xFFA9B6C2),
+    outline = Color(0xFF3C4E60),
+    outlineVariant = Color(0xFF2A3D51),
+    error = Color(0xFFE98B8B),
+    onError = Navy
 )
 
 @Composable
 fun PAMNTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
+    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
 
     MaterialTheme(
         colorScheme = colorScheme,

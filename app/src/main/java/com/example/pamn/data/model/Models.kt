@@ -1,0 +1,85 @@
+package com.example.pamn.data.model
+
+/** User of the social network. */
+data class User(
+    val id: String,
+    val username: String,
+    val email: String,
+    val avatarUrl: String? = null,
+    val followerIds: List<String> = emptyList(),
+    val followingIds: List<String> = emptyList(),
+    /** Private profiles are only visible to their followers. */
+    val isPrivate: Boolean = false,
+    /** Users that asked to follow this profile and wait for an answer. */
+    val pendingFollowerRequestIds: List<String> = emptyList()
+)
+
+/**
+ * Photo attached to a trip. The description belongs to the photo: each
+ * picture carries its own caption, edited from the trip editor.
+ */
+data class TripPhoto(
+    val id: String,
+    val url: String,
+    val description: String = ""
+)
+
+/** Trip: the core element of the app. */
+data class Trip(
+    val id: String,
+    val name: String,
+    /** Stops of the trip; each place carries its own date and photos. */
+    val places: List<TripPlace>,
+    val authorId: String,
+    val time: String,
+    /** Users that liked the trip; the last one is the like count. */
+    val likedBy: List<String> = emptyList()
+)
+
+/** A stop of the trip: name, its own date and the photos taken there. */
+data class TripPlace(
+    val name: String,
+    /** Date of this stop, e.g. "12/03/2026"; trips can span several days. */
+    val date: String = "",
+    val photos: List<TripPhoto> = emptyList()
+)
+
+/**
+ * Date of the first stop: the day the trip began. Feed cards and list
+ * rows show it, while the trip detail shows the date of every place.
+ */
+val Trip.startDate: String
+    get() = places.firstOrNull()?.date.orEmpty()
+
+/**
+ * Every photo of the trip, place after place (used by the feed cards of
+ * Explore and the trip rows of a profile).
+ */
+val Trip.allPhotos: List<TripPhoto>
+    get() = places.flatMap { it.photos }
+
+/**
+ * Compact label of the visited places for feed cards and list rows, e.g.
+ * "Las Palmas GC · +2" when the trip crosses more than one place.
+ */
+val Trip.placesLabel: String
+    get() = places.firstOrNull()?.name.orEmpty() +
+        if (places.size > 1) " · +${places.size - 1}" else ""
+
+/** Possible failures when saving the profile data from Settings. */
+enum class ProfileEditError { EMPTY_USERNAME, USERNAME_TAKEN, INVALID_EMAIL }
+
+/** Possible failures when changing the password from Settings. */
+enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH }
+
+/**
+ * Global UI state exposed by [com.example.pamn.ui.viewmodel.AppViewModel].
+ *
+ * @param query current text of the search bar in the Explore tab.
+ */
+data class AppUiState(
+    val currentUserId: String,
+    val users: List<User>,
+    val trips: List<Trip>,
+    val query: String = ""
+)
