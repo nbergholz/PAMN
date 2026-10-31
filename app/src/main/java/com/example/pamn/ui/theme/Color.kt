@@ -23,6 +23,19 @@ val Maroon = Color(0xFFB0545B)          // red pins in the logo
 val Cream = Color(0xFFF5EFDF)           // logo background
 val WarmWhite = Color(0xFFFFFCF4)       // cards on top of the cream background
 
+// Pin colors a trip can take on the map. Each one keeps at least 3:1
+// against white (the ring around every pin) so the pins stay visible.
+val PinPalette = listOf(
+    Color(0xFFDB6637), // orange
+    Color(0xFF688DAA), // steel blue
+    Color(0xFFB0545B), // maroon
+    Color(0xFF4E8A5B), // green
+    Color(0xFF7B5EA7), // purple
+    Color(0xFF2C7F86), // teal
+    Color(0xFF5B6FB5), // indigo
+    Color(0xFF243A4F)  // navy
+)
+
 // Text and lines
 val TextMuted = Color(0xFF5E6C79)       // 4.7:1 on cream (WCAG AA)
 val OutlineWarm = Color(0xFFD9D1BF)

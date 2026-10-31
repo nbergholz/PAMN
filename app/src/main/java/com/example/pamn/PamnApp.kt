@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -24,6 +25,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.pamn.ui.screens.EditTripScreen
 import com.example.pamn.ui.screens.ExploreScreen
+import com.example.pamn.ui.screens.MapScreen
 import com.example.pamn.ui.screens.ProfileScreen
 import com.example.pamn.ui.screens.SettingsScreen
 import com.example.pamn.ui.screens.TripDetailScreen
@@ -32,6 +34,7 @@ import com.example.pamn.ui.viewmodel.AppViewModel
 /** Navigation routes of the app. */
 object Routes {
     const val EXPLORE = "explore"
+    const val MAP = "map"
     const val PROFILE = "profile"
     const val USER = "user/{userId}"
     const val TRIP = "trip/{tripId}"
@@ -52,12 +55,13 @@ private data class BottomTab(
 
 private val bottomTabs = listOf(
     BottomTab(Routes.EXPLORE, "Friends", Icons.Filled.Groups, "Friends feed"),
+    BottomTab(Routes.MAP, "Map", Icons.Filled.Public, "Map of my trips"),
     BottomTab(Routes.PROFILE, "Profile", Icons.Filled.Person, "My profile")
 )
 
 /**
- * Root of the UI: bottom navigation with the two tabs of the current
- * scope (Friends/Explore and Profile) plus the detail routes used to open
+ * Root of the UI: bottom navigation with the three main tabs (Friends,
+ * Map as the start destination, and Profile) plus the detail routes used to open
  * other people's profiles, the full content of a trip and Settings.
  */
 @Composable
@@ -83,7 +87,7 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Routes.EXPLORE,
+            startDestination = Routes.MAP,
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(Routes.EXPLORE) {
@@ -102,6 +106,20 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                     },
                     onTripLikeClick = { tripId ->
                         viewModel.toggleLike(tripId)
+                    }
+                )
+            }
+
+            composable(Routes.MAP) {
+                // Only the logged-in user's own trips are drawn on the map.
+                MapScreen(
+                    trips = state.trips.filter { it.authorId == state.currentUserId },
+                    selection = state.mapSelection,
+                    onPinClick = viewModel::onPinClick,
+                    onMapClick = viewModel::clearMapSelection,
+                    onBackToTrip = viewModel::selectTripOnMap,
+                    onOpenTrip = { tripId ->
+                        navController.navigate(Routes.trip(tripId))
                     }
                 )
             }
@@ -244,6 +262,7 @@ private fun PamnBottomBar(
             // to the Profile tab.
             val selectedRoute = when {
                 currentRoute == Routes.EXPLORE -> Routes.EXPLORE
+                currentRoute == Routes.MAP -> Routes.MAP
                 currentRoute == Routes.PROFILE ||
                     currentRoute == Routes.SETTINGS ||
                     currentRoute?.startsWith("user/") == true -> Routes.PROFILE

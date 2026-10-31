@@ -3,6 +3,7 @@ package com.example.pamn.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import com.example.pamn.data.SampleData
 import com.example.pamn.data.model.AppUiState
+import com.example.pamn.data.model.MapSelection
 import com.example.pamn.data.model.PasswordChangeError
 import com.example.pamn.data.model.ProfileEditError
 import com.example.pamn.data.model.Trip
@@ -15,7 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * ViewModel shared by the Explore and Profile screens (MVVM).
+ * ViewModel shared by the Explore, Map and Profile screens (MVVM).
  *
  * It holds the whole UI state in a single [StateFlow] and exposes
  * intent-style actions so the composables stay stateless and previewable.
@@ -78,6 +79,7 @@ class AppViewModel : ViewModel() {
      */
     fun updateTrip(tripId: String, name: String, places: List<TripPlace>) {
         _uiState.update { state ->
+            val selection = state.mapSelection
             state.copy(
                 trips = state.trips.map { trip ->
                     if (trip.id == tripId) {
@@ -85,6 +87,16 @@ class AppViewModel : ViewModel() {
                     } else {
                         trip
                     }
+                },
+                // A selected stop that no longer exists falls back to its trip.
+                mapSelection = if (
+                    selection is MapSelection.EntrySelected &&
+                    selection.tripId == tripId &&
+                    selection.placeIndex >= places.size
+                ) {
+                    MapSelection.TripSelected(tripId)
+                } else {
+                    selection
                 }
             )
         }
@@ -93,9 +105,43 @@ class AppViewModel : ViewModel() {
     /** Removes a trip from the feed and from the profile of its author. */
     fun deleteTrip(tripId: String) {
         _uiState.update { state ->
-            state.copy(trips = state.trips.filterNot { it.id == tripId })
+            state.copy(
+                trips = state.trips.filterNot { it.id == tripId },
+                mapSelection = if (state.mapSelection.tripId == tripId) {
+                    MapSelection.None
+                } else {
+                    state.mapSelection
+                }
+            )
         }
     }
+
+    // --- Map screen ---
+
+    /**
+     * Tap on a pin of the map (PLAN.md 5.3). The first tap highlights the
+     * whole trip; once that trip is highlighted, tapping one of its pins
+     * opens the detail of that stop. Pins of another trip start over.
+     */
+    fun onPinClick(tripId: String, placeIndex: Int) {
+        _uiState.update { state ->
+            state.copy(
+                mapSelection = if (state.mapSelection.tripId == tripId) {
+                    MapSelection.EntrySelected(tripId, placeIndex)
+                } else {
+                    MapSelection.TripSelected(tripId)
+                }
+            )
+        }
+    }
+
+    /** Goes back from the detail of a stop to the overview of its trip. */
+    fun selectTripOnMap(tripId: String) =
+        _uiState.update { it.copy(mapSelection = MapSelection.TripSelected(tripId)) }
+
+    /** Tap on an empty spot of the map or the sheet swiped away. */
+    fun clearMapSelection() =
+        _uiState.update { it.copy(mapSelection = MapSelection.None) }
 
     /** True when the logged-in user liked the trip. */
     fun hasLiked(trip: Trip): Boolean =

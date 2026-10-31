@@ -21,9 +21,35 @@ object SampleData {
             description = description
         )
 
+    /** Latitude and longitude of every sample place, for the map pins. */
+    private val coordinates: Map<String, Pair<Double, Double>> = mapOf(
+        "Las Palmas GC" to (28.1235 to -15.4363),
+        "Tejeda" to (27.9951 to -15.6146),
+        "Maspalomas" to (27.7606 to -15.5860),
+        "Santa Cruz" to (28.4636 to -16.2518),
+        "La Laguna" to (28.4853 to -16.3201),
+        "Athens" to (37.9838 to 23.7275),
+        "Mykonos" to (37.4467 to 25.3289),
+        "Paris" to (48.8566 to 2.3522),
+        "Versailles" to (48.8049 to 2.1204),
+        "Rome" to (41.9028 to 12.4964),
+        "Vatican City" to (41.9029 to 12.4534),
+        "Tokyo" to (35.6762 to 139.6503),
+        "Hakone" to (35.2324 to 139.1069),
+        "Kyoto" to (35.0116 to 135.7681),
+        "Nara" to (34.6851 to 135.8048),
+        "Berlin" to (52.5200 to 13.4050),
+        "Potsdam" to (52.3906 to 13.0645),
+        "Amsterdam" to (52.3676 to 4.9041),
+        "Utrecht" to (52.0907 to 5.1214),
+        "Oia" to (36.4618 to 25.3753),
+        "Fira" to (36.4167 to 25.4318)
+    )
+
     /**
      * One stop of a trip with its own date and the photos taken there.
-     * [captions] maps the id of a photo to its description.
+     * [captions] maps the id of a photo to its description. The
+     * coordinates of the pin come from [coordinates].
      */
     private fun place(
         name: String,
@@ -33,7 +59,9 @@ object SampleData {
     ) = TripPlace(
         name = name,
         date = date,
-        photos = seeds.map { seed -> photo(seed, captions[seed].orEmpty()) }
+        photos = seeds.map { seed -> photo(seed, captions[seed].orEmpty()) },
+        latitude = coordinates[name]?.first,
+        longitude = coordinates[name]?.second
     )
 
     val users: List<User> = listOf(
@@ -96,6 +124,7 @@ object SampleData {
         Trip(
             id = "t_gran_canaria",
             name = "Gran Canaria",
+            pinColorHex = "#DB6637",
             places = listOf(
                 place(
                     "Las Palmas GC", "12/03/2026", "gc1", "gc2", "gc3",
@@ -113,6 +142,7 @@ object SampleData {
         Trip(
             id = "t_tenerife",
             name = "Tenerife",
+            pinColorHex = "#2C7F86",
             places = listOf(
                 place("Santa Cruz", "02/02/2026", "tf1", "tf2", captions = mapOf("tf1" to "Hike up to Mount Teide.")),
                 place("La Laguna", "03/02/2026", "tl1")
@@ -123,6 +153,7 @@ object SampleData {
         Trip(
             id = "t_greece",
             name = "Greece",
+            pinColorHex = "#688DAA",
             places = listOf(
                 place("Athens", "20/01/2026", "gr1", "gr2", "gr3", captions = mapOf("gr1" to "The Acropolis at sunrise.")),
                 place("Mykonos", "21/01/2026", "my1")
@@ -134,6 +165,7 @@ object SampleData {
         Trip(
             id = "t_paris",
             name = "Paris",
+            pinColorHex = "#B0545B",
             places = listOf(
                 place("Paris", "11/12/2025", "pa1", "pa2", captions = mapOf("pa1" to "Croissants and the Seine.")),
                 place("Versailles", "12/12/2025", "ve1")
@@ -145,6 +177,7 @@ object SampleData {
         Trip(
             id = "t_rome",
             name = "Rome",
+            pinColorHex = "#4E8A5B",
             places = listOf(
                 place("Rome", "03/11/2025", "ro1", "ro2", "ro3", captions = mapOf("ro1" to "Lost in the old town.")),
                 place("Vatican City", "04/11/2025", "va1")
@@ -155,6 +188,7 @@ object SampleData {
         Trip(
             id = "t_tokyo",
             name = "Tokyo",
+            pinColorHex = "#7B5EA7",
             places = listOf(
                 place("Tokyo", "18/10/2025", "to1", "to2", captions = mapOf("to1" to "Neon nights in Shibuya.")),
                 place("Hakone", "19/10/2025", "ha1")
@@ -166,6 +200,7 @@ object SampleData {
         Trip(
             id = "t_kyoto",
             name = "Kyoto",
+            pinColorHex = "#5B6FB5",
             places = listOf(
                 place("Kyoto", "18/12/2025", "ky1", "ky2", captions = mapOf("ky1" to "Bamboo forests and quiet temples.")),
                 place("Nara", "19/12/2025", "na1")
@@ -176,6 +211,7 @@ object SampleData {
         Trip(
             id = "t_berlin",
             name = "Berlin",
+            pinColorHex = "#243A4F",
             places = listOf(
                 place("Berlin", "05/10/2025", "be1", "be2", captions = mapOf("be1" to "Cold autumn walk by the Spree.")),
                 place("Potsdam", "06/10/2025", "po1")
@@ -186,6 +222,7 @@ object SampleData {
         Trip(
             id = "t_amsterdam",
             name = "Amsterdam",
+            pinColorHex = "#DB6637",
             places = listOf(
                 place("Amsterdam", "20/01/2026", "am1", "am2", captions = mapOf("am1" to "Canals at golden hour.")),
                 place("Utrecht", "21/01/2026", "ut1")
@@ -196,6 +233,7 @@ object SampleData {
         Trip(
             id = "t_santorini",
             name = "Santorini",
+            pinColorHex = "#688DAA",
             places = listOf(
                 place("Oia", "25/09/2025", "sa1", "sa2", captions = mapOf("sa1" to "White houses and blue domes.")),
                 place("Fira", "26/09/2025", "fi1")

@@ -29,7 +29,7 @@ The project is initialized in Android Studio and strictly follows the **Model–
     *   *Firebase Cloud Firestore:* NoSQL document database for Users, Trips, Entries, and Social Graphs[cite: 3].
     *   *Firebase Cloud Storage:* Hosting compressed user-uploaded images (Entries & Profile Pictures).
 *   **Maps & Location:**
-    *   *Map Rendering:* Google Maps Compose library (`com.google.maps.android:maps-compose`) OR `osmdroid` / `MapLibre` (for a completely free, open-source OpenStreetMap alternative).
+    *   *Map Rendering:* `osmdroid` (`org.osmdroid:osmdroid-android`) with OpenStreetMap tiles – free, no API key. The OSM tile usage policy requires an identifying user agent (template ids like `com.example.*` are blocked) and visible attribution ("© OpenStreetMap contributors").
     *   *Geocoding / Location Search:* Nominatim API (OpenStreetMap - free) or Google Places API for text-based location search and reverse geocoding on map long-press.
 *   **Image Loading:** Coil (`io.coil-kt:coil-compose`) with disk and memory caching enabled.
 
@@ -297,10 +297,10 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   [ ] Build Onboarding screen (shown once via DataStore).
     *   [ ] Build Login, Register (with unique username transaction), and Forgot Password screens[cite: 3].
 *   [ ] **Phase 3: Core Map & Data Creation (Trips & Entries)**
-    *   [ ] Integrate Map SDK on the Main Page[cite: 2].
-    *   [ ] Build the `+` FAB and Long-Press flows opening the Add Trip / Add Entry BottomSheet[cite: 2].
+    *   [x] Integrate Map SDK on the Main Page[cite: 2] (osmdroid, pins of the user's trips with sample coordinates).
+    *   [ ] Build the `+` FAB and Long-Press flows opening the Add Trip / Add Entry BottomSheet[cite: 2]. *(FAB exists as a placeholder.)*
     *   [ ] Implement Location Search (Geocoding API) & Photo Picker with image compression.
-    *   [ ] Implement single-tap (Trip highlight + overview sheet) and double-tap (Entry detail sheet) pin logic.
+    *   [x] Implement single-tap (Trip highlight + overview sheet) and double-tap (Entry detail sheet) pin logic. *(Once a trip is highlighted, tapping any of its pins opens that stop.)*
 *   [ ] **Phase 4: Profile & Settings**
     *   [ ] Build Profile header (stats, avatar upload) and vertical Trip list[cite: 2].
     *   [ ] Build Followers / Following list screens and follow/unfollow logic[cite: 2].

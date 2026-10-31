@@ -1,5 +1,6 @@
 package com.example.pamn
 
+import com.example.pamn.data.model.MapSelection
 import com.example.pamn.data.model.PasswordChangeError
 import com.example.pamn.data.model.ProfileEditError
 import com.example.pamn.data.model.TripPlace
@@ -14,7 +15,7 @@ import org.junit.Test
 
 /**
  * Unit tests for [AppViewModel], the ViewModel shared by the
- * Explore and Profile screens.
+ * Explore, Map and Profile screens.
  */
 class AppViewModelTest {
 
@@ -308,5 +309,66 @@ class AppViewModelTest {
         val trips = viewModel.tripsOf("u_daniela")
         assertEquals(2, trips.size)
         assertTrue(trips.all { it.authorId == "u_daniela" })
+    }
+
+    // --- Map screen ---
+
+    private val selection get() = viewModel.uiState.value.mapSelection
+
+    @Test
+    fun `first tap on a pin selects its whole trip`() {
+        assertEquals(MapSelection.None, selection)
+        viewModel.onPinClick("t_gran_canaria", 1)
+        assertEquals(MapSelection.TripSelected("t_gran_canaria"), selection)
+    }
+
+    @Test
+    fun `tapping a pin of the selected trip opens that stop`() {
+        viewModel.onPinClick("t_gran_canaria", 1)
+        viewModel.onPinClick("t_gran_canaria", 1)
+        assertEquals(MapSelection.EntrySelected("t_gran_canaria", 1), selection)
+        // Another stop of the same trip switches the detail directly.
+        viewModel.onPinClick("t_gran_canaria", 2)
+        assertEquals(MapSelection.EntrySelected("t_gran_canaria", 2), selection)
+    }
+
+    @Test
+    fun `tapping a pin of another trip selects that trip`() {
+        viewModel.onPinClick("t_gran_canaria", 0)
+        viewModel.onPinClick("t_gran_canaria", 0)
+        viewModel.onPinClick("t_tenerife", 0)
+        assertEquals(MapSelection.TripSelected("t_tenerife"), selection)
+    }
+
+    @Test
+    fun `back to trip and empty map tap step the selection back`() {
+        viewModel.onPinClick("t_tenerife", 0)
+        viewModel.onPinClick("t_tenerife", 1)
+        viewModel.selectTripOnMap("t_tenerife")
+        assertEquals(MapSelection.TripSelected("t_tenerife"), selection)
+        viewModel.clearMapSelection()
+        assertEquals(MapSelection.None, selection)
+    }
+
+    @Test
+    fun `deleting the selected trip clears the map selection`() {
+        viewModel.onPinClick("t_tenerife", 0)
+        viewModel.deleteTrip("t_tenerife")
+        assertEquals(MapSelection.None, selection)
+    }
+
+    @Test
+    fun `removing the selected stop falls back to its trip`() {
+        viewModel.onPinClick("t_gran_canaria", 2)
+        viewModel.onPinClick("t_gran_canaria", 2)
+        val trip = viewModel.tripById("t_gran_canaria")!!
+        viewModel.updateTrip(trip.id, trip.name, trip.places.take(2))
+        assertEquals(MapSelection.TripSelected("t_gran_canaria"), selection)
+    }
+
+    @Test
+    fun `every sample stop of the logged-in user has coordinates`() {
+        val places = viewModel.tripsOf("u_daniela").flatMap { it.places }
+        assertTrue(places.all { it.latitude != null && it.longitude != null })
     }
 }
