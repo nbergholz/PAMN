@@ -4,7 +4,7 @@
 
     <!-- Necesario para cargar las fotos de los viajes (Coil) desde la nube -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- osmdroid comprueba la conexión antes de descargar los tiles del mapa -->
+    <!-- El mapa (MapLibre) comprueba la conexión antes de descargar los tiles -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application

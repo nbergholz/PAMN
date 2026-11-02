@@ -1,11 +1,14 @@
 package com.example.pamn
 
+import com.example.pamn.data.model.GeoBounds
 import com.example.pamn.data.model.MapSelection
+import com.example.pamn.data.model.PlaceKind
 import com.example.pamn.data.model.PasswordChangeError
 import com.example.pamn.data.model.ProfileEditError
 import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.data.model.startDate
+import com.example.pamn.data.remote.PlaceResult
 import com.example.pamn.ui.viewmodel.AppViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -422,5 +425,34 @@ class AppViewModelTest {
         val vm = AppViewModel(geocoder = { lat, lon -> if (lat > 0 && lon < 0) "Tejeda" else null })
         assertEquals("Tejeda", vm.lookUpPlaceName(27.99, -15.61))
         assertEquals(null, vm.lookUpPlaceName(-1.0, 1.0))
+    }
+
+    @Test
+    fun `searchPlaces trims the query and passes the bias point`() = runBlocking {
+        val sweden = PlaceResult("Sweden", "", 59.67, 14.52, PlaceKind.COUNTRY)
+        var asked: Triple<String, Double?, Double?>? = null
+        val vm = AppViewModel(placeSearch = { q, lat, lon ->
+            asked = Triple(q, lat, lon)
+            listOf(sweden)
+        })
+        assertEquals(listOf(sweden), vm.searchPlaces("  Sweden ", 28.0, -15.6))
+        assertEquals(Triple("Sweden", 28.0, -15.6), asked)
+    }
+
+    @Test
+    fun `a whole country can be the stop of a trip`() {
+        val bounds = GeoBounds(north = 69.06, south = 55.14, east = 24.18, west = 10.59)
+        val country = TripPlace(
+            name = "Sweden",
+            latitude = 59.67,
+            longitude = 14.52,
+            kind = PlaceKind.COUNTRY,
+            bounds = bounds
+        )
+        val tripId = viewModel.createTrip("Scandinavia", "#5B6FB5", country)
+
+        val stop = viewModel.tripById(tripId)!!.places.single()
+        assertEquals(PlaceKind.COUNTRY, stop.kind)
+        assertEquals(bounds, stop.bounds)
     }
 }

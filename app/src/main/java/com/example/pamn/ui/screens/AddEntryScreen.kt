@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -27,20 +30,24 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Terrain
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -60,6 +67,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -72,16 +83,22 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.pamn.data.SampleData
+import com.example.pamn.data.model.GeoBounds
+import com.example.pamn.data.model.PlaceKind
 import com.example.pamn.data.model.Trip
 import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.data.model.TripPlace
+import com.example.pamn.data.remote.PlaceResult
 import com.example.pamn.ui.components.MapAttribution
 import com.example.pamn.ui.components.PhotoThumb
-import com.example.pamn.ui.components.rememberOsmMapView
+import com.example.pamn.ui.components.rememberTripMapView
 import com.example.pamn.ui.theme.Navy
 import com.example.pamn.ui.theme.PAMNTheme
 import com.example.pamn.ui.theme.PinPalette
-import org.osmdroid.util.GeoPoint
+import kotlinx.coroutines.delay
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,13 +116,38 @@ private fun dateFormat() = SimpleDateFormat("dd/MM/yyyy", Locale.US).apply {
 
 private fun Color.toHex(): String = String.format("#%06X", toArgb() and 0xFFFFFF)
 
+/** Label shown for regions and countries, null for towns and spots. */
+internal val PlaceKind.label: String?
+    get() = when (this) {
+        PlaceKind.LOCALITY -> null
+        PlaceKind.REGION -> "Region"
+        PlaceKind.COUNTRY -> "Country"
+    }
+
+internal val PlaceKind.icon: ImageVector
+    get() = when (this) {
+        PlaceKind.LOCALITY -> Icons.Filled.Place
+        PlaceKind.REGION -> Icons.Filled.Terrain
+        PlaceKind.COUNTRY -> Icons.Filled.Public
+    }
+
+/** What the location picker hands back to the form. */
+private data class PickedLocation(
+    val latitude: Double,
+    val longitude: Double,
+    /** Name of a search result, or null to look it up from the coordinates. */
+    val name: String?,
+    val kind: PlaceKind = PlaceKind.LOCALITY,
+    val bounds: GeoBounds? = null
+)
+
 /**
  * Add Trip / Entry menu (PLAN.md 5.4), opened from the "+" button, from
  * "Add location to this trip" and after a long press on the map.
  *
  * - Mode: "New trip" (name and pin color) or "Existing trip".
- * - Location: picked on a map; its name is suggested by reverse
- *   geocoding and can be edited.
+ * - Location: searched by text (towns, regions or whole countries) or
+ *   picked on a map; the name is suggested and can be edited.
  * - The stop itself: date, a description (the main text of a place) and
  *   photos, each with an optional caption of its own.
  *
@@ -121,6 +163,7 @@ fun AddEntryScreen(
     initialLongitude: Double?,
     initialPlaceName: String?,
     lookUpPlaceName: suspend (latitude: Double, longitude: Double) -> String?,
+    searchPlaces: suspend (query: String, biasLatitude: Double?, biasLongitude: Double?) -> List<PlaceResult>,
     onBack: () -> Unit,
     onCreateTrip: (name: String, pinColorHex: String, place: TripPlace) -> Unit,
     onAddToTrip: (tripId: String, place: TripPlace) -> Unit,
@@ -138,10 +181,15 @@ fun AddEntryScreen(
     var latitude by rememberSaveable { mutableStateOf(initialLatitude) }
     var longitude by rememberSaveable { mutableStateOf(initialLongitude) }
     var placeName by rememberSaveable { mutableStateOf(initialPlaceName.orEmpty()) }
+    var placeKind by rememberSaveable { mutableStateOf(PlaceKind.LOCALITY) }
+    var placeBounds by remember { mutableStateOf<GeoBounds?>(null) }
     // Once the user types a name, picking another spot keeps it.
     var isPlaceNameEdited by rememberSaveable { mutableStateOf(false) }
-    // The long press already looked the name up; no need to ask again.
-    var skipNextLookup by rememberSaveable { mutableStateOf(initialPlaceName != null) }
+    // True when the name of the current spot still has to be looked up
+    // (a long press usually brings the name along already).
+    var isLookupPending by rememberSaveable {
+        mutableStateOf(initialLatitude != null && initialPlaceName == null)
+    }
     var isLookingUp by remember { mutableStateOf(false) }
 
     var date by rememberSaveable { mutableStateOf(dateFormat().format(Date())) }
@@ -151,15 +199,12 @@ fun AddEntryScreen(
     var showLocationPicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    // Suggests a name for every newly picked spot (reverse geocoding).
-    LaunchedEffect(latitude, longitude) {
+    // Suggests a name for a spot picked on the map (reverse geocoding).
+    LaunchedEffect(isLookupPending, latitude, longitude) {
         val lat = latitude
         val lon = longitude
-        if (lat == null || lon == null) return@LaunchedEffect
-        if (skipNextLookup) {
-            skipNextLookup = false
-            return@LaunchedEffect
-        }
+        if (!isLookupPending || lat == null || lon == null) return@LaunchedEffect
+        isLookupPending = false
         if (isPlaceNameEdited) return@LaunchedEffect
         isLookingUp = true
         lookUpPlaceName(lat, lon)?.let { placeName = it }
@@ -190,7 +235,9 @@ fun AddEntryScreen(
             description = description.trim(),
             photos = photos.map { it.copy(description = it.description.trim()) },
             latitude = latitude,
-            longitude = longitude
+            longitude = longitude,
+            kind = placeKind,
+            bounds = placeBounds
         )
         val tripId = selectedTripId
         if (isNewTrip) {
@@ -277,26 +324,28 @@ fun AddEntryScreen(
                     onClick = { showLocationPicker = true },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(imageVector = Icons.Filled.Map, contentDescription = null)
+                    Icon(imageVector = Icons.Filled.Search, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Pick on map")
+                    Text("Search or pick on map")
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Filled.Place,
+                        imageVector = placeKind.icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = formatCoordinates(lat, lon),
+                        // Whole regions / countries show their kind instead
+                        // of the coordinates of their middle.
+                        text = placeKind.label?.let { "Whole ${it.lowercase()}" } ?: formatCoordinates(lat, lon),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { showLocationPicker = true }) {
-                        Text("Change on map")
+                        Text("Change")
                     }
                 }
             }
@@ -403,9 +452,19 @@ fun AddEntryScreen(
             initialLatitude = latitude,
             initialLongitude = longitude,
             trips = trips,
-            onConfirm = { newLat, newLon ->
-                latitude = newLat
-                longitude = newLon
+            searchPlaces = searchPlaces,
+            onConfirm = { picked ->
+                latitude = picked.latitude
+                longitude = picked.longitude
+                placeKind = picked.kind
+                placeBounds = picked.bounds
+                if (picked.name != null) {
+                    // A chosen search result names the place explicitly.
+                    placeName = picked.name
+                    isPlaceNameEdited = false
+                } else {
+                    isLookupPending = true
+                }
                 showLocationPicker = false
             },
             onDismiss = { showLocationPicker = false }
@@ -538,32 +597,98 @@ private fun TripColorDot(trip: Trip) {
 }
 
 /**
- * Full-screen map to choose the spot of an entry ("Pick on map"): the
- * user moves the map under the fixed pin in the middle and confirms.
+ * Full-screen dialog to choose the location of an entry ("Search or pick
+ * on map"):
+ * - Search: type a town, region or country (Photon, after a short pause
+ *   in typing). A town moves the map there so the spot can be refined; a
+ *   region or country is chosen as a whole and the map frames its area.
+ * - Map: move the map under the fixed pin in the middle and confirm.
  */
 @Composable
 private fun LocationPickerDialog(
     initialLatitude: Double?,
     initialLongitude: Double?,
     trips: List<Trip>,
-    onConfirm: (latitude: Double, longitude: Double) -> Unit,
+    searchPlaces: suspend (query: String, biasLatitude: Double?, biasLongitude: Double?) -> List<PlaceResult>,
+    onConfirm: (PickedLocation) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf(emptyList<PlaceResult>()) }
+    var isSearching by remember { mutableStateOf(false) }
+    // Last chosen result: names a town, or stands for a whole area.
+    var chosen by remember { mutableStateOf<PlaceResult?>(null) }
+    val chosenArea = chosen?.takeIf { it.kind != PlaceKind.LOCALITY }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            val mapView = rememberOsmMapView {
-                addOnFirstLayoutListener { _, _, _, _, _ ->
-                    if (initialLatitude != null && initialLongitude != null) {
-                        controller.setZoom(12.0)
-                        controller.setCenter(GeoPoint(initialLatitude, initialLongitude))
-                    } else {
-                        showAllPins(trips)
-                    }
+            // Read inside the Dialog: it has its own window and focus.
+            val focusManager = LocalFocusManager.current
+            val keyboard = LocalSoftwareKeyboardController.current
+            val density = LocalDensity.current
+            var map by remember { mutableStateOf<MapLibreMap?>(null) }
+            val mapView = rememberTripMapView { readyMap ->
+                if (initialLatitude != null && initialLongitude != null) {
+                    readyMap.moveCamera(
+                        CameraUpdateFactory.newLatLngZoom(LatLng(initialLatitude, initialLongitude), 11.0)
+                    )
+                } else {
+                    readyMap.showAllPins(trips, edge = with(density) { 48.dp.roundToPx() })
                 }
+                map = readyMap
             }
+
+            // Search as you type, but only after a pause of 350 ms: every
+            // new letter cancels the previous wait, so few requests are sent.
+            LaunchedEffect(query) {
+                val text = query.trim()
+                if (text.length < 3 || text == chosen?.name) {
+                    results = emptyList()
+                    return@LaunchedEffect
+                }
+                delay(350)
+                isSearching = true
+                val center = map?.cameraPosition?.target
+                results = searchPlaces(text, center?.latitude, center?.longitude)
+                isSearching = false
+            }
+
+            fun choose(result: PlaceResult) {
+                // Hides the keyboard so the map and the confirm button show.
+                keyboard?.hide()
+                focusManager.clearFocus()
+                chosen = result
+                query = result.name
+                results = emptyList()
+            }
+
+            // Moves the map to a chosen result. The short wait lets the
+            // keyboard close first. A whole country is framed between the
+            // search bar on top and the buttons at the bottom.
+            LaunchedEffect(chosen) {
+                val result = chosen ?: return@LaunchedEffect
+                val readyMap = map ?: return@LaunchedEffect
+                delay(300)
+                val areaBounds = result.bounds?.toLatLngBounds()
+                val update = if (areaBounds != null) {
+                    with(density) {
+                        CameraUpdateFactory.newLatLngBounds(
+                            areaBounds,
+                            24.dp.roundToPx(),
+                            120.dp.roundToPx(),
+                            24.dp.roundToPx(),
+                            200.dp.roundToPx()
+                        )
+                    }
+                } else {
+                    CameraUpdateFactory.newLatLngZoom(LatLng(result.latitude, result.longitude), 13.0)
+                }
+                readyMap.animateCamera(update, 800)
+            }
+
             Box(modifier = Modifier.fillMaxSize()) {
                 AndroidView(
                     factory = { mapView },
@@ -572,17 +697,21 @@ private fun LocationPickerDialog(
                         .semantics { contentDescription = "Map to choose the location" }
                 )
 
-                // Fixed pin in the middle: its tip marks the chosen spot.
-                Icon(
-                    imageVector = Icons.Filled.Place,
-                    contentDescription = null,
-                    tint = Navy,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(48.dp)
-                        .offset(y = (-20).dp)
-                )
+                // Fixed pin in the middle: its tip marks the chosen spot. A
+                // whole region or country needs no exact spot, so it hides.
+                if (chosenArea == null) {
+                    Icon(
+                        imageVector = Icons.Filled.Place,
+                        contentDescription = null,
+                        tint = Navy,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(48.dp)
+                            .offset(y = (-20).dp)
+                    )
+                }
 
+                // Top: search field and its results.
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     shadowElevation = 4.dp,
@@ -590,21 +719,65 @@ private fun LocationPickerDialog(
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = onDismiss) {
-                            Icon(imageVector = Icons.Filled.Close, contentDescription = "Cancel")
+                    Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onDismiss) {
+                                Icon(imageVector = Icons.Filled.Close, contentDescription = "Cancel")
+                            }
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = {
+                                    query = it
+                                    chosen = null
+                                },
+                                placeholder = { Text("Search a town, region or country") },
+                                leadingIcon = {
+                                    Icon(imageVector = Icons.Filled.Search, contentDescription = null)
+                                },
+                                trailingIcon = {
+                                    when {
+                                        isSearching -> CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                        query.isNotEmpty() -> IconButton(onClick = {
+                                            query = ""
+                                            chosen = null
+                                        }) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Close,
+                                                contentDescription = "Clear search"
+                                            )
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.background,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.background
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
                         }
-                        Text(
-                            text = "Move the map to place the pin",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        if (results.isNotEmpty()) {
+                            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                                items(results) { result ->
+                                    SearchResultRow(result = result, onClick = { choose(result) })
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                }
+                            }
+                        } else if (!isSearching && query.trim().length >= 3 && chosen == null) {
+                            Text(
+                                text = "No places found.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 56.dp, top = 8.dp, bottom = 4.dp)
+                            )
+                        }
                     }
                 }
 
+                // Bottom: what will be chosen, and the confirm button.
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -612,16 +785,86 @@ private fun LocationPickerDialog(
                         .padding(16.dp)
                 ) {
                     MapAttribution()
+                    if (chosenArea != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = MaterialTheme.shapes.medium,
+                            shadowElevation = 2.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = chosenArea.kind.icon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Whole ${chosenArea.kind.label?.lowercase()}: ${chosenArea.name}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
                     Button(
                         onClick = {
-                            val center = mapView.mapCenter
-                            onConfirm(center.latitude, center.longitude)
+                            val area = chosenArea
+                            if (area != null) {
+                                onConfirm(
+                                    PickedLocation(area.latitude, area.longitude, area.name, area.kind, area.bounds)
+                                )
+                            } else {
+                                // A town keeps its name even if the spot was refined.
+                                val center = map?.cameraPosition?.target ?: return@Button
+                                onConfirm(PickedLocation(center.latitude, center.longitude, chosen?.name))
+                            }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Use this location")
+                        Text(if (chosenArea != null) "Use ${chosenArea.name}" else "Use this location")
                     }
                 }
+            }
+        }
+    }
+}
+
+/** One search hit: icon of its kind, name, and where it is. */
+@Composable
+private fun SearchResultRow(result: PlaceResult, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = result.kind.icon,
+            contentDescription = result.kind.label,
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = result.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            val details = listOfNotNull(result.kind.label, result.description.ifBlank { null })
+            if (details.isNotEmpty()) {
+                Text(
+                    text = details.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -638,6 +881,7 @@ private fun AddEntryScreenPreview() {
             initialLongitude = -15.4363,
             initialPlaceName = "Las Palmas GC",
             lookUpPlaceName = { _, _ -> null },
+            searchPlaces = { _, _, _ -> emptyList() },
             onBack = {},
             onCreateTrip = { _, _, _ -> },
             onAddToTrip = { _, _ -> }

@@ -29,8 +29,8 @@ The project is initialized in Android Studio and strictly follows the **Model–
     *   *Firebase Cloud Firestore:* NoSQL document database for Users, Trips, Entries, and Social Graphs[cite: 3].
     *   *Firebase Cloud Storage:* Hosting compressed user-uploaded images (Entries & Profile Pictures).
 *   **Maps & Location:**
-    *   *Map Rendering:* `osmdroid` (`org.osmdroid:osmdroid-android`) with OpenStreetMap tiles – free, no API key. The OSM tile usage policy requires an identifying user agent (template ids like `com.example.*` are blocked) and visible attribution ("© OpenStreetMap contributors").
-    *   *Geocoding / Location Search:* Nominatim API (OpenStreetMap - free). Reverse geocoding is implemented (long press and "Pick on map"). Its usage policy allows max. 1 request/second and **forbids autocomplete on every keystroke**, so a text search must run on submit (or use Photon, an OSM-based service built for autocomplete).
+    *   *Map Rendering:* **MapLibre Native Android** (`org.maplibre.gl:android-sdk`) with **OpenFreeMap** vector tiles (style "Liberty") – free, no API key, no registration. Labels are switched to English (`name:en`, else Latin script, else local name); shop/restaurant icons are hidden. Visible attribution: "© OpenFreeMap © OpenMapTiles © OpenStreetMap". *(Replaced osmdroid with raster OSM tiles, whose labels are baked into the images in the local language and script.)*
+    *   *Geocoding / Location Search:* Nominatim API (OpenStreetMap - free). Nominatim for reverse geocoding (long press and "Pick on map"; its `zoom` parameter returns the town level). **Photon** (`photon.komoot.io`, free, OSM-based, no key) for the text search, because Nominatim's usage policy forbids autocomplete. The app waits for a 350 ms pause in typing and biases results towards the visible map.
 *   **Image Loading:** Coil (`io.coil-kt:coil-compose`) with disk and memory caching enabled.
 
 ### 2.2. Package Structure
@@ -170,6 +170,8 @@ Document ID: Auto-generated `tripId`
   "locationName": "string (e.g., 'Paris, France')",
   "latitude": 48.8566,
   "longitude": 2.3522,
+  "placeKind": "LOCALITY | REGION | COUNTRY (regions and countries are full places)",
+  "bounds": {"north": 0.0, "south": 0.0, "east": 0.0, "west": 0.0} (only for regions and countries),
   "text": "string (description of the place: the default text of an entry)",
   "photos": [{"url": "string", "caption": "string (optional, per photo)"}],
   "createdAt": "timestamp"
@@ -203,7 +205,7 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
 
 ### 5.3. Main Page (Center Tab: `"Map"`)
 *   **Map Configuration:**
-    *   Standard map view showing country names, cities, borders, and geographical features clearly. *Current:* the standard OpenStreetMap style (tiles scaled to the screen density for readable labels). Calmer styles without commercial POIs (e.g. CARTO) require an API key in apps, so they were not adopted.
+    *   Standard map view showing country names, cities, borders, and geographical features clearly. *Current:* OpenFreeMap "Liberty" (colorful, close to Google Maps) with commercial POI icons hidden and all labels in English.
     *   Smooth 60fps zooming and panning; pins stay anchored to exact `LatLng` coordinates.
 *   **Pin Rendering & Hierarchy:**
     *   Every `Entry` of the logged-in user is rendered as a custom map pin colored according to its parent `Trip.pinColorHex`[cite: 2].
@@ -233,7 +235,9 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
         4.  A new trip is always created together with its first Location Entry.
     *   *Option B: "Existing Trip"* -> Dropdown selector listing the user's existing trips.
 *   **Step 2: Adding the Location Entry:**
-    *   **Location Selection:** User can either search via a text field (Nominatim, on submit – *not implemented yet*) OR tap "Pick on Map" (full-screen map with a fixed center pin) or confirm the long-pressed map location. The place name is suggested by reverse geocoding and stays editable.
+    *   **Location Selection:** "Search or pick on map" opens a full-screen map with a search bar (Photon, search-as-you-type) and a fixed center pin; a long-pressed location can also be confirmed. The place name is suggested (search result or reverse geocoding) and stays editable.
+        *   *Towns / spots:* the map moves there and the pin can be refined before confirming.
+        *   *Regions and countries* (e.g. "Sweden", "Andalusia", "Gran Canaria"): chosen as a whole. They are stored with `placeKind` and `bounds` (no outlines are drawn); on the main map they get a round pin with a ring and selecting them frames the whole area.
     *   **Date:** Date picker for the stop (default: today).
     *   **Media Upload:** Photo picker (`ActivityResultContracts.PickMultipleVisualMedia`) allowing selection of multiple photos from the device gallery.
     *   **Description:** Multi-line text field for the story/experience at this location – the default text of an entry. Each photo can additionally carry its own optional caption.
@@ -279,7 +283,7 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   Mark all domain models as `@Immutable` or `@Stable` to prevent unnecessary recompositions.
     *   Always supply a unique `key = { it.tripId }` in every `LazyColumn` (`Explore` and `Profile` screens).
 3.  **Map Pin Optimization:**
-    *   Cache custom colored pin `BitmapDescriptor` objects in memory (keyed by hex color and selected state) instead of recreating bitmaps on every recomposition.
+    *   Cache custom colored pin bitmaps (keyed by color, selected state and shape) instead of recreating them on every recomposition. *(Implemented: each bitmap is added once as a MapLibre style image; all pins are features of one GeoJSON source drawn by a single symbol layer.)*
     *   Use marker clustering if a user has > 100 pins in a zoomed-out view.
 4.  **Pagination:** Load the `Explore` feed and `Profile` trip list in pages of 15–20 items using Firestore cursors (`startAfter`).
 
@@ -301,7 +305,7 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
 *   [ ] **Phase 3: Core Map & Data Creation (Trips & Entries)**
     *   [x] Integrate Map SDK on the Main Page[cite: 2] (osmdroid, pins of the user's trips with sample coordinates).
     *   [x] Build the `+` FAB and Long-Press flows opening the Add Trip / Add Entry menu[cite: 2] (in-memory only, no Firebase yet).
-    *   [ ] Implement Location Search (Geocoding API) & Photo Picker with image compression. *(Reverse geocoding and the multi-photo picker are done; text search and compression are open.)*
+    *   [ ] Implement Location Search (Geocoding API) & Photo Picker with image compression. *(Text search incl. regions/countries, reverse geocoding and the multi-photo picker are done; image compression comes with the backend.)*
     *   [x] Implement single-tap (Trip highlight + overview sheet) and double-tap (Entry detail sheet) pin logic. *(Once a trip is highlighted, tapping any of its pins opens that stop.)*
 *   [ ] **Phase 4: Profile & Settings**
     *   [ ] Build Profile header (stats, avatar upload) and vertical Trip list[cite: 2].

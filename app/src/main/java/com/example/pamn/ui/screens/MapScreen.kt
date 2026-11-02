@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +66,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.pamn.data.SampleData
+import com.example.pamn.data.model.GeoBounds
 import com.example.pamn.data.model.MapSelection
+import com.example.pamn.data.model.PlaceKind
 import com.example.pamn.data.model.Trip
 import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.allPhotos
@@ -74,17 +76,22 @@ import com.example.pamn.data.model.hasLocation
 import com.example.pamn.data.model.startDate
 import com.example.pamn.ui.components.MapAttribution
 import com.example.pamn.ui.components.PhotoThumb
-import com.example.pamn.ui.components.rememberOsmMapView
+import com.example.pamn.ui.components.rememberTripMapView
 import com.example.pamn.ui.theme.Navy
 import com.example.pamn.ui.theme.Orange
 import com.example.pamn.ui.theme.PAMNTheme
 import kotlinx.coroutines.flow.drop
-import org.osmdroid.events.MapEventsReceiver
-import org.osmdroid.util.BoundingBox
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.MapEventsOverlay
-import org.osmdroid.views.overlay.Marker
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
 import java.util.Locale
 import kotlin.math.max
 
@@ -93,7 +100,8 @@ internal fun formatCoordinates(latitude: Double, longitude: Double): String =
     String.format(Locale.US, "%.5f, %.5f", latitude, longitude)
 
 /**
- * Main page of the app (PLAN.md 5.3): an OpenStreetMap world map with a
+ * Main page of the app (PLAN.md 5.3): a world map (MapLibre with
+ * OpenFreeMap vector tiles, labels in English) with a
  * pin for every stop of the logged-in user's trips, colored like its trip.
  *
  * - First tap on a pin: all pins of that trip grow and get a halo, the
@@ -196,7 +204,7 @@ fun MapScreen(
         }
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            OsmMap(
+            TripMap(
                 trips = trips,
                 selection = selection,
                 onPinClick = onPinClick,
@@ -225,13 +233,19 @@ fun MapScreen(
     }
 }
 
+/** GeoJSON source and symbol layer that hold every pin of the map. */
+private const val PIN_SOURCE = "trip-pins"
+private const val PIN_LAYER = "trip-pins-layer"
+
 /**
- * The osmdroid [MapView] wrapped for Compose. Pins are rebuilt whenever the
- * trips or the selection change; their bitmaps are cached by color and
- * style so they are not redrawn on every recomposition (PLAN.md 6.3).
+ * The MapLibre map wrapped for Compose. Every pin is a feature of one
+ * GeoJSON source drawn by a symbol layer: its properties carry the trip,
+ * the stop, the icon, the opacity and the drawing order. The pin bitmaps
+ * are added to the style once per color and look, so they are not redrawn
+ * on every recomposition (PLAN.md 6.3).
  */
 @Composable
-private fun OsmMap(
+private fun TripMap(
     trips: List<Trip>,
     selection: MapSelection,
     onPinClick: (tripId: String, placeIndex: Int) -> Unit,
@@ -240,56 +254,82 @@ private fun OsmMap(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val currentOnPinClick by rememberUpdatedState(onPinClick)
     val currentOnMapClick by rememberUpdatedState(onMapClick)
     val currentOnMapLongPress by rememberUpdatedState(onMapLongPress)
-    val currentTrips by rememberUpdatedState(trips)
-    val currentSelection by rememberUpdatedState(selection)
-    val pinCache = remember { mutableMapOf<Pair<Int, PinStyle>, PinIcon>() }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var isCameraPlaced by remember { mutableStateOf(false) }
 
-    val mapView = rememberOsmMapView {
-        // Taps on an empty spot of the map clear the selection and a long
-        // press drops a preview pin. This overlay sits below the pins, so
-        // taps on a pin never reach it.
-        overlays.add(
-            MapEventsOverlay(object : MapEventsReceiver {
-                override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
-                    currentOnMapClick()
-                    return true
-                }
-
-                override fun longPressHelper(p: GeoPoint?): Boolean {
-                    if (p == null) return false
-                    currentOnMapLongPress(p.latitude, p.longitude)
-                    return true
-                }
-            })
-        )
-        // Once the view knows its size: show the selected stop (e.g. an
-        // entry that was just saved) or else frame every pin.
-        addOnFirstLayoutListener { _, _, _, _, _ ->
-            val focused = currentSelection.focusedPlace(currentTrips)
-            if (focused != null) {
-                controller.setZoom(9.0)
-                controller.setCenter(GeoPoint(focused.latitude!!, focused.longitude!!))
-            } else {
-                showAllPins(currentTrips)
-            }
+    val mapView = rememberTripMapView { readyMap ->
+        readyMap.style?.let { style ->
+            style.addSource(GeoJsonSource(PIN_SOURCE))
+            style.addLayer(
+                SymbolLayer(PIN_LAYER, PIN_SOURCE).withProperties(
+                    PropertyFactory.iconImage(Expression.get("icon")),
+                    PropertyFactory.iconAnchor(Expression.get("anchor")),
+                    PropertyFactory.iconOpacity(Expression.get("opacity")),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true),
+                    // Higher keys are drawn later, so selected pins stay on top.
+                    PropertyFactory.symbolSortKey(Expression.get("sort"))
+                )
+            )
         }
+        // A tap on a pin selects it; a tap anywhere else clears the selection.
+        readyMap.addOnMapClickListener { latLng ->
+            val point = readyMap.projection.toScreenLocation(latLng)
+            val pin = readyMap.queryRenderedFeatures(point, PIN_LAYER)
+                .maxByOrNull { it.getNumberProperty("sort")?.toDouble() ?: 0.0 }
+            when {
+                pin == null -> currentOnMapClick()
+                pin.hasProperty("tripId") -> currentOnPinClick(
+                    pin.getStringProperty("tripId"),
+                    pin.getNumberProperty("placeIndex").toInt()
+                )
+                else -> Unit // the preview pin of a long press
+            }
+            true
+        }
+        readyMap.addOnMapLongClickListener { latLng ->
+            currentOnMapLongPress(latLng.latitude, latLng.longitude)
+            true
+        }
+        map = readyMap
     }
 
-    // Selecting a single stop moves the camera onto its pin. Before the
-    // first layout the listener above takes care of it.
-    LaunchedEffect(selection) {
-        if (selection is MapSelection.EntrySelected && mapView.isLayoutOccurred) {
-            val place = selection.focusedPlace(trips)
-            if (place != null) {
-                mapView.controller.animateTo(
-                    GeoPoint(place.latitude!!, place.longitude!!),
-                    max(mapView.zoomLevelDouble, 9.0),
-                    600L
-                )
+    // Redraws the pins whenever the trips or the selection change.
+    LaunchedEffect(map, trips, selection) {
+        val readyMap = map ?: return@LaunchedEffect
+        val style = readyMap.style ?: return@LaunchedEffect
+        val features = pinFeatures(trips, selection) { color, look, isArea ->
+            val name = "pin_${Integer.toHexString(color)}_${look}_$isArea"
+            if (style.getImage(name) == null) {
+                style.addImage(name, createPinBitmap(context.resources, color, look, isArea))
             }
+            name
+        }
+        style.getSourceAs<GeoJsonSource>(PIN_SOURCE)
+            ?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+
+    // Camera: once the map is ready it shows the selected stop (e.g. an
+    // entry that was just saved) or else every pin; afterwards selecting a
+    // stop moves onto it. The bottom padding keeps it above the sheet.
+    val edge = with(density) { 48.dp.roundToPx() }
+    val aboveSheet = with(density) { 300.dp.roundToPx() }
+    LaunchedEffect(map, selection) {
+        val readyMap = map ?: return@LaunchedEffect
+        val focused = selection.focusedPlace(trips)
+        if (!isCameraPlaced) {
+            isCameraPlaced = true
+            if (focused != null) {
+                readyMap.focusOn(focused, animated = false, edge = edge, bottom = aboveSheet)
+            } else {
+                readyMap.showAllPins(trips, edge)
+            }
+        } else if (focused != null) {
+            readyMap.focusOn(focused, animated = true, edge = edge, bottom = aboveSheet)
         }
     }
 
@@ -298,61 +338,58 @@ private fun OsmMap(
         factory = { mapView },
         modifier = modifier.semantics {
             contentDescription = "Map with $pinCount pins of your trips"
-        },
-        update = { map ->
-            map.overlays.removeAll { it is Marker }
-            // Pins of the selected trip are added last so they draw on top.
-            val ordered = trips.sortedBy { it.id == selection.tripId }
-            ordered.forEach { trip ->
-                val color = parsePinColor(trip.pinColorHex)
-                trip.places.forEachIndexed { index, place ->
-                    if (!place.hasLocation) return@forEachIndexed
-                    val style = when {
-                        selection is MapSelection.EntrySelected &&
-                            selection.tripId == trip.id &&
-                            selection.placeIndex == index -> PinStyle.Focused
-                        selection.tripId == trip.id -> PinStyle.Highlighted
-                        else -> PinStyle.Normal
-                    }
-                    val icon = pinCache.getOrPut(color to style) {
-                        createPinIcon(context.resources, color, style)
-                    }
-                    map.overlays.add(
-                        Marker(map).apply {
-                            position = GeoPoint(place.latitude!!, place.longitude!!)
-                            this.icon = icon.drawable
-                            setAnchor(Marker.ANCHOR_CENTER, icon.anchorY)
-                            title = place.name
-                            setInfoWindow(null)
-                            // Pins of the other trips fade while one is selected.
-                            alpha = if (selection.tripId != null && selection.tripId != trip.id) 0.5f else 1f
-                            setOnMarkerClickListener { _, _ ->
-                                currentOnPinClick(trip.id, index)
-                                true
-                            }
-                        }
-                    )
-                }
-            }
-            // Preview pin of a long press, in navy so it stands apart from
-            // the trips (and larger, so it does not rely on color alone).
-            if (selection is MapSelection.NewLocation) {
-                val icon = pinCache.getOrPut(Navy.toArgb() to PinStyle.Highlighted) {
-                    createPinIcon(context.resources, Navy.toArgb(), PinStyle.Highlighted)
-                }
-                map.overlays.add(
-                    Marker(map).apply {
-                        position = GeoPoint(selection.latitude, selection.longitude)
-                        this.icon = icon.drawable
-                        setAnchor(Marker.ANCHOR_CENTER, icon.anchorY)
-                        setInfoWindow(null)
-                        setOnMarkerClickListener { _, _ -> true }
-                    }
-                )
-            }
-            map.invalidate()
         }
     )
+}
+
+/**
+ * One feature per pin. [iconFor] returns the name of the style image for
+ * a color, look and shape (adding the image to the style when needed).
+ */
+private fun pinFeatures(
+    trips: List<Trip>,
+    selection: MapSelection,
+    iconFor: (color: Int, look: PinStyle, isArea: Boolean) -> String
+): List<Feature> {
+    val features = mutableListOf<Feature>()
+    trips.forEach { trip ->
+        val color = parsePinColor(trip.pinColorHex)
+        trip.places.forEachIndexed { index, place ->
+            if (!place.hasLocation) return@forEachIndexed
+            val look = when {
+                selection is MapSelection.EntrySelected &&
+                    selection.tripId == trip.id &&
+                    selection.placeIndex == index -> PinStyle.Focused
+                selection.tripId == trip.id -> PinStyle.Highlighted
+                else -> PinStyle.Normal
+            }
+            // Regions and countries get a round pin centered on the area.
+            val isArea = place.kind != PlaceKind.LOCALITY
+            features += Feature.fromGeometry(Point.fromLngLat(place.longitude!!, place.latitude!!)).apply {
+                addStringProperty("tripId", trip.id)
+                addNumberProperty("placeIndex", index)
+                addStringProperty("icon", iconFor(color, look, isArea))
+                addStringProperty("anchor", if (isArea) "center" else "bottom")
+                // Pins of the other trips fade while one is selected.
+                addNumberProperty(
+                    "opacity",
+                    if (selection.tripId != null && selection.tripId != trip.id) 0.5 else 1.0
+                )
+                addNumberProperty("sort", look.ordinal)
+            }
+        }
+    }
+    // Preview pin of a long press, in navy so it stands apart from the
+    // trips (and larger, so it does not rely on color alone).
+    if (selection is MapSelection.NewLocation) {
+        features += Feature.fromGeometry(Point.fromLngLat(selection.longitude, selection.latitude)).apply {
+            addStringProperty("icon", iconFor(Navy.toArgb(), PinStyle.Highlighted, false))
+            addStringProperty("anchor", "bottom")
+            addNumberProperty("opacity", 1.0)
+            addNumberProperty("sort", PinStyle.entries.size)
+        }
+    }
+    return features
 }
 
 /** The stop of an [MapSelection.EntrySelected] if it has a pin, else null. */
@@ -361,25 +398,34 @@ private fun MapSelection.focusedPlace(trips: List<Trip>): TripPlace? {
     return trips.find { it.id == tripId }?.places?.getOrNull(placeIndex)?.takeIf { it.hasLocation }
 }
 
+/** [GeoBounds] as MapLibre bounds, or null if they cannot be used. */
+internal fun GeoBounds.toLatLngBounds(): LatLngBounds? =
+    runCatching { LatLngBounds.from(north, east, south, west) }.getOrNull()
+
+/**
+ * Moves the camera onto a stop: a region or country is framed as a whole,
+ * a town or spot is centered (zooming in if the map is far out). [bottom]
+ * keeps the area clear of the bottom sheet.
+ */
+private fun MapLibreMap.focusOn(place: TripPlace, animated: Boolean, edge: Int, bottom: Int) {
+    val point = LatLng(place.latitude!!, place.longitude!!)
+    val update = place.bounds?.toLatLngBounds()
+        ?.let { CameraUpdateFactory.newLatLngBounds(it, edge, edge, edge, bottom) }
+        ?: CameraUpdateFactory.newLatLngZoom(point, max(cameraPosition.zoom, 8.0))
+    if (animated) animateCamera(update, 600) else moveCamera(update)
+}
+
 /** Moves the camera so every pin of [trips] is on screen. */
-internal fun MapView.showAllPins(trips: List<Trip>) {
+internal fun MapLibreMap.showAllPins(trips: List<Trip>, edge: Int) {
     val points = trips.flatMap { trip ->
-        trip.places.filter { it.hasLocation }.map { GeoPoint(it.latitude!!, it.longitude!!) }
+        trip.places.filter { it.hasLocation }.map { LatLng(it.latitude!!, it.longitude!!) }
     }
-    when (points.size) {
-        0 -> {
-            controller.setZoom(3.0)
-            controller.setCenter(GeoPoint(30.0, 0.0))
-        }
-        1 -> {
-            controller.setZoom(10.0)
-            controller.setCenter(points.first())
-        }
-        else -> {
-            val padding = (48 * resources.displayMetrics.density).toInt()
-            zoomToBoundingBox(BoundingBox.fromGeoPointsSafe(points), false, padding)
-        }
+    val update = when (points.size) {
+        0 -> CameraUpdateFactory.newLatLngZoom(LatLng(30.0, 0.0), 1.0)
+        1 -> CameraUpdateFactory.newLatLngZoom(points.first(), 9.0)
+        else -> CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(points).build(), edge)
     }
+    moveCamera(update)
 }
 
 // --- Pins ---
@@ -387,34 +433,39 @@ internal fun MapView.showAllPins(trips: List<Trip>) {
 /**
  * Look of a pin. Selection never relies on color alone (WCAG): highlighted
  * pins are larger with a halo, the focused one also gets a navy ring.
+ * Regions and countries use a round pin with a ring inside instead of the
+ * teardrop, so they read as "an area" and not as an exact spot.
  */
 private enum class PinStyle { Normal, Highlighted, Focused }
-
-/** Pin bitmap plus the vertical anchor of its tip (0 = top, 1 = bottom). */
-private class PinIcon(val drawable: BitmapDrawable, val anchorY: Float)
 
 private fun parsePinColor(hex: String): Int =
     runCatching { android.graphics.Color.parseColor(hex) }.getOrDefault(Orange.toArgb())
 
-/** Draws a teardrop pin: 36dp normally, 48dp with a halo when selected. */
-private fun createPinIcon(resources: Resources, color: Int, style: PinStyle): PinIcon {
+/**
+ * Draws a pin: 36dp normally, 48dp with a halo when selected. A teardrop
+ * whose tip is the bottom edge of the bitmap (the layer anchors it at the
+ * bottom) for towns and spots, a circle anchored at its center for areas.
+ */
+private fun createPinBitmap(resources: Resources, color: Int, style: PinStyle, isArea: Boolean): Bitmap {
     val density = resources.displayMetrics.density
     val pinWidth = (if (style == PinStyle.Normal) 36f else 48f) * density
     val halo = if (style == PinStyle.Normal) 0f else 6f * density
     val ringWidth = (if (style == PinStyle.Focused) 4f else 2.5f) * density
     val pad = halo + ringWidth
     val width = (pinWidth + 2 * pad).toInt()
-    val height = (pinWidth * 1.3f + 2 * pad).toInt()
+    val height = (if (isArea) pinWidth + 2 * pad else pinWidth * 1.3f + pad).toInt()
 
     val radius = pinWidth / 2f
     val cx = width / 2f
     val cy = pad + radius
-    val tipY = height - pad
-    val shape = Path().apply {
+    val tipY = height.toFloat()
+    val shape = if (isArea) {
+        Path().apply { addCircle(cx, cy, radius, Path.Direction.CW) }
+    } else Path().apply {
         val head = Path().apply { addCircle(cx, cy, radius, Path.Direction.CW) }
         val tail = Path().apply {
             moveTo(cx - radius * 0.62f, cy + radius * 0.78f)
-            lineTo(cx, tipY)
+            lineTo(cx, tipY - ringWidth)
             lineTo(cx + radius * 0.62f, cy + radius * 0.78f)
             close()
         }
@@ -422,6 +473,8 @@ private fun createPinIcon(resources: Resources, color: Int, style: PinStyle): Pi
     }
 
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    // MapLibre sizes style images by the bitmap density.
+    bitmap.density = resources.displayMetrics.densityDpi
     val canvas = Canvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND }
 
@@ -442,11 +495,17 @@ private fun createPinIcon(resources: Resources, color: Int, style: PinStyle): Pi
     paint.color = if (style == PinStyle.Focused) Navy.toArgb() else android.graphics.Color.WHITE
     canvas.drawPath(shape, paint)
 
-    paint.style = Paint.Style.FILL
     paint.color = android.graphics.Color.WHITE
-    canvas.drawCircle(cx, cy, radius * 0.36f, paint)
-
-    return PinIcon(BitmapDrawable(resources, bitmap), tipY / height)
+    if (isArea) {
+        // Ring inside the circle: the mark of a whole area.
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = radius * 0.16f
+        canvas.drawCircle(cx, cy, radius * 0.5f, paint)
+    } else {
+        paint.style = Paint.Style.FILL
+        canvas.drawCircle(cx, cy, radius * 0.36f, paint)
+    }
+    return bitmap
 }
 
 // --- Sheet content ---
@@ -522,8 +581,8 @@ private fun TripOverviewSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Place,
-                        contentDescription = null,
+                        imageVector = place.kind.icon,
+                        contentDescription = place.kind.label,
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -593,9 +652,13 @@ private fun EntryDetailSheet(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            if (place.date.isNotBlank()) {
+            val details = listOfNotNull(
+                place.kind.label?.let { "Whole ${it.lowercase()}" },
+                place.date.ifBlank { null }
+            )
+            if (details.isNotEmpty()) {
                 Text(
-                    text = place.date,
+                    text = details.joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

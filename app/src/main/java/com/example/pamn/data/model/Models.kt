@@ -48,7 +48,25 @@ data class TripPlace(
     val photos: List<TripPhoto> = emptyList(),
     /** Coordinates of the pin; places without them are not drawn on the map. */
     val latitude: Double? = null,
-    val longitude: Double? = null
+    val longitude: Double? = null,
+    /** A town or spot, or a whole region / country. */
+    val kind: PlaceKind = PlaceKind.LOCALITY,
+    /** Area covered by a region or country; the map zooms to fit it. */
+    val bounds: GeoBounds? = null
+)
+
+/**
+ * Size of a place. Regions and countries are full places too: their pin
+ * sits in the middle of the area and the map frames the whole [GeoBounds].
+ */
+enum class PlaceKind { LOCALITY, REGION, COUNTRY }
+
+/** Bounding box of an area, in degrees. */
+data class GeoBounds(
+    val north: Double,
+    val south: Double,
+    val east: Double,
+    val west: Double
 )
 
 /** True when the place can be drawn as a pin on the map. */

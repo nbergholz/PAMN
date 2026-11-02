@@ -11,7 +11,10 @@ import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.User
 import com.example.pamn.data.remote.NominatimGeocoder
+import com.example.pamn.data.remote.PhotonPlaceSearch
 import com.example.pamn.data.remote.PlaceGeocoder
+import com.example.pamn.data.remote.PlaceResult
+import com.example.pamn.data.remote.PlaceSearch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -27,7 +30,8 @@ import kotlinx.coroutines.flow.update
  * intent-style actions so the composables stay stateless and previewable.
  */
 class AppViewModel(
-    private val geocoder: PlaceGeocoder = NominatimGeocoder()
+    private val geocoder: PlaceGeocoder = NominatimGeocoder(),
+    private val placeSearch: PlaceSearch = PhotonPlaceSearch()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SampleData.initialState())
@@ -157,6 +161,10 @@ class AppViewModel(
     /** Suggested name for a spot of the map (reverse geocoding). */
     suspend fun lookUpPlaceName(latitude: Double, longitude: Double): String? =
         geocoder.placeName(latitude, longitude)
+
+    /** Text search for places; places near the bias point come first. */
+    suspend fun searchPlaces(query: String, biasLatitude: Double?, biasLongitude: Double?): List<PlaceResult> =
+        placeSearch.search(query.trim(), biasLatitude, biasLongitude)
 
     // --- Creating trips and entries (Add Trip / Entry menu) ---
 

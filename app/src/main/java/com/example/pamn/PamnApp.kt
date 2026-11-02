@@ -170,6 +170,7 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                     initialLongitude = args?.getString("lon")?.toDoubleOrNull(),
                     initialPlaceName = args?.getString("name"),
                     lookUpPlaceName = viewModel::lookUpPlaceName,
+                    searchPlaces = viewModel::searchPlaces,
                     onBack = { navController.popBackStack() },
                     onCreateTrip = { name, color, place ->
                         viewModel.createTrip(name, color, place)
