@@ -15,8 +15,8 @@ data class User(
 )
 
 /**
- * Photo attached to a trip. The description belongs to the photo: each
- * picture carries its own caption, edited from the trip editor.
+ * Photo attached to a trip. The main text of a stop is the description
+ * of its [TripPlace]; a photo can optionally carry its own caption.
  */
 data class TripPhoto(
     val id: String,
@@ -43,6 +43,8 @@ data class TripPlace(
     val name: String,
     /** Date of this stop, e.g. "12/03/2026"; trips can span several days. */
     val date: String = "",
+    /** What happened at this stop: the default text of a place. */
+    val description: String = "",
     val photos: List<TripPhoto> = emptyList(),
     /** Coordinates of the pin; places without them are not drawn on the map. */
     val latitude: Double? = null,
@@ -60,6 +62,8 @@ val TripPlace.hasLocation: Boolean
  *   and opens the trip overview sheet.
  * - [EntrySelected]: tapping a pin of the highlighted trip again opens
  *   the detail of that single stop.
+ * - [NewLocation]: a long press drops a preview pin and asks whether to
+ *   add a new entry at that spot.
  */
 sealed interface MapSelection {
     val tripId: String?
@@ -71,6 +75,10 @@ sealed interface MapSelection {
     data class TripSelected(override val tripId: String) : MapSelection
 
     data class EntrySelected(override val tripId: String, val placeIndex: Int) : MapSelection
+
+    data class NewLocation(val latitude: Double, val longitude: Double) : MapSelection {
+        override val tripId: String? = null
+    }
 }
 
 /**

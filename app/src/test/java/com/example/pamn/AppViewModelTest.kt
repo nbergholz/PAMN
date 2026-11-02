@@ -7,6 +7,7 @@ import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.data.model.startDate
 import com.example.pamn.ui.viewmodel.AppViewModel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -370,5 +371,56 @@ class AppViewModelTest {
     fun `every sample stop of the logged-in user has coordinates`() {
         val places = viewModel.tripsOf("u_daniela").flatMap { it.places }
         assertTrue(places.all { it.latitude != null && it.longitude != null })
+    }
+
+    // --- Creating trips and entries ---
+
+    private val newPlace = TripPlace(
+        name = "Agaete",
+        date = "15/03/2026",
+        description = "Swimming in the natural pools.",
+        latitude = 28.1000,
+        longitude = -15.7000
+    )
+
+    @Test
+    fun `long press drops a preview pin that a pin tap replaces`() {
+        viewModel.onMapLongPress(28.1, -15.7)
+        assertEquals(MapSelection.NewLocation(28.1, -15.7), selection)
+        viewModel.onPinClick("t_tenerife", 0)
+        assertEquals(MapSelection.TripSelected("t_tenerife"), selection)
+    }
+
+    @Test
+    fun `createTrip puts the trip first and selects its pin`() {
+        val tripId = viewModel.createTrip("  Norte  ", "#2C7F86", newPlace)
+
+        val trip = viewModel.uiState.value.trips.first()
+        assertEquals(tripId, trip.id)
+        assertEquals("Norte", trip.name)
+        assertEquals("u_daniela", trip.authorId)
+        assertEquals("#2C7F86", trip.pinColorHex)
+        assertEquals(listOf(newPlace), trip.places)
+        assertEquals(MapSelection.EntrySelected(tripId, 0), selection)
+        assertEquals(3, viewModel.tripsOf("u_daniela").size)
+    }
+
+    @Test
+    fun `addPlaceToTrip appends the stop and moves the trip to the top`() {
+        viewModel.addPlaceToTrip("t_tenerife", newPlace)
+
+        val trip = viewModel.uiState.value.trips.first()
+        assertEquals("t_tenerife", trip.id)
+        assertEquals(3, trip.places.size)
+        assertEquals("Agaete", trip.places.last().name)
+        assertEquals("Swimming in the natural pools.", trip.places.last().description)
+        assertEquals(MapSelection.EntrySelected("t_tenerife", 2), selection)
+    }
+
+    @Test
+    fun `lookUpPlaceName asks the geocoder`() = runBlocking {
+        val vm = AppViewModel(geocoder = { lat, lon -> if (lat > 0 && lon < 0) "Tejeda" else null })
+        assertEquals("Tejeda", vm.lookUpPlaceName(27.99, -15.61))
+        assertEquals(null, vm.lookUpPlaceName(-1.0, 1.0))
     }
 }

@@ -154,6 +154,11 @@ fun EditTripScreen(
                             if (i == index) p.copy(date = newDate) else p
                         }
                     },
+                    onDescriptionChange = { newDescription ->
+                        places = places.mapIndexed { i, p ->
+                            if (i == index) p.copy(description = newDescription) else p
+                        }
+                    },
                     onRemoveClick = {
                         confirmAction = ConfirmAction.RemovePlace(index, place.name)
                     },
@@ -282,9 +287,9 @@ fun EditTripScreen(
 }
 
 /**
- * Editor of one stop: name and date fields (trips can span several
- * days) and, below them, one row per photo with its thumbnail, its own
- * description field and the remove button.
+ * Editor of one stop: name, date (trips can span several days) and the
+ * description of the place and, below them, one row per photo with its
+ * thumbnail, its optional caption and the remove button.
  */
 @Composable
 private fun EditPlaceCard(
@@ -292,6 +297,7 @@ private fun EditPlaceCard(
     placeIndex: Int,
     onNameChange: (String) -> Unit,
     onDateChange: (String) -> Unit,
+    onDescriptionChange: (String) -> Unit,
     onRemoveClick: () -> Unit,
     onAddPhotoClick: () -> Unit,
     onPhotoDescriptionChange: (Int, String) -> Unit,
@@ -342,6 +348,16 @@ private fun EditPlaceCard(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            // The description of the place is the main text of a stop.
+            OutlinedTextField(
+                value = place.description,
+                onValueChange = onDescriptionChange,
+                label = { Text("Description") },
+                placeholder = { Text("What happened here?") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+
             place.photos.forEachIndexed { photoIndex, photo ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PhotoThumb(
@@ -350,11 +366,11 @@ private fun EditPlaceCard(
                         cornerRadius = 10.dp
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    // The description belongs to the photo itself.
+                    // Optional caption of this single photo.
                     OutlinedTextField(
                         value = photo.description,
                         onValueChange = { onPhotoDescriptionChange(photoIndex, it) },
-                        label = { Text("Description") },
+                        label = { Text("Caption (optional)") },
                         placeholder = { Text("Say something about this photo") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)

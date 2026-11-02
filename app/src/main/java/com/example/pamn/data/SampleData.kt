@@ -46,10 +46,21 @@ object SampleData {
         "Fira" to (36.4167 to 25.4318)
     )
 
+    /** Description of some sample places (the default text of a stop). */
+    private val descriptions: Map<String, String> = mapOf(
+        "Las Palmas GC" to "Arrived in the morning and spent the day between Vegueta and Las Canteras beach.",
+        "Tejeda" to "Mountain day in the centre of the island, with the clouds below us.",
+        "Maspalomas" to "Walked across the dunes to the lighthouse at sunset.",
+        "Santa Cruz" to "City walk, the market and an early night before the Teide.",
+        "Athens" to "Old town, the Plaka and far too much souvlaki.",
+        "Paris" to "Museums in the morning, the river in the evening."
+    )
+
     /**
      * One stop of a trip with its own date and the photos taken there.
-     * [captions] maps the id of a photo to its description. The
-     * coordinates of the pin come from [coordinates].
+     * [captions] maps the id of a photo to its optional caption. The
+     * description of the place comes from [descriptions] and the
+     * coordinates of the pin from [coordinates].
      */
     private fun place(
         name: String,
@@ -59,6 +70,7 @@ object SampleData {
     ) = TripPlace(
         name = name,
         date = date,
+        description = descriptions[name].orEmpty(),
         photos = seeds.map { seed -> photo(seed, captions[seed].orEmpty()) },
         latitude = coordinates[name]?.first,
         longitude = coordinates[name]?.second

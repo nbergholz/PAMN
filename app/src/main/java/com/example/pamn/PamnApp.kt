@@ -1,5 +1,6 @@
 package com.example.pamn
 
+import android.net.Uri
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
@@ -19,10 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.pamn.ui.screens.AddEntryScreen
 import com.example.pamn.ui.screens.EditTripScreen
 import com.example.pamn.ui.screens.ExploreScreen
 import com.example.pamn.ui.screens.MapScreen
@@ -40,10 +44,27 @@ object Routes {
     const val TRIP = "trip/{tripId}"
     const val TRIP_EDIT = "trip/{tripId}/edit"
     const val SETTINGS = "settings"
+    const val ADD = "add?tripId={tripId}&lat={lat}&lon={lon}&name={name}"
 
     fun user(userId: String) = "user/$userId"
     fun trip(tripId: String) = "trip/$tripId"
     fun tripEdit(tripId: String) = "trip/$tripId/edit"
+
+    /** Add Trip / Entry menu, optionally for a trip or at a spot of the map. */
+    fun add(
+        tripId: String? = null,
+        lat: Double? = null,
+        lon: Double? = null,
+        name: String? = null
+    ): String {
+        val params = listOfNotNull(
+            tripId?.let { "tripId=${Uri.encode(it)}" },
+            lat?.let { "lat=$it" },
+            lon?.let { "lon=$it" },
+            name?.let { "name=${Uri.encode(it)}" }
+        )
+        return if (params.isEmpty()) "add" else "add?" + params.joinToString("&")
+    }
 }
 
 private data class BottomTab(
@@ -117,9 +138,46 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                     selection = state.mapSelection,
                     onPinClick = viewModel::onPinClick,
                     onMapClick = viewModel::clearMapSelection,
+                    onMapLongPress = viewModel::onMapLongPress,
                     onBackToTrip = viewModel::selectTripOnMap,
                     onOpenTrip = { tripId ->
                         navController.navigate(Routes.trip(tripId))
+                    },
+                    onAddEntry = { tripId, lat, lon, name ->
+                        navController.navigate(Routes.add(tripId, lat, lon, name))
+                    },
+                    lookUpPlaceName = viewModel::lookUpPlaceName
+                )
+            }
+
+            composable(
+                route = Routes.ADD,
+                arguments = listOf("tripId", "lat", "lon", "name").map { name ->
+                    navArgument(name) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                }
+            ) { entry ->
+                // Add Trip / Entry menu. Saving goes back to the map, where
+                // the new pin is selected.
+                val args = entry.arguments
+                AddEntryScreen(
+                    trips = state.trips.filter { it.authorId == state.currentUserId },
+                    initialTripId = args?.getString("tripId"),
+                    initialLatitude = args?.getString("lat")?.toDoubleOrNull(),
+                    initialLongitude = args?.getString("lon")?.toDoubleOrNull(),
+                    initialPlaceName = args?.getString("name"),
+                    lookUpPlaceName = viewModel::lookUpPlaceName,
+                    onBack = { navController.popBackStack() },
+                    onCreateTrip = { name, color, place ->
+                        viewModel.createTrip(name, color, place)
+                        navController.popBackStack()
+                    },
+                    onAddToTrip = { tripId, place ->
+                        viewModel.addPlaceToTrip(tripId, place)
+                        navController.popBackStack()
                     }
                 )
             }
@@ -262,7 +320,8 @@ private fun PamnBottomBar(
             // to the Profile tab.
             val selectedRoute = when {
                 currentRoute == Routes.EXPLORE -> Routes.EXPLORE
-                currentRoute == Routes.MAP -> Routes.MAP
+                currentRoute == Routes.MAP ||
+                    currentRoute?.startsWith("add") == true -> Routes.MAP
                 currentRoute == Routes.PROFILE ||
                     currentRoute == Routes.SETTINGS ||
                     currentRoute?.startsWith("user/") == true -> Routes.PROFILE

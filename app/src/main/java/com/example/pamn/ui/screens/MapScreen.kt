@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -44,13 +45,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -65,9 +65,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.pamn.data.SampleData
 import com.example.pamn.data.model.MapSelection
 import com.example.pamn.data.model.Trip
@@ -75,28 +72,25 @@ import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.allPhotos
 import com.example.pamn.data.model.hasLocation
 import com.example.pamn.data.model.startDate
+import com.example.pamn.ui.components.MapAttribution
 import com.example.pamn.ui.components.PhotoThumb
+import com.example.pamn.ui.components.rememberOsmMapView
 import com.example.pamn.ui.theme.Navy
 import com.example.pamn.ui.theme.Orange
 import com.example.pamn.ui.theme.PAMNTheme
-import kotlinx.coroutines.launch
-import org.osmdroid.config.Configuration
+import kotlinx.coroutines.flow.drop
 import org.osmdroid.events.MapEventsReceiver
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
-import java.io.File
+import java.util.Locale
 import kotlin.math.max
 
-/** Shown by the placeholders of the creation flow (PLAN.md 5.4). */
-private const val COMING_SOON = "Adding trips and locations is coming soon."
-
-/** Sent to the OpenStreetMap tile servers to identify the app. */
-private const val OSM_USER_AGENT = "tripping-android/1.0 (PAMN student project)"
+/** "28.12350, -15.43630" for spots without a name yet. */
+internal fun formatCoordinates(latitude: Double, longitude: Double): String =
+    String.format(Locale.US, "%.5f, %.5f", latitude, longitude)
 
 /**
  * Main page of the app (PLAN.md 5.3): an OpenStreetMap world map with a
@@ -106,11 +100,13 @@ private const val OSM_USER_AGENT = "tripping-android/1.0 (PAMN student project)"
  *   rest fade, and the trip overview sheet slides up.
  * - Tap on a pin of the highlighted trip: the camera centers on it and
  *   the sheet shows only that stop.
+ * - Long press on the map: drops a preview pin, looks up the name of the
+ *   place and asks whether to add a new entry there.
  * - Tap on an empty spot of the map or swipe the sheet away: deselects.
+ * - "+" button: opens the Add Trip / Entry menu.
  *
  * The sheet is a standard (non-modal) bottom sheet so the map stays
- * tappable while it is open. The "+" button and "Add location" are still
- * placeholders until the creation flow exists.
+ * tappable while it is open.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,8 +115,11 @@ fun MapScreen(
     selection: MapSelection,
     onPinClick: (tripId: String, placeIndex: Int) -> Unit,
     onMapClick: () -> Unit,
+    onMapLongPress: (latitude: Double, longitude: Double) -> Unit,
     onBackToTrip: (tripId: String) -> Unit,
     onOpenTrip: (tripId: String) -> Unit,
+    onAddEntry: (tripId: String?, latitude: Double?, longitude: Double?, placeName: String?) -> Unit,
+    lookUpPlaceName: suspend (latitude: Double, longitude: Double) -> String?,
     modifier: Modifier = Modifier
 ) {
     val sheetState = rememberStandardBottomSheetState(
@@ -128,10 +127,6 @@ fun MapScreen(
         skipHiddenState = false
     )
     val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
-    val scope = rememberCoroutineScope()
-    val showComingSoon: () -> Unit = {
-        scope.launch { scaffoldState.snackbarHostState.showSnackbar(COMING_SOON) }
-    }
 
     // Keeps the last selection so the sheet does not go blank while it
     // slides away after a deselect.
@@ -146,9 +141,11 @@ fun MapScreen(
     }
 
     // Swiping the sheet down hides it, which also clears the selection.
+    // drop(1): the sheet always starts hidden, which is not a swipe and
+    // must not clear a selection made elsewhere (e.g. a just saved entry).
     val currentOnMapClick by rememberUpdatedState(onMapClick)
     LaunchedEffect(sheetState) {
-        snapshotFlow { sheetState.currentValue }.collect { value ->
+        snapshotFlow { sheetState.currentValue }.drop(1).collect { value ->
             if (value == SheetValue.Hidden) currentOnMapClick()
         }
     }
@@ -172,6 +169,14 @@ fun MapScreen(
                     val place = (current as? MapSelection.EntrySelected)
                         ?.let { trip?.places?.getOrNull(it.placeIndex) }
                     when {
+                        current is MapSelection.NewLocation -> NewLocationSheet(
+                            location = current,
+                            lookUpPlaceName = lookUpPlaceName,
+                            onAddHere = { name ->
+                                onAddEntry(null, current.latitude, current.longitude, name)
+                            },
+                            onCancel = onMapClick
+                        )
                         trip == null -> Spacer(modifier = Modifier.height(1.dp))
                         place != null -> EntryDetailSheet(
                             trip = trip,
@@ -182,7 +187,7 @@ fun MapScreen(
                         else -> TripOverviewSheet(
                             trip = trip,
                             onStopClick = { index -> onPinClick(trip.id, index) },
-                            onAddLocationClick = showComingSoon,
+                            onAddLocationClick = { onAddEntry(trip.id, null, null, null) },
                             onOpenTrip = { onOpenTrip(trip.id) }
                         )
                     }
@@ -196,25 +201,17 @@ fun MapScreen(
                 selection = selection,
                 onPinClick = onPinClick,
                 onMapClick = onMapClick,
+                onMapLongPress = onMapLongPress,
                 modifier = Modifier.fillMaxSize()
             )
 
-            // The OpenStreetMap license requires visible attribution.
-            Text(
-                text = "© OpenStreetMap contributors",
-                style = MaterialTheme.typography.labelSmall,
-                color = Navy,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(8.dp)
-                    .background(Color.White.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
+            // The map license requires visible attribution.
+            MapAttribution(modifier = Modifier.align(Alignment.BottomStart))
 
-            // "+" button: placeholder until the Add Trip / Entry menu exists.
+            // "+" button: opens the Add Trip / Entry menu.
             if (selection is MapSelection.None) {
                 FloatingActionButton(
-                    onClick = showComingSoon,
+                    onClick = { onAddEntry(null, null, null, null) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier
@@ -239,75 +236,54 @@ private fun OsmMap(
     selection: MapSelection,
     onPinClick: (tripId: String, placeIndex: Int) -> Unit,
     onMapClick: () -> Unit,
+    onMapLongPress: (latitude: Double, longitude: Double) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val currentOnPinClick by rememberUpdatedState(onPinClick)
     val currentOnMapClick by rememberUpdatedState(onMapClick)
+    val currentOnMapLongPress by rememberUpdatedState(onMapLongPress)
     val currentTrips by rememberUpdatedState(trips)
+    val currentSelection by rememberUpdatedState(selection)
     val pinCache = remember { mutableMapOf<Pair<Int, PinStyle>, PinIcon>() }
 
-    val mapView = remember {
-        // The OSM tile usage policy requires a user agent that identifies
-        // the app; template ids like "com.example.*" get blocked (HTTP 403).
-        // The tile cache lives in the app's own cache folder, so no storage
-        // permission is needed.
-        Configuration.getInstance().apply {
-            userAgentValue = OSM_USER_AGENT
-            osmdroidBasePath = File(context.cacheDir, "osmdroid")
-            osmdroidTileCache = File(osmdroidBasePath, "tiles")
-        }
-        MapView(context).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
-            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-            minZoomLevel = 2.0
-            isVerticalMapRepetitionEnabled = false
-            setScrollableAreaLimitLatitude(
-                MapView.getTileSystem().maxLatitude,
-                MapView.getTileSystem().minLatitude,
-                0
-            )
-            // Taps on an empty spot of the map clear the selection. This
-            // overlay sits below the pins, so taps on a pin never reach it.
-            overlays.add(
-                MapEventsOverlay(object : MapEventsReceiver {
-                    override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
-                        currentOnMapClick()
-                        return true
-                    }
+    val mapView = rememberOsmMapView {
+        // Taps on an empty spot of the map clear the selection and a long
+        // press drops a preview pin. This overlay sits below the pins, so
+        // taps on a pin never reach it.
+        overlays.add(
+            MapEventsOverlay(object : MapEventsReceiver {
+                override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
+                    currentOnMapClick()
+                    return true
+                }
 
-                    override fun longPressHelper(p: GeoPoint?): Boolean = false
-                })
-            )
-            // Frame every pin once the view knows its size.
-            addOnFirstLayoutListener { _, _, _, _, _ -> showAllPins(currentTrips) }
-        }
-    }
-
-    // The MapView must follow the lifecycle to load tiles and free memory.
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                else -> Unit
+                override fun longPressHelper(p: GeoPoint?): Boolean {
+                    if (p == null) return false
+                    currentOnMapLongPress(p.latitude, p.longitude)
+                    return true
+                }
+            })
+        )
+        // Once the view knows its size: show the selected stop (e.g. an
+        // entry that was just saved) or else frame every pin.
+        addOnFirstLayoutListener { _, _, _, _, _ ->
+            val focused = currentSelection.focusedPlace(currentTrips)
+            if (focused != null) {
+                controller.setZoom(9.0)
+                controller.setCenter(GeoPoint(focused.latitude!!, focused.longitude!!))
+            } else {
+                showAllPins(currentTrips)
             }
         }
-        lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            mapView.onDetach()
-        }
     }
 
-    // Selecting a single stop moves the camera onto its pin.
+    // Selecting a single stop moves the camera onto its pin. Before the
+    // first layout the listener above takes care of it.
     LaunchedEffect(selection) {
-        if (selection is MapSelection.EntrySelected) {
-            val place = trips.find { it.id == selection.tripId }
-                ?.places?.getOrNull(selection.placeIndex)
-            if (place != null && place.hasLocation) {
+        if (selection is MapSelection.EntrySelected && mapView.isLayoutOccurred) {
+            val place = selection.focusedPlace(trips)
+            if (place != null) {
                 mapView.controller.animateTo(
                     GeoPoint(place.latitude!!, place.longitude!!),
                     max(mapView.zoomLevelDouble, 9.0),
@@ -358,13 +334,35 @@ private fun OsmMap(
                     )
                 }
             }
+            // Preview pin of a long press, in navy so it stands apart from
+            // the trips (and larger, so it does not rely on color alone).
+            if (selection is MapSelection.NewLocation) {
+                val icon = pinCache.getOrPut(Navy.toArgb() to PinStyle.Highlighted) {
+                    createPinIcon(context.resources, Navy.toArgb(), PinStyle.Highlighted)
+                }
+                map.overlays.add(
+                    Marker(map).apply {
+                        position = GeoPoint(selection.latitude, selection.longitude)
+                        this.icon = icon.drawable
+                        setAnchor(Marker.ANCHOR_CENTER, icon.anchorY)
+                        setInfoWindow(null)
+                        setOnMarkerClickListener { _, _ -> true }
+                    }
+                )
+            }
             map.invalidate()
         }
     )
 }
 
+/** The stop of an [MapSelection.EntrySelected] if it has a pin, else null. */
+private fun MapSelection.focusedPlace(trips: List<Trip>): TripPlace? {
+    if (this !is MapSelection.EntrySelected) return null
+    return trips.find { it.id == tripId }?.places?.getOrNull(placeIndex)?.takeIf { it.hasLocation }
+}
+
 /** Moves the camera so every pin of [trips] is on screen. */
-private fun MapView.showAllPins(trips: List<Trip>) {
+internal fun MapView.showAllPins(trips: List<Trip>) {
     val points = trips.flatMap { trip ->
         trip.places.filter { it.hasLocation }.map { GeoPoint(it.latitude!!, it.longitude!!) }
     }
@@ -562,7 +560,8 @@ private fun TripOverviewSheet(
 
 /**
  * Detail of one stop after tapping a pin of the highlighted trip: its
- * name, date and only the photos (with their captions) taken there.
+ * name, date, description and only the photos (with their optional
+ * captions) taken there.
  */
 @Composable
 private fun EntryDetailSheet(
@@ -603,6 +602,14 @@ private fun EntryDetailSheet(
             }
         }
 
+        if (place.description.isNotBlank()) {
+            Text(
+                text = place.description,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
         if (place.photos.isEmpty()) {
             Text(
                 text = "No photos at this stop yet.",
@@ -630,6 +637,78 @@ private fun EntryDetailSheet(
 
         Button(onClick = onOpenTrip, modifier = Modifier.fillMaxWidth()) {
             Text("Open trip")
+        }
+    }
+}
+
+/**
+ * Prompt after a long press: shows the suggested name of the spot (looked
+ * up with reverse geocoding) and lets the user add a new entry there.
+ */
+@Composable
+private fun NewLocationSheet(
+    location: MapSelection.NewLocation,
+    lookUpPlaceName: suspend (latitude: Double, longitude: Double) -> String?,
+    onAddHere: (placeName: String?) -> Unit,
+    onCancel: () -> Unit
+) {
+    // null while the lookup runs; "" when no name was found.
+    val placeName by produceState<String?>(initialValue = null, location) {
+        value = lookUpPlaceName(location.latitude, location.longitude).orEmpty()
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = "New entry here?",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.Place,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            val name = placeName
+            if (name == null) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Looking up the place…",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = name.ifBlank { "Unnamed place" },
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+        Text(
+            text = formatCoordinates(location.latitude, location.longitude),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = "You can adjust the name and the exact spot in the next step.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Button(
+            onClick = { onAddHere(placeName?.ifBlank { null }) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Add entry here")
+        }
+        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+            Text("Cancel")
         }
     }
 }

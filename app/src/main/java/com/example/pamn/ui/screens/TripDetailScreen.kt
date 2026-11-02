@@ -194,8 +194,8 @@ fun TripDetailScreen(
 
 /**
  * One stop of the trip: the name of the place, its own date and an
- * "add photo" button for the owner; below the name, the gallery with
- * the photos of that place.
+ * "add photo" button for the owner; below the name, the description of
+ * the place and the gallery with the photos taken there.
  */
 @Composable
 private fun PlaceSection(
@@ -241,6 +241,14 @@ private fun PlaceSection(
                     )
                 }
             }
+        }
+
+        if (place.description.isNotBlank()) {
+            Text(
+                text = place.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
 
         if (place.photos.isNotEmpty()) {
