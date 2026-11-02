@@ -1,6 +1,7 @@
 package com.example.pamn
 
 import android.net.Uri
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
@@ -16,27 +17,34 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.pamn.ui.screens.AddEntryScreen
 import com.example.pamn.ui.screens.EditTripScreen
 import com.example.pamn.ui.screens.ExploreScreen
+import com.example.pamn.ui.screens.LoginScreen
 import com.example.pamn.ui.screens.MapScreen
 import com.example.pamn.ui.screens.ProfileScreen
+import com.example.pamn.ui.screens.RegisterScreen
 import com.example.pamn.ui.screens.SettingsScreen
 import com.example.pamn.ui.screens.TripDetailScreen
 import com.example.pamn.ui.viewmodel.AppViewModel
+import com.example.pamn.ui.viewmodel.AuthViewModel
 
 /** Navigation routes of the app. */
 object Routes {
+    const val AUTH = "auth"
+    const val LOGIN = "login"
+    const val REGISTER = "register"
     const val EXPLORE = "explore"
     const val MAP = "map"
     const val PROFILE = "profile"
@@ -84,33 +92,87 @@ private val bottomTabs = listOf(
  * Root of the UI: bottom navigation with the three main tabs (Friends,
  * Map as the start destination, and Profile) plus the detail routes used to open
  * other people's profiles, the full content of a trip and Settings.
+ *
+ * While nobody is signed in, the app starts on the auth graph (Login /
+ * Register) without the bottom bar instead.
  */
 @Composable
-fun PamnApp(viewModel: AppViewModel = viewModel()) {
+fun PamnApp(
+    viewModel: AppViewModel = viewModel(),
+    authViewModel: AuthViewModel = viewModel()
+) {
     val state by viewModel.uiState.collectAsState()
+    val authState by authViewModel.uiState.collectAsState()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    // Decided once: afterwards login and logout navigate explicitly.
+    val startDestination = remember { if (authState.isLoggedIn) Routes.MAP else Routes.AUTH }
+    val isAuthScreen = currentRoute == Routes.LOGIN || currentRoute == Routes.REGISTER
+
+    // Leaves the auth graph for the Map, so Back cannot return to Login.
+    val enterApp = {
+        navController.navigate(Routes.MAP) {
+            popUpTo(Routes.AUTH) { inclusive = true }
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            PamnBottomBar(currentRoute = currentRoute) { route ->
-                navController.navigate(route) {
-                    popUpTo(navController.graph.findStartDestination().id) {
-                        saveState = true
+            if (!isAuthScreen) {
+                PamnBottomBar(currentRoute = currentRoute) { route ->
+                    navController.navigate(route) {
+                        // Map is the root of the main section, also when
+                        // the app started on the auth graph.
+                        popUpTo(Routes.MAP) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
                     }
-                    launchSingleTop = true
-                    restoreState = true
                 }
             }
         }
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Routes.MAP,
-            modifier = Modifier.padding(innerPadding)
+            startDestination = startDestination,
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
         ) {
+            navigation(startDestination = Routes.LOGIN, route = Routes.AUTH) {
+                composable(Routes.LOGIN) {
+                    LoginScreen(
+                        onLogin = { identifier, password ->
+                            authViewModel.login(identifier, password).also { errors ->
+                                if (errors.isValid) enterApp()
+                            }
+                        },
+                        onRegisterClick = {
+                            navController.navigate(Routes.REGISTER) {
+                                popUpTo(Routes.LOGIN)
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+
+                composable(Routes.REGISTER) {
+                    RegisterScreen(
+                        onRegister = { fullName, username, email, password, repeatPassword ->
+                            authViewModel.register(fullName, username, email, password, repeatPassword)
+                                .also { errors -> if (errors.isValid) enterApp() }
+                        },
+                        onLoginClick = {
+                            // Login is always below Register on the stack.
+                            navController.popBackStack(Routes.LOGIN, inclusive = false)
+                        }
+                    )
+                }
+            }
+
             composable(Routes.EXPLORE) {
                 ExploreScreen(
                     query = state.query,
@@ -302,7 +364,15 @@ fun PamnApp(viewModel: AppViewModel = viewModel()) {
                         onBack = { navController.popBackStack() },
                         onUpdateProfile = viewModel::updateProfile,
                         onChangePassword = viewModel::changePassword,
-                        onSetPrivate = viewModel::setProfilePrivate
+                        onSetPrivate = viewModel::setProfilePrivate,
+                        onLogout = {
+                            authViewModel.logout()
+                            // Clears the whole back stack (incl. saved tab
+                            // states), so Back cannot return into the app.
+                            navController.navigate(Routes.AUTH) {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                            }
+                        }
                     )
                 }
             }

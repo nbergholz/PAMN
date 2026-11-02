@@ -13,10 +13,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,6 +50,7 @@ import com.example.pamn.ui.theme.PAMNTheme
  *   (mock password, it will be Firebase Auth in the persistence stage).
  * - **Private / public profile**: when private, only your followers can
  *   see your posts and followers.
+ * - **Log out**: back to the Login / Register screens.
  *
  * The screen is stateless; every action is a lambda wired to the ViewModel.
  */
@@ -57,6 +61,7 @@ fun SettingsScreen(
     onUpdateProfile: (String, String) -> ProfileEditError?,
     onChangePassword: (String, String, String) -> PasswordChangeError?,
     onSetPrivate: (Boolean) -> Unit,
+    onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var username by rememberSaveable(user.username) { mutableStateOf(user.username) }
@@ -230,6 +235,27 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            // --- Account ---
+            item(key = "account") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader("Account")
+                    OutlinedButton(
+                        onClick = onLogout,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Log out")
+                    }
+                }
+            }
         }
     }
 }
@@ -267,7 +293,8 @@ private fun SettingsScreenPreview() {
             onBack = {},
             onUpdateProfile = { _, _ -> null },
             onChangePassword = { _, _, _ -> null },
-            onSetPrivate = {}
+            onSetPrivate = {},
+            onLogout = {}
         )
     }
 }

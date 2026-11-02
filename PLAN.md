@@ -99,7 +99,6 @@ Document ID: `uid` (from Firebase Auth)
   "lastName": "string",
   "username": "string (lowercase, indexed, unique)",
   "email": "string",
-  "birthDate": "timestamp | null",
   "profilePictureUrl": "string | null",
   "isPrivate": "boolean (default: false; true = only followers can see trips, stats and follower lists)",
   "tripCount": 0,
@@ -189,7 +188,7 @@ Document ID: Auto-generated `tripId`
     *   Otherwise -> Show **Login Screen**.
 2.  **Onboarding Screen:** Single clean screen showcasing the logo[cite: 1], a brief value proposition ("Track your journeys. Share your adventures."), and a "Get Started" CTA button leading to Login/Register.
 3.  **Register Screen[cite: 3]:**
-    *   **Fields:** First Name & Last Name, Username (live or on-submit uniqueness check), E-Mail, Date of Birth (optional DatePicker dialog), Password, Repeat Password[cite: 3].
+    *   **Fields:** First Name & Last Name, Username (live or on-submit uniqueness check), E-Mail, Password, Repeat Password[cite: 3].
     *   **Validation:** Non-empty required fields, valid email format, password match & min length (8 chars), unique username check against Firestore.
     *   **Actions:** "Create Account" button[cite: 3], "Already have an account? Log in" text link[cite: 3].
 4.  **Login Screen[cite: 3]:**
@@ -301,7 +300,7 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
 *   [ ] **Phase 2: Firebase Setup & Authentication**
     *   [ ] Connect project to Firebase (Auth, Firestore, Storage)[cite: 3].
     *   [ ] Build Onboarding screen (shown once via DataStore).
-    *   [ ] Build Login, Register (with unique username transaction), and Forgot Password screens[cite: 3].
+    *   [ ] Build Login, Register (with unique username transaction), and Forgot Password screens[cite: 3]. *(Login and Register UI with client-side validation are done; Firebase Auth, the username check and password reset come with the backend.)*
 *   [ ] **Phase 3: Core Map & Data Creation (Trips & Entries)**
     *   [x] Integrate Map SDK on the Main Page[cite: 2] (osmdroid, pins of the user's trips with sample coordinates).
     *   [x] Build the `+` FAB and Long-Press flows opening the Add Trip / Add Entry menu[cite: 2] (in-memory only, no Firebase yet).
