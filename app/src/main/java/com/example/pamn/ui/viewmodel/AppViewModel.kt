@@ -3,24 +3,36 @@ package com.example.pamn.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import com.example.pamn.data.SampleData
 import com.example.pamn.data.model.AppUiState
+import com.example.pamn.data.model.MapSelection
 import com.example.pamn.data.model.PasswordChangeError
 import com.example.pamn.data.model.ProfileEditError
 import com.example.pamn.data.model.Trip
 import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.User
+import com.example.pamn.data.remote.NominatimGeocoder
+import com.example.pamn.data.remote.PhotonPlaceSearch
+import com.example.pamn.data.remote.PlaceGeocoder
+import com.example.pamn.data.remote.PlaceResult
+import com.example.pamn.data.remote.PlaceSearch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * ViewModel shared by the Explore and Profile screens (MVVM).
+ * ViewModel shared by the Explore, Map and Profile screens (MVVM).
  *
  * It holds the whole UI state in a single [StateFlow] and exposes
  * intent-style actions so the composables stay stateless and previewable.
  */
-class AppViewModel : ViewModel() {
+class AppViewModel(
+    private val geocoder: PlaceGeocoder = NominatimGeocoder(),
+    private val placeSearch: PlaceSearch = PhotonPlaceSearch()
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SampleData.initialState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -78,6 +90,7 @@ class AppViewModel : ViewModel() {
      */
     fun updateTrip(tripId: String, name: String, places: List<TripPlace>) {
         _uiState.update { state ->
+            val selection = state.mapSelection
             state.copy(
                 trips = state.trips.map { trip ->
                     if (trip.id == tripId) {
@@ -85,6 +98,16 @@ class AppViewModel : ViewModel() {
                     } else {
                         trip
                     }
+                },
+                // A selected stop that no longer exists falls back to its trip.
+                mapSelection = if (
+                    selection is MapSelection.EntrySelected &&
+                    selection.tripId == tripId &&
+                    selection.placeIndex >= places.size
+                ) {
+                    MapSelection.TripSelected(tripId)
+                } else {
+                    selection
                 }
             )
         }
@@ -93,9 +116,100 @@ class AppViewModel : ViewModel() {
     /** Removes a trip from the feed and from the profile of its author. */
     fun deleteTrip(tripId: String) {
         _uiState.update { state ->
-            state.copy(trips = state.trips.filterNot { it.id == tripId })
+            state.copy(
+                trips = state.trips.filterNot { it.id == tripId },
+                mapSelection = if (state.mapSelection.tripId == tripId) {
+                    MapSelection.None
+                } else {
+                    state.mapSelection
+                }
+            )
         }
     }
+
+    // --- Map screen ---
+
+    /**
+     * Tap on a pin of the map (PLAN.md 5.3). The first tap highlights the
+     * whole trip; once that trip is highlighted, tapping one of its pins
+     * opens the detail of that stop. Pins of another trip start over.
+     */
+    fun onPinClick(tripId: String, placeIndex: Int) {
+        _uiState.update { state ->
+            state.copy(
+                mapSelection = if (state.mapSelection.tripId == tripId) {
+                    MapSelection.EntrySelected(tripId, placeIndex)
+                } else {
+                    MapSelection.TripSelected(tripId)
+                }
+            )
+        }
+    }
+
+    /** Goes back from the detail of a stop to the overview of its trip. */
+    fun selectTripOnMap(tripId: String) =
+        _uiState.update { it.copy(mapSelection = MapSelection.TripSelected(tripId)) }
+
+    /** Tap on an empty spot of the map or the sheet swiped away. */
+    fun clearMapSelection() =
+        _uiState.update { it.copy(mapSelection = MapSelection.None) }
+
+    /** Long press on the map: drops a preview pin at that spot. */
+    fun onMapLongPress(latitude: Double, longitude: Double) =
+        _uiState.update { it.copy(mapSelection = MapSelection.NewLocation(latitude, longitude)) }
+
+    /** Suggested name for a spot of the map (reverse geocoding). */
+    suspend fun lookUpPlaceName(latitude: Double, longitude: Double): String? =
+        geocoder.placeName(latitude, longitude)
+
+    /** Text search for places; places near the bias point come first. */
+    suspend fun searchPlaces(query: String, biasLatitude: Double?, biasLongitude: Double?): List<PlaceResult> =
+        placeSearch.search(query.trim(), biasLatitude, biasLongitude)
+
+    // --- Creating trips and entries (Add Trip / Entry menu) ---
+
+    /**
+     * Creates a trip of the logged-in user with its first stop. The trip
+     * goes to the top of the feed and its new pin is selected on the map.
+     *
+     * @return the id of the new trip.
+     */
+    fun createTrip(name: String, pinColorHex: String, firstPlace: TripPlace): String {
+        val tripId = "t_${System.currentTimeMillis()}"
+        _uiState.update { state ->
+            val trip = Trip(
+                id = tripId,
+                name = name.trim(),
+                places = listOf(firstPlace),
+                authorId = state.currentUserId,
+                time = currentTime(),
+                pinColorHex = pinColorHex
+            )
+            state.copy(
+                trips = listOf(trip) + state.trips,
+                mapSelection = MapSelection.EntrySelected(tripId, 0)
+            )
+        }
+        return tripId
+    }
+
+    /**
+     * Adds a new stop to an existing trip. The trip moves to the top of the
+     * feed (newest activity first) and the new pin is selected on the map.
+     */
+    fun addPlaceToTrip(tripId: String, place: TripPlace) {
+        _uiState.update { state ->
+            val trip = state.trips.find { it.id == tripId } ?: return@update state
+            val updated = trip.copy(places = trip.places + place, time = currentTime())
+            state.copy(
+                trips = listOf(updated) + state.trips.filterNot { it.id == tripId },
+                mapSelection = MapSelection.EntrySelected(tripId, updated.places.lastIndex)
+            )
+        }
+    }
+
+    private fun currentTime(): String =
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
     /** True when the logged-in user liked the trip. */
     fun hasLiked(trip: Trip): Boolean =

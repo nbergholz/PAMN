@@ -15,8 +15,8 @@ data class User(
 )
 
 /**
- * Photo attached to a trip. The description belongs to the photo: each
- * picture carries its own caption, edited from the trip editor.
+ * Photo attached to a trip. The main text of a stop is the description
+ * of its [TripPlace]; a photo can optionally carry its own caption.
  */
 data class TripPhoto(
     val id: String,
@@ -33,7 +33,9 @@ data class Trip(
     val authorId: String,
     val time: String,
     /** Users that liked the trip; the last one is the like count. */
-    val likedBy: List<String> = emptyList()
+    val likedBy: List<String> = emptyList(),
+    /** Color of the pins of this trip on the map, e.g. "#DB6637". */
+    val pinColorHex: String = "#DB6637"
 )
 
 /** A stop of the trip: name, its own date and the photos taken there. */
@@ -41,8 +43,61 @@ data class TripPlace(
     val name: String,
     /** Date of this stop, e.g. "12/03/2026"; trips can span several days. */
     val date: String = "",
-    val photos: List<TripPhoto> = emptyList()
+    /** What happened at this stop: the default text of a place. */
+    val description: String = "",
+    val photos: List<TripPhoto> = emptyList(),
+    /** Coordinates of the pin; places without them are not drawn on the map. */
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    /** A town or spot, or a whole region / country. */
+    val kind: PlaceKind = PlaceKind.LOCALITY,
+    /** Area covered by a region or country; the map zooms to fit it. */
+    val bounds: GeoBounds? = null
 )
+
+/**
+ * Size of a place. Regions and countries are full places too: their pin
+ * sits in the middle of the area and the map frames the whole [GeoBounds].
+ */
+enum class PlaceKind { LOCALITY, REGION, COUNTRY }
+
+/** Bounding box of an area, in degrees. */
+data class GeoBounds(
+    val north: Double,
+    val south: Double,
+    val east: Double,
+    val west: Double
+)
+
+/** True when the place can be drawn as a pin on the map. */
+val TripPlace.hasLocation: Boolean
+    get() = latitude != null && longitude != null
+
+/**
+ * What is selected on the map (PLAN.md 5.3):
+ * - [None]: no pin selected, every pin at its normal size.
+ * - [TripSelected]: the first tap on a pin highlights all pins of its trip
+ *   and opens the trip overview sheet.
+ * - [EntrySelected]: tapping a pin of the highlighted trip again opens
+ *   the detail of that single stop.
+ * - [NewLocation]: a long press drops a preview pin and asks whether to
+ *   add a new entry at that spot.
+ */
+sealed interface MapSelection {
+    val tripId: String?
+
+    data object None : MapSelection {
+        override val tripId: String? = null
+    }
+
+    data class TripSelected(override val tripId: String) : MapSelection
+
+    data class EntrySelected(override val tripId: String, val placeIndex: Int) : MapSelection
+
+    data class NewLocation(val latitude: Double, val longitude: Double) : MapSelection {
+        override val tripId: String? = null
+    }
+}
 
 /**
  * Date of the first stop: the day the trip began. Feed cards and list
@@ -76,10 +131,12 @@ enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH }
  * Global UI state exposed by [com.example.pamn.ui.viewmodel.AppViewModel].
  *
  * @param query current text of the search bar in the Explore tab.
+ * @param mapSelection pin selection of the Map tab.
  */
 data class AppUiState(
     val currentUserId: String,
     val users: List<User>,
     val trips: List<Trip>,
-    val query: String = ""
+    val query: String = "",
+    val mapSelection: MapSelection = MapSelection.None
 )

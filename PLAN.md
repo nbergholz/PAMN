@@ -1,0 +1,320 @@
+# Tripping - Technical Specification & Project Plan 🌍
+
+## 1. Executive Summary & Vision
+**Tripping** is an Android mobile application built with Jetpack Compose that enables users to track, document, and share their travels[cite: 1]. Users log journeys ("Trips") consisting of specific stops/locations ("Entries") displayed as color-coded pins on an interactive world map[cite: 1, 2]. A unique messenger-style social feed allows users to experience their friends' travels chronologically[cite: 2].
+
+### Core Objectives
+*   **Intuitive Map Logging:** Seamless pin placement, smooth zooming/panning, and clear visual hierarchy between overarching Trips and individual Entries.
+*   **Social Messenger Feed:** A chronological, chat-bubble-inspired feed displaying updates from followed users and the user's own posts[cite: 2].
+*   **Global Privacy Control:** Simple, account-wide public/private switch managed centrally in the user settings rather than per individual trip. Private profiles are only visible to their followers, and new followers must be approved via follow requests.
+*   **High Performance:** Optimized for lower-end devices through image compression, lazy loading, map marker clustering/culling, and efficient Firestore queries.
+*   **Accessibility:** Strict adherence to **WCAG 2.1 Level AA** standards (color contrast, touch target sizes, TalkBack support).
+
+---
+
+## 2. Technical Architecture & Tech Stack
+The project is initialized in Android Studio and strictly follows the **Model–View–ViewModel (MVVM)** architectural pattern combined with **Clean Architecture** and Unidirectional Data Flow (UDF):
+
+*   **Model (Data & Domain Layers):** Represents the single source of truth, business logic, and data structures (`User`, `Trip`, `Entry`). Repositories manage data operations between Firebase (Firestore, Auth, Storage)[cite: 3] and the ViewModels.
+*   **View (UI Layer - Jetpack Compose):** Stateless Composable screens and UI components that observe state changes from the ViewModel and forward user interactions as events. Views never contain business logic or direct database calls[cite: 3].
+*   **ViewModel (Presentation Layer):** Acts as the bridge between Model and View. It holds and exposes UI state via Kotlin `StateFlow`, handles UI-related logic, and executes asynchronous data operations using `viewModelScope` coroutines.
+
+### 2.1. Tech Stack & Libraries
+*   **UI Framework:** Jetpack Compose (Material 3)
+*   **Navigation:** Jetpack Navigation Compose (Single-Activity Architecture)
+*   **Asynchronous Programming:** Kotlin Coroutines & Flow (`StateFlow`, `SharedFlow`)
+*   **Dependency Injection:** Dagger Hilt (recommended for managing Firebase & Repository instances)
+*   **Backend & Database:**
+    *   *Firebase Authentication:* Email/Password authentication & password reset[cite: 3].
+    *   *Firebase Cloud Firestore:* NoSQL document database for Users, Trips, Entries, and Social Graphs[cite: 3].
+    *   *Firebase Cloud Storage:* Hosting compressed user-uploaded images (Entries & Profile Pictures).
+*   **Maps & Location:**
+    *   *Map Rendering:* **MapLibre Native Android** (`org.maplibre.gl:android-sdk`) with **OpenFreeMap** vector tiles (style "Liberty") – free, no API key, no registration. Labels are switched to English (`name:en`, else Latin script, else local name); shop/restaurant icons are hidden. Visible attribution: "© OpenFreeMap © OpenMapTiles © OpenStreetMap". *(Replaced osmdroid with raster OSM tiles, whose labels are baked into the images in the local language and script.)*
+    *   *Geocoding / Location Search:* Nominatim API (OpenStreetMap - free). Nominatim for reverse geocoding (long press and "Pick on map"; its `zoom` parameter returns the town level). **Photon** (`photon.komoot.io`, free, OSM-based, no key) for the text search, because Nominatim's usage policy forbids autocomplete. The app waits for a 350 ms pause in typing and biases results towards the visible map.
+*   **Image Loading:** Coil (`io.coil-kt:coil-compose`) with disk and memory caching enabled.
+
+### 2.2. Package Structure
+```text
+com.example.tripping
+├── data
+│   ├── model          # Firestore DTOs (UserDto, TripDto, EntryDto)
+│   ├── repository     # Implementations of repositories (Auth, Trip, User, Feed)
+│   └── remote         # Firebase data sources & Geocoding API service
+├── domain
+│   ├── model          # Clean domain models (User, FollowRequest, Trip, Entry, PinColor)
+│   ├── repository     # Repository interfaces
+│   └── usecase        # Business logic (e.g., CreateTripWithEntryUseCase, ValidateUsernameUseCase)
+├── ui
+│   ├── components     # Reusable UI (BottomNavBar, ChatBubbleCard, TripPin, CustomTextField)
+│   ├── navigation     # NavGraph, Screen routes
+│   ├── screens
+│   │   ├── onboarding # Onboarding & Auth screens (Login, Register, ForgotPassword)
+│   │   ├── map        # Main Map screen, Add Trip/Entry BottomSheets, Trip/Entry Detail sheets
+│   │   ├── explore    # Messenger-style Feed & Search screen
+│   │   └── profile    # Profile screen, Follower/Following lists, Follow requests, Settings
+│   └── theme          # Color.kt, Theme.kt, Type.kt
+└── util               # Constants, ImageCompressor, NetworkResult, UiText
+```
+
+---
+
+## 3. Design System & Accessibility (WCAG Level AA)
+
+### 3.1. Color Palette (`ui/theme/Color.kt`)
+Derived from the official brand logo[cite: 1]. Orange is the main brand color, split into two tones for accessibility:
+*   **Primary (`OrangeDark`):** `#A8461C` – Buttons and primary CTAs (with white text), active bottom navigation item, links, accent text and icons.
+*   **Brand Orange (`Orange`):** `#DB6637` – Graphics only, never for text: map pins, logo, illustrations, avatars.
+*   **Primary Container (`OrangeContainer`):** `#F9DFD0` – Light orange tint for chips and the selected-tab indicator pill.
+*   **Text (`Navy`):** `#243A4F` – Main text and outlines[cite: 1].
+*   **Secondary (`SteelBlue`):** `#688DAA` – Secondary accents, tags[cite: 1].
+*   **Tertiary (`Amber`):** `#EFA741` – Highlights, badges[cite: 1].
+*   **Muted Text (`TextMuted`):** `#5E6C79` – Secondary text, hints, unselected icons.
+*   **Error (`Maroon`):** `#B0545B` – Error messages and destructive actions.
+*   **Background / Surface (`Cream`):** `#F5EFDF` – Default screen background[cite: 1].
+*   **Cards (`WarmWhite`):** `#FFFCF4` – Cards, bottom sheets, chat bubbles, dialogs.
+*   **Dark Theme:** Navy surfaces (`#1A2634` / `#213143`) with `Amber` as primary and cream text.
+
+*Note:* An alternative palette (`NavyBlue`, `TerracottaOrange`, `MustardYellow`, `SlateBlue`, `CreamBackground`, `WhiteSurface`) is kept in `Color.kt` but is not applied.
+
+### 3.2. WCAG 2.1 Level AA Compliance Rules
+*   **Contrast Ratios:**
+    *   Normal text (< 18pt) must have a contrast ratio of at least **4.5:1** against its background.
+    *   Non-text graphics (icons, pins, outlines of controls) need at least **3:1**.
+    *   *Verified Pairings:* `Navy` on `Cream` **10.2:1** · White on `OrangeDark` **5.9:1** · `OrangeDark` on `Cream` **5.1:1** · `OrangeDark` on `OrangeContainer` **4.6:1** · `TextMuted` on `Cream` **4.7:1** · `Amber` on dark background `#1A2634` **7.5:1**.
+    *   *Warning Pairings:* The brand `Orange` (`#DB6637`) fails for text in every combination: white on it **3.5:1**, `Navy` on it **3.3:1**, it on `Cream` **3.1:1**. Use it only for graphics (≥ 3:1 on `Cream`) and use `OrangeDark` for anything with text.
+*   **Touch Targets:** All interactive elements (pins, nav items, gear icon, buttons) must have a minimum touch target of **48dp x 48dp** (`Modifier.minimumInteractiveComponentSize()`).
+*   **Screen Readers (TalkBack):** Every meaningful `Icon`, `Image`, and custom map pin must provide a clear `contentDescription`. Decorative elements must set `contentDescription = null`.
+*   **Color Independence:** Selected trips on the map must not rely *solely* on color changes; they must also change scale (size), elevation, or display an outline/halo ring.
+
+---
+
+## 4. Database Schema (Firebase Cloud Firestore)
+
+### 4.1. `users` Collection
+Document ID: `uid` (from Firebase Auth)
+```json
+{
+  "uid": "string",
+  "firstName": "string",
+  "lastName": "string",
+  "username": "string (lowercase, indexed, unique)",
+  "email": "string",
+  "profilePictureUrl": "string | null",
+  "isPrivate": "boolean (default: false; true = only followers can see trips, stats and follower lists)",
+  "tripCount": 0,
+  "followerCount": 0,
+  "followingCount": 0,
+  "createdAt": "timestamp"
+}
+```
+*Note on Unique Usernames:* Create a separate lookup collection `usernames/{username}` containing `{"uid": "..."}` to enforce uniqueness atomically via Firestore transactions during registration.
+
+### 4.2. `follows` Collection (Top-level for easy querying)
+Document ID: `${followerUid}_${followingUid}`
+```json
+{
+  "followerId": "string",
+  "followingId": "string",
+  "createdAt": "timestamp"
+}
+```
+
+### 4.3. `followRequests` Collection (Top-level)
+Only used for private profiles. Document ID: `${requesterUid}_${targetUid}`
+```json
+{
+  "requesterId": "string",
+  "targetId": "string (owner of the private profile)",
+  "createdAt": "timestamp"
+}
+```
+*Lifecycle:*
+*   **Follow a public profile:** A `follows` document is created immediately; no request is involved.
+*   **Follow a private profile:** A `followRequests` document is created; the button on the target profile shows `"Requested"`.
+*   **Cancel:** The requester can withdraw the pending request (deletes the request document).
+*   **Accept:** The target deletes the request and a `follows` document is created in the same batch/transaction.
+*   **Decline:** The target deletes the request; no `follows` document is created.
+*   **Switch from private to public:** All pending requests of that user are accepted automatically.
+*   **Unfollow:** Deletes the `follows` document immediately; on a private profile the content is locked again.
+
+### 4.4. `trips` Collection
+Document ID: Auto-generated `tripId`
+```json
+{
+  "tripId": "string",
+  "ownerId": "string (uid)",
+  "ownerUsername": "string (denormalized for feed performance)",
+  "ownerProfilePic": "string | null",
+  "ownerIsPrivate": "boolean (synced from the user's global isPrivate setting for fast feed filtering)",
+  "name": "string",
+  "pinColorHex": "string (e.g., #DE6C47)",
+  "startDate": "timestamp | null",
+  "endDate": "timestamp | null",
+  "previewImageUrls": ["string (max 2 URLs for feed/profile preview)"],
+  "previewText": "string (snippet from latest/first entry)",
+  "entryCount": 0,
+  "createdAt": "timestamp",
+  "updatedAt": "timestamp (used for chronological feed sorting)"
+}
+```
+
+### 4.5. `entries` Collection (Top-level or Subcollection `trips/{tripId}/entries`)
+*Recommendation:* Top-level `entries` collection indexed by `tripId` and `ownerId` so all user pins can be loaded on the Main Map with a single query.
+```json
+{
+  "entryId": "string",
+  "tripId": "string",
+  "ownerId": "string",
+  "pinColorHex": "string (denormalized from parent Trip for fast map rendering)",
+  "locationName": "string (e.g., 'Paris, France')",
+  "latitude": 48.8566,
+  "longitude": 2.3522,
+  "placeKind": "LOCALITY | REGION | COUNTRY (regions and countries are full places)",
+  "bounds": {"north": 0.0, "south": 0.0, "east": 0.0, "west": 0.0} (only for regions and countries),
+  "text": "string (description of the place: the default text of an entry)",
+  "photos": [{"url": "string", "caption": "string (optional, per photo)"}],
+  "createdAt": "timestamp"
+}
+```
+
+---
+
+## 5. Detailed Feature & Screen Specifications
+
+### 5.1. Onboarding & Authentication Flow
+1.  **Splash / Session Check:** Check `FirebaseAuth.getInstance().currentUser`.
+    *   If logged in -> Navigate directly to **Main Page (Map)**.
+    *   If first app launch ever (stored via `DataStorePreferences`) -> Show **Onboarding Screen**.
+    *   Otherwise -> Show **Login Screen**.
+2.  **Onboarding Screen:** Single clean screen showcasing the logo[cite: 1], a brief value proposition ("Track your journeys. Share your adventures."), and a "Get Started" CTA button leading to Login/Register.
+3.  **Register Screen[cite: 3]:**
+    *   **Fields:** First Name & Last Name, Username (live or on-submit uniqueness check), E-Mail, Password, Repeat Password[cite: 3].
+    *   **Validation:** Non-empty required fields, valid email format, password match & min length (8 chars), unique username check against Firestore.
+    *   **Actions:** "Create Account" button[cite: 3], "Already have an account? Log in" text link[cite: 3].
+4.  **Login Screen[cite: 3]:**
+    *   **Fields:** E-Mail OR Username, Password[cite: 3]. *(Note: If user enters a username, query `usernames/{username}` -> get `uid` -> get `email` from `users/{uid}`, then call `signInWithEmailAndPassword`)*.
+    *   **Actions:** "Log in" button[cite: 3], "Forgot password?" link (triggers Firebase password reset email dialog)[cite: 3], "Don't have an account? Register" link[cite: 3].
+
+### 5.2. Global Bottom Navigation Bar
+Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Label**[cite: 2]. Selected tab receives a highlight background pill (`OrangeContainer` pill with `OrangeDark` icon/text)[cite: 2].
+*   **Left Tab:** Icon: Group/People (`Icons.Outlined.Group`) | Label: `"Friends"`[cite: 2].
+*   **Center Tab (Default Start Destination):** Icon: Globe (`Icons.Outlined.Public`) | Label: `"Map"`[cite: 2].
+*   **Right Tab:** Icon: Circular User Profile Picture (fallback to `Icons.Outlined.AccountCircle`) | Label: `"Profile"`[cite: 2].
+    *   *Interim:* The current implementation uses a generic person icon (`Icons.Filled.Person`); it is to be replaced by the circular profile picture later.
+
+### 5.3. Main Page (Center Tab: `"Map"`)
+*   **Map Configuration:**
+    *   Standard map view showing country names, cities, borders, and geographical features clearly. *Current:* OpenFreeMap "Liberty" (colorful, close to Google Maps) with commercial POI icons hidden and all labels in English.
+    *   Smooth 60fps zooming and panning; pins stay anchored to exact `LatLng` coordinates.
+*   **Pin Rendering & Hierarchy:**
+    *   Every `Entry` of the logged-in user is rendered as a custom map pin colored according to its parent `Trip.pinColorHex`[cite: 2].
+*   **Map Interactions & State Machine:**
+    *   `MapSelectionState.None`: All pins rendered at standard size (e.g., 36dp).
+    *   **1st Tap on a Pin (`MapSelectionState.TripSelected(tripId)`):**
+        *   All pins belonging to `tripId` are visually highlighted (scaled up to 48dp, given a glowing border/halo, while pins from other trips fade to 50% opacity).
+        *   A **ModalBottomSheet (Trip Overview Sheet)** slides up showing the Trip Name, Date, all photos/texts aggregated from this Trip's entries, and an **"Add Location to this Trip"** button.
+    *   **2nd Tap on the SAME Pin (`MapSelectionState.EntrySelected(entryId)`):**
+        *   Camera animates/centers slightly on that specific pin.
+        *   The BottomSheet transitions to the **Entry Detail View**, displaying the exact location name, timestamp, and only the photos and journal text belonging to that specific pin.
+    *   **Long Press on Map:**
+        *   Drops a temporary preview pin at the pressed `LatLng`.
+        *   Triggers Reverse Geocoding to fetch a suggested place name.
+        *   Opens the **Add Trip / Entry Menu** with the coordinates pre-filled and a prompt asking the user to confirm or adjust the suggested location.
+        *   *Implemented as:* `MapSelection.NewLocation` shows a navy preview pin and a sheet ("New entry here?") with the suggested name; "Add entry here" opens the menu with coordinates and name pre-filled.
+*   **Floating Action Button (`+`):**
+    *   Positioned at the bottom right above the navbar[cite: 2].
+    *   Opens the **Add Trip / Entry Menu** (implemented as a full-screen route `add`). "Add Location to this Trip" in the trip sheet opens it with that trip preselected.
+
+### 5.4. Add Trip / Entry Menu (Creation Flow)
+*   **Step 1: Mode Selection (Segmented Button / Tabs):**
+    *   *Option A: "New Trip"* -> User inputs:
+        1.  Trip Name (Required)
+        2.  Pin Color Picker (Predefined accessible palette of 6–8 distinct colors)
+        3.  *(The date belongs to each stop; the trip's date range comes from its stops.)*
+        4.  A new trip is always created together with its first Location Entry.
+    *   *Option B: "Existing Trip"* -> Dropdown selector listing the user's existing trips.
+*   **Step 2: Adding the Location Entry:**
+    *   **Location Selection:** "Search or pick on map" opens a full-screen map with a search bar (Photon, search-as-you-type) and a fixed center pin; a long-pressed location can also be confirmed. The place name is suggested (search result or reverse geocoding) and stays editable.
+        *   *Towns / spots:* the map moves there and the pin can be refined before confirming.
+        *   *Regions and countries* (e.g. "Sweden", "Andalusia", "Gran Canaria"): chosen as a whole. They are stored with `placeKind` and `bounds` (no outlines are drawn); on the main map they get a round pin with a ring and selecting them frames the whole area.
+    *   **Date:** Date picker for the stop (default: today).
+    *   **Media Upload:** Photo picker (`ActivityResultContracts.PickMultipleVisualMedia`) allowing selection of multiple photos from the device gallery.
+    *   **Description:** Multi-line text field for the story/experience at this location – the default text of an entry. Each photo can additionally carry its own optional caption.
+    *   **Confirmation:** *(Current: saves into the in-memory state, moves the trip to the top of the feed and selects the new pin on the map.)* With the backend, tapping "Save" compresses the images, uploads them to Firebase Storage, writes the Trip/Entry documents to Firestore (automatically inheriting the user's global `isPrivate` setting), and immediately renders the new pin on the map.
+
+### 5.5. Friends / Feed (Left Tab: `"Friends"`)
+*   **Top Bar:** Search bar (`"Search user or location"`)[cite: 2] allowing users to find other travelers by username (to follow them) or filter by location.
+*   **Messenger-Style Feed (`LazyColumn`)[cite: 2]:**
+    *   Queries `trips` where `ownerId` is in the user's `following` list OR `ownerId == currentUserId`. (Private profiles are only in the `following` list after an accepted follow request, so no extra visibility filter is needed.)
+    *   Sorted chronologically by `updatedAt` descending (newest at the top).
+    *   **Chat Bubble Layout[cite: 2]:**
+        *   **Other Users' Trips:** Aligned to the **left** (`Alignment.Start`), styled with a top-left chat tail, `WhiteSurface` background, showing Avatar, Username, Trip Name, 1–2 preview thumbnail images, a 2–3 line text snippet, and timestamp[cite: 2].
+        *   **Own Trips:** Aligned to the **right** (`Alignment.End`), styled with a top-right chat tail, tinted surface background (e.g., soft `SlateBlue` or `MustardYellow` tint), showing Trip Name, 1–2 preview images, text snippet, and timestamp[cite: 2].
+    *   **Interaction:** Tapping any chat bubble navigates to a **Full Trip Detail Screen** showing all entries, full text, full-resolution image carousel, and an interactive mini-map of that trip's pins.
+
+### 5.6. Profile Page (Right Tab: `"Profile"`)
+*   **Top Bar:** Displays `@username` and a **Settings Gear Icon** in the top right corner[cite: 2].
+*   **Profile Header (Instagram-style)[cite: 2]:**
+    *   Left: Circular Profile Picture (tappable to change avatar)[cite: 2].
+    *   Right: Full Name above three stat columns: **Posts (Trips)** | **Followers** | **Following**[cite: 2].
+    *   Tapping **Followers** or **Following** opens a screen with a `LazyColumn` of those users (with Follow/Unfollow buttons).
+    *   *Viewing Other Users' Profiles:* Respects the target user's global `isPrivate` setting. Public profiles show everything to everyone. Private profiles show stats, follower lists and trips only to accepted followers; everyone else sees a lock notice instead.
+    *   *Follow Button (other profiles):* Shows `"Follow"`, `"Unfollow"` or `"Requested"`. On a private profile, `"Follow"` sends a follow request; tapping `"Requested"` withdraws it.
+    *   *Follow Requests Banner (own profile, private accounts only):* Shows the number of pending requests and opens a list where each request can be accepted or declined.
+*   **Trip List (`LazyColumn`)[cite: 2]:**
+    *   Vertical list of the user's trips below a horizontal divider[cite: 2].
+    *   Each row displays the **Trip Name** on the left (with a small colored dot indicating the trip's pin color) and a **preview thumbnail square/carousel** on the right[cite: 2].
+    *   Tapping a row opens the **Full Trip Detail Screen** (with options to edit or delete the trip/entries).
+*   **Settings Screen (via Gear Icon):**
+    *   **Private Profile (Global Privacy Setting):** A switch that toggles the entire account between:
+        *   *Public* (switch off): Anyone can see trips and profile; anyone can follow immediately.
+        *   *Private* (switch on): Only followers can see trips, stats and follower lists; new followers must send a follow request.
+        *   Switching back to public accepts every pending follow request automatically.
+        *(Changing this setting updates `users.isPrivate` and batch-updates `ownerIsPrivate` on the user's `trips` documents).*
+    *   **Language:** Dropdown/Selector (Currently locked to `English` for MVP).
+    *   **Account Actions:** "Log Out" button.
+
+---
+
+## 6. Performance & Low-End Device Optimization Strategy
+1.  **Client-Side Image Compression:** Before uploading any photo to Firebase Storage, downscale images to a maximum dimension of `1080px` and compress as WebP/JPEG at `80%` quality using Android's `Bitmap` APIs in `Dispatchers.IO`.
+2.  **Compose Stability & Lazy Lists:**
+    *   Mark all domain models as `@Immutable` or `@Stable` to prevent unnecessary recompositions.
+    *   Always supply a unique `key = { it.tripId }` in every `LazyColumn` (`Explore` and `Profile` screens).
+3.  **Map Pin Optimization:**
+    *   Cache custom colored pin bitmaps (keyed by color, selected state and shape) instead of recreating them on every recomposition. *(Implemented: each bitmap is added once as a MapLibre style image; all pins are features of one GeoJSON source drawn by a single symbol layer.)*
+    *   Use marker clustering if a user has > 100 pins in a zoomed-out view.
+4.  **Pagination:** Load the `Explore` feed and `Profile` trip list in pages of 15–20 items using Firestore cursors (`startAfter`).
+
+---
+
+## 7. Phased Implementation Roadmap
+
+*   [x] **Phase 0: Project Setup & Theme**
+    *   [x] Android Studio project initialized with Jetpack Compose.
+    *   [x] Brand color palette integrated in `Color.kt` and `Theme.kt`.
+*   [ ] **Phase 1: Navigation & UI Skeleton**
+    *   [ ] Set up Jetpack Navigation graph (Auth Graph + Main BottomBar Graph).
+    *   [ ] Build `BottomNavigationBar` component with `Friends`, `Map` (default), and `Profile` tabs[cite: 2].
+    *   [ ] Create placeholder screens and verify WCAG AA contrast ratios.
+*   [ ] **Phase 2: Firebase Setup & Authentication**
+    *   [ ] Connect project to Firebase (Auth, Firestore, Storage)[cite: 3].
+    *   [ ] Build Onboarding screen (shown once via DataStore).
+    *   [ ] Build Login, Register (with unique username transaction), and Forgot Password screens[cite: 3]. *(Login and Register UI with client-side validation are done; Firebase Auth, the username check and password reset come with the backend.)*
+*   [ ] **Phase 3: Core Map & Data Creation (Trips & Entries)**
+    *   [x] Integrate Map SDK on the Main Page[cite: 2] (osmdroid, pins of the user's trips with sample coordinates).
+    *   [x] Build the `+` FAB and Long-Press flows opening the Add Trip / Add Entry menu[cite: 2] (in-memory only, no Firebase yet).
+    *   [ ] Implement Location Search (Geocoding API) & Photo Picker with image compression. *(Text search incl. regions/countries, reverse geocoding and the multi-photo picker are done; image compression comes with the backend.)*
+    *   [x] Implement single-tap (Trip highlight + overview sheet) and double-tap (Entry detail sheet) pin logic. *(Once a trip is highlighted, tapping any of its pins opens that stop.)*
+*   [ ] **Phase 4: Profile & Settings**
+    *   [ ] Build Profile header (stats, avatar upload) and vertical Trip list[cite: 2].
+    *   [ ] Build Followers / Following list screens and follow/unfollow logic[cite: 2].
+    *   [ ] Build follow requests for private profiles (send, cancel, accept, decline).
+    *   [ ] Build Settings screen (Private profile switch, Language selector & Logout).
+*   [ ] **Phase 5: Social Friends Feed**
+    *   [ ] Build User Search bar in Friends screen[cite: 2].
+    *   [ ] Build Messenger-style Feed UI (left-aligned for friends, right-aligned for self)[cite: 2].
+    *   [ ] Connect Firestore queries (respecting global `ownerIsPrivate` and accepted follows) and pagination.
+*   [ ] **Phase 6: Accessibility Audit & Performance Profiling**
+    *   [ ] Run Android Accessibility Scanner on all screens (verify 48dp touch targets & TalkBack labels).
+    *   [ ] Profile memory and frame rates on an emulated low-end device (e.g., 2GB RAM profile).

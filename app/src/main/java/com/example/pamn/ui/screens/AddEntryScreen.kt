@@ -1,0 +1,890 @@
+package com.example.pamn.ui.screens
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Terrain
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.pamn.data.SampleData
+import com.example.pamn.data.model.GeoBounds
+import com.example.pamn.data.model.PlaceKind
+import com.example.pamn.data.model.Trip
+import com.example.pamn.data.model.TripPhoto
+import com.example.pamn.data.model.TripPlace
+import com.example.pamn.data.remote.PlaceResult
+import com.example.pamn.ui.components.MapAttribution
+import com.example.pamn.ui.components.PhotoThumb
+import com.example.pamn.ui.components.rememberTripMapView
+import com.example.pamn.ui.theme.Navy
+import com.example.pamn.ui.theme.PAMNTheme
+import com.example.pamn.ui.theme.PinPalette
+import kotlinx.coroutines.delay
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/** Names of the colors of [PinPalette], in the same order (for TalkBack). */
+private val pinColorNames = listOf(
+    "Orange", "Steel blue", "Maroon", "Green", "Purple", "Teal", "Indigo", "Navy"
+)
+
+/** Dates are stored as "dd/MM/yyyy", like the rest of the app. */
+private fun dateFormat() = SimpleDateFormat("dd/MM/yyyy", Locale.US).apply {
+    timeZone = TimeZone.getTimeZone("UTC")
+}
+
+private fun Color.toHex(): String = String.format("#%06X", toArgb() and 0xFFFFFF)
+
+/** Label shown for regions and countries, null for towns and spots. */
+internal val PlaceKind.label: String?
+    get() = when (this) {
+        PlaceKind.LOCALITY -> null
+        PlaceKind.REGION -> "Region"
+        PlaceKind.COUNTRY -> "Country"
+    }
+
+internal val PlaceKind.icon: ImageVector
+    get() = when (this) {
+        PlaceKind.LOCALITY -> Icons.Filled.Place
+        PlaceKind.REGION -> Icons.Filled.Terrain
+        PlaceKind.COUNTRY -> Icons.Filled.Public
+    }
+
+/** What the location picker hands back to the form. */
+private data class PickedLocation(
+    val latitude: Double,
+    val longitude: Double,
+    /** Name of a search result, or null to look it up from the coordinates. */
+    val name: String?,
+    val kind: PlaceKind = PlaceKind.LOCALITY,
+    val bounds: GeoBounds? = null
+)
+
+/**
+ * Add Trip / Entry menu (PLAN.md 5.4), opened from the "+" button, from
+ * "Add location to this trip" and after a long press on the map.
+ *
+ * - Mode: "New trip" (name and pin color) or "Existing trip".
+ * - Location: searched by text (towns, regions or whole countries) or
+ *   picked on a map; the name is suggested and can be edited.
+ * - The stop itself: date, a description (the main text of a place) and
+ *   photos, each with an optional caption of its own.
+ *
+ * Saving only updates the in-memory state for now; uploading the photos
+ * and storing the entry in Firebase come with the backend.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddEntryScreen(
+    trips: List<Trip>,
+    initialTripId: String?,
+    initialLatitude: Double?,
+    initialLongitude: Double?,
+    initialPlaceName: String?,
+    lookUpPlaceName: suspend (latitude: Double, longitude: Double) -> String?,
+    searchPlaces: suspend (query: String, biasLatitude: Double?, biasLongitude: Double?) -> List<PlaceResult>,
+    onBack: () -> Unit,
+    onCreateTrip: (name: String, pinColorHex: String, place: TripPlace) -> Unit,
+    onAddToTrip: (tripId: String, place: TripPlace) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isNewTrip by rememberSaveable {
+        mutableStateOf(initialTripId == null || trips.none { it.id == initialTripId })
+    }
+    var selectedTripId by rememberSaveable {
+        mutableStateOf(initialTripId?.takeIf { id -> trips.any { it.id == id } } ?: trips.firstOrNull()?.id)
+    }
+    var tripName by rememberSaveable { mutableStateOf("") }
+    var pinColorIndex by rememberSaveable { mutableIntStateOf(0) }
+
+    var latitude by rememberSaveable { mutableStateOf(initialLatitude) }
+    var longitude by rememberSaveable { mutableStateOf(initialLongitude) }
+    var placeName by rememberSaveable { mutableStateOf(initialPlaceName.orEmpty()) }
+    var placeKind by rememberSaveable { mutableStateOf(PlaceKind.LOCALITY) }
+    var placeBounds by remember { mutableStateOf<GeoBounds?>(null) }
+    // Once the user types a name, picking another spot keeps it.
+    var isPlaceNameEdited by rememberSaveable { mutableStateOf(false) }
+    // True when the name of the current spot still has to be looked up
+    // (a long press usually brings the name along already).
+    var isLookupPending by rememberSaveable {
+        mutableStateOf(initialLatitude != null && initialPlaceName == null)
+    }
+    var isLookingUp by remember { mutableStateOf(false) }
+
+    var date by rememberSaveable { mutableStateOf(dateFormat().format(Date())) }
+    var description by rememberSaveable { mutableStateOf("") }
+    var photos by remember { mutableStateOf(emptyList<TripPhoto>()) }
+
+    var showLocationPicker by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    // Suggests a name for a spot picked on the map (reverse geocoding).
+    LaunchedEffect(isLookupPending, latitude, longitude) {
+        val lat = latitude
+        val lon = longitude
+        if (!isLookupPending || lat == null || lon == null) return@LaunchedEffect
+        isLookupPending = false
+        if (isPlaceNameEdited) return@LaunchedEffect
+        isLookingUp = true
+        lookUpPlaceName(lat, lon)?.let { placeName = it }
+        isLookingUp = false
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
+    ) { uris ->
+        val stamp = System.currentTimeMillis()
+        photos = photos + uris.mapIndexed { i, uri ->
+            TripPhoto(id = "new_${stamp}_$i", url = uri.toString())
+        }
+    }
+
+    val missing = buildList {
+        if (isNewTrip && tripName.isBlank()) add("name the trip")
+        if (!isNewTrip && selectedTripId == null) add("choose a trip")
+        if (latitude == null) add("pick a location")
+        if (placeName.isBlank()) add("name the place")
+    }
+    val canSave = missing.isEmpty()
+
+    fun save() {
+        val place = TripPlace(
+            name = placeName.trim(),
+            date = date,
+            description = description.trim(),
+            photos = photos.map { it.copy(description = it.description.trim()) },
+            latitude = latitude,
+            longitude = longitude,
+            kind = placeKind,
+            bounds = placeBounds
+        )
+        val tripId = selectedTripId
+        if (isNewTrip) {
+            onCreateTrip(tripName, PinPalette[pinColorIndex].toHex(), place)
+        } else if (tripId != null) {
+            onAddToTrip(tripId, place)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // Top bar: discard on the left, save on the right.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(imageVector = Icons.Filled.Close, contentDescription = "Discard")
+            }
+            Text(
+                text = "New entry",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = ::save, enabled = canSave) {
+                Text("Save")
+            }
+        }
+
+        // SCROLL: the whole form scrolls below the top bar.
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Step 1: new or existing trip.
+            if (trips.isNotEmpty()) {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = isNewTrip,
+                        onClick = { isNewTrip = true },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                    ) { Text("New trip") }
+                    SegmentedButton(
+                        selected = !isNewTrip,
+                        onClick = { isNewTrip = false },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                    ) { Text("Existing trip") }
+                }
+            }
+
+            if (isNewTrip) {
+                OutlinedTextField(
+                    value = tripName,
+                    onValueChange = { tripName = it },
+                    label = { Text("Trip name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                SectionTitle("Pin color")
+                PinColorPicker(
+                    selectedIndex = pinColorIndex,
+                    onSelect = { pinColorIndex = it }
+                )
+            } else {
+                TripSelector(
+                    trips = trips,
+                    selectedTripId = selectedTripId,
+                    onSelect = { selectedTripId = it }
+                )
+            }
+
+            // Step 2: the stop.
+            SectionTitle("Location")
+            val lat = latitude
+            val lon = longitude
+            if (lat == null || lon == null) {
+                OutlinedButton(
+                    onClick = { showLocationPicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(imageVector = Icons.Filled.Search, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Search or pick on map")
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = placeKind.icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        // Whole regions / countries show their kind instead
+                        // of the coordinates of their middle.
+                        text = placeKind.label?.let { "Whole ${it.lowercase()}" } ?: formatCoordinates(lat, lon),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { showLocationPicker = true }) {
+                        Text("Change")
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = placeName,
+                onValueChange = {
+                    placeName = it
+                    isPlaceNameEdited = true
+                },
+                label = { Text("Place name") },
+                placeholder = { Text("e.g. Las Palmas GC") },
+                singleLine = true,
+                trailingIcon = {
+                    if (isLookingUp) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = date,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Date") },
+                trailingIcon = {
+                    IconButton(onClick = { showDatePicker = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.CalendarMonth,
+                            contentDescription = "Choose date"
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // The description of the place is the main text of a stop.
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text("Description") },
+                placeholder = { Text("What happened here?") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            SectionTitle("Photos")
+            photos.forEachIndexed { index, photo ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PhotoThumb(photo = photo, modifier = Modifier.size(64.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    // Optional caption of this single photo.
+                    OutlinedTextField(
+                        value = photo.description,
+                        onValueChange = { text ->
+                            photos = photos.mapIndexed { i, p ->
+                                if (i == index) p.copy(description = text) else p
+                            }
+                        },
+                        label = { Text("Caption (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { photos = photos.filterIndexed { i, _ -> i != index } }) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Remove photo ${index + 1}",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    photoPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add photos")
+            }
+
+            if (!canSave) {
+                Text(
+                    text = "To save, " + missing.joinToString(", ") + ".",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(onClick = ::save, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
+                Text("Save")
+            }
+        }
+    }
+
+    if (showLocationPicker) {
+        LocationPickerDialog(
+            initialLatitude = latitude,
+            initialLongitude = longitude,
+            trips = trips,
+            searchPlaces = searchPlaces,
+            onConfirm = { picked ->
+                latitude = picked.latitude
+                longitude = picked.longitude
+                placeKind = picked.kind
+                placeBounds = picked.bounds
+                if (picked.name != null) {
+                    // A chosen search result names the place explicitly.
+                    placeName = picked.name
+                    isPlaceNameEdited = false
+                } else {
+                    isLookupPending = true
+                }
+                showLocationPicker = false
+            },
+            onDismiss = { showLocationPicker = false }
+        )
+    }
+
+    if (showDatePicker) {
+        val format = dateFormat()
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = runCatching { format.parse(date)?.time }.getOrNull()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { date = format.format(Date(it)) }
+                    showDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+}
+
+/**
+ * Row of the pin colors of [PinPalette]. The selected one shows a check
+ * and a ring, so it does not rely on color alone.
+ */
+@Composable
+private fun PinColorPicker(selectedIndex: Int, onSelect: (Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        PinPalette.forEachIndexed { index, color ->
+            val isSelected = index == selectedIndex
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clickable { onSelect(index) }
+                    .semantics {
+                        role = Role.RadioButton
+                        selected = isSelected
+                        contentDescription = "Pin color ${pinColorNames[index]}"
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(4.dp)
+                        .background(color, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Dropdown with the user's existing trips. */
+@Composable
+private fun TripSelector(
+    trips: List<Trip>,
+    selectedTripId: String?,
+    onSelect: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selected = trips.find { it.id == selectedTripId }
+    Box {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            selected?.let { TripColorDot(it) }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = selected?.name ?: "Choose a trip",
+                modifier = Modifier.weight(1f)
+            )
+            Icon(imageVector = Icons.Filled.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            trips.forEach { trip ->
+                DropdownMenuItem(
+                    text = { Text(trip.name) },
+                    leadingIcon = { TripColorDot(trip) },
+                    onClick = {
+                        onSelect(trip.id)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TripColorDot(trip: Trip) {
+    val color = runCatching { Color(android.graphics.Color.parseColor(trip.pinColorHex)) }
+        .getOrDefault(PinPalette.first())
+    Box(
+        modifier = Modifier
+            .size(12.dp)
+            .background(color, CircleShape)
+    )
+}
+
+/**
+ * Full-screen dialog to choose the location of an entry ("Search or pick
+ * on map"):
+ * - Search: type a town, region or country (Photon, after a short pause
+ *   in typing). A town moves the map there so the spot can be refined; a
+ *   region or country is chosen as a whole and the map frames its area.
+ * - Map: move the map under the fixed pin in the middle and confirm.
+ */
+@Composable
+private fun LocationPickerDialog(
+    initialLatitude: Double?,
+    initialLongitude: Double?,
+    trips: List<Trip>,
+    searchPlaces: suspend (query: String, biasLatitude: Double?, biasLongitude: Double?) -> List<PlaceResult>,
+    onConfirm: (PickedLocation) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf(emptyList<PlaceResult>()) }
+    var isSearching by remember { mutableStateOf(false) }
+    // Last chosen result: names a town, or stands for a whole area.
+    var chosen by remember { mutableStateOf<PlaceResult?>(null) }
+    val chosenArea = chosen?.takeIf { it.kind != PlaceKind.LOCALITY }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            // Read inside the Dialog: it has its own window and focus.
+            val focusManager = LocalFocusManager.current
+            val keyboard = LocalSoftwareKeyboardController.current
+            val density = LocalDensity.current
+            var map by remember { mutableStateOf<MapLibreMap?>(null) }
+            val mapView = rememberTripMapView { readyMap ->
+                if (initialLatitude != null && initialLongitude != null) {
+                    readyMap.moveCamera(
+                        CameraUpdateFactory.newLatLngZoom(LatLng(initialLatitude, initialLongitude), 11.0)
+                    )
+                } else {
+                    readyMap.showAllPins(trips, edge = with(density) { 48.dp.roundToPx() })
+                }
+                map = readyMap
+            }
+
+            // Search as you type, but only after a pause of 350 ms: every
+            // new letter cancels the previous wait, so few requests are sent.
+            LaunchedEffect(query) {
+                val text = query.trim()
+                if (text.length < 3 || text == chosen?.name) {
+                    results = emptyList()
+                    return@LaunchedEffect
+                }
+                delay(350)
+                isSearching = true
+                val center = map?.cameraPosition?.target
+                results = searchPlaces(text, center?.latitude, center?.longitude)
+                isSearching = false
+            }
+
+            fun choose(result: PlaceResult) {
+                // Hides the keyboard so the map and the confirm button show.
+                keyboard?.hide()
+                focusManager.clearFocus()
+                chosen = result
+                query = result.name
+                results = emptyList()
+            }
+
+            // Moves the map to a chosen result. The short wait lets the
+            // keyboard close first. A whole country is framed between the
+            // search bar on top and the buttons at the bottom.
+            LaunchedEffect(chosen) {
+                val result = chosen ?: return@LaunchedEffect
+                val readyMap = map ?: return@LaunchedEffect
+                delay(300)
+                val areaBounds = result.bounds?.toLatLngBounds()
+                val update = if (areaBounds != null) {
+                    with(density) {
+                        CameraUpdateFactory.newLatLngBounds(
+                            areaBounds,
+                            24.dp.roundToPx(),
+                            120.dp.roundToPx(),
+                            24.dp.roundToPx(),
+                            200.dp.roundToPx()
+                        )
+                    }
+                } else {
+                    CameraUpdateFactory.newLatLngZoom(LatLng(result.latitude, result.longitude), 13.0)
+                }
+                readyMap.animateCamera(update, 800)
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                AndroidView(
+                    factory = { mapView },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { contentDescription = "Map to choose the location" }
+                )
+
+                // Fixed pin in the middle: its tip marks the chosen spot. A
+                // whole region or country needs no exact spot, so it hides.
+                if (chosenArea == null) {
+                    Icon(
+                        imageVector = Icons.Filled.Place,
+                        contentDescription = null,
+                        tint = Navy,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(48.dp)
+                            .offset(y = (-20).dp)
+                    )
+                }
+
+                // Top: search field and its results.
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onDismiss) {
+                                Icon(imageVector = Icons.Filled.Close, contentDescription = "Cancel")
+                            }
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = {
+                                    query = it
+                                    chosen = null
+                                },
+                                placeholder = { Text("Search a town, region or country") },
+                                leadingIcon = {
+                                    Icon(imageVector = Icons.Filled.Search, contentDescription = null)
+                                },
+                                trailingIcon = {
+                                    when {
+                                        isSearching -> CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                        query.isNotEmpty() -> IconButton(onClick = {
+                                            query = ""
+                                            chosen = null
+                                        }) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Close,
+                                                contentDescription = "Clear search"
+                                            )
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.background,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.background
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (results.isNotEmpty()) {
+                            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                                items(results) { result ->
+                                    SearchResultRow(result = result, onClick = { choose(result) })
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                }
+                            }
+                        } else if (!isSearching && query.trim().length >= 3 && chosen == null) {
+                            Text(
+                                text = "No places found.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 56.dp, top = 8.dp, bottom = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Bottom: what will be chosen, and the confirm button.
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+                    MapAttribution()
+                    if (chosenArea != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = MaterialTheme.shapes.medium,
+                            shadowElevation = 2.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = chosenArea.kind.icon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Whole ${chosenArea.kind.label?.lowercase()}: ${chosenArea.name}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            val area = chosenArea
+                            if (area != null) {
+                                onConfirm(
+                                    PickedLocation(area.latitude, area.longitude, area.name, area.kind, area.bounds)
+                                )
+                            } else {
+                                // A town keeps its name even if the spot was refined.
+                                val center = map?.cameraPosition?.target ?: return@Button
+                                onConfirm(PickedLocation(center.latitude, center.longitude, chosen?.name))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (chosenArea != null) "Use ${chosenArea.name}" else "Use this location")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One search hit: icon of its kind, name, and where it is. */
+@Composable
+private fun SearchResultRow(result: PlaceResult, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = result.kind.icon,
+            contentDescription = result.kind.label,
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = result.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            val details = listOfNotNull(result.kind.label, result.description.ifBlank { null })
+            if (details.isNotEmpty()) {
+                Text(
+                    text = details.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun AddEntryScreenPreview() {
+    PAMNTheme {
+        AddEntryScreen(
+            trips = SampleData.trips.take(2),
+            initialTripId = null,
+            initialLatitude = 28.1235,
+            initialLongitude = -15.4363,
+            initialPlaceName = "Las Palmas GC",
+            lookUpPlaceName = { _, _ -> null },
+            searchPlaces = { _, _, _ -> emptyList() },
+            onBack = {},
+            onCreateTrip = { _, _, _ -> },
+            onAddToTrip = { _, _ -> }
+        )
+    }
+}

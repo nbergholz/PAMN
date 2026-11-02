@@ -7,7 +7,7 @@ La aplicación permite a los usuarios registrar y gestionar sus viajes y experie
 
 ## 👥 Autores
 * **Daniela Melián** ([@daniela280704](https://github.com/daniela280704))
-* **Nicolás Bergholz** ([@nbergholz](https://github.com/nbergholz))
+* **Niklas Bergholz** ([@nbergholz](https://github.com/nbergholz))
 
 ## 🚀 Tecnologías y Herramientas
 * **Lenguaje:** Kotlin

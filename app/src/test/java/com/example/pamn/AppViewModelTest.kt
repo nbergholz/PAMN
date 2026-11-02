@@ -1,11 +1,16 @@
 package com.example.pamn
 
+import com.example.pamn.data.model.GeoBounds
+import com.example.pamn.data.model.MapSelection
+import com.example.pamn.data.model.PlaceKind
 import com.example.pamn.data.model.PasswordChangeError
 import com.example.pamn.data.model.ProfileEditError
 import com.example.pamn.data.model.TripPlace
 import com.example.pamn.data.model.TripPhoto
 import com.example.pamn.data.model.startDate
+import com.example.pamn.data.remote.PlaceResult
 import com.example.pamn.ui.viewmodel.AppViewModel
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,7 +19,7 @@ import org.junit.Test
 
 /**
  * Unit tests for [AppViewModel], the ViewModel shared by the
- * Explore and Profile screens.
+ * Explore, Map and Profile screens.
  */
 class AppViewModelTest {
 
@@ -308,5 +313,146 @@ class AppViewModelTest {
         val trips = viewModel.tripsOf("u_daniela")
         assertEquals(2, trips.size)
         assertTrue(trips.all { it.authorId == "u_daniela" })
+    }
+
+    // --- Map screen ---
+
+    private val selection get() = viewModel.uiState.value.mapSelection
+
+    @Test
+    fun `first tap on a pin selects its whole trip`() {
+        assertEquals(MapSelection.None, selection)
+        viewModel.onPinClick("t_gran_canaria", 1)
+        assertEquals(MapSelection.TripSelected("t_gran_canaria"), selection)
+    }
+
+    @Test
+    fun `tapping a pin of the selected trip opens that stop`() {
+        viewModel.onPinClick("t_gran_canaria", 1)
+        viewModel.onPinClick("t_gran_canaria", 1)
+        assertEquals(MapSelection.EntrySelected("t_gran_canaria", 1), selection)
+        // Another stop of the same trip switches the detail directly.
+        viewModel.onPinClick("t_gran_canaria", 2)
+        assertEquals(MapSelection.EntrySelected("t_gran_canaria", 2), selection)
+    }
+
+    @Test
+    fun `tapping a pin of another trip selects that trip`() {
+        viewModel.onPinClick("t_gran_canaria", 0)
+        viewModel.onPinClick("t_gran_canaria", 0)
+        viewModel.onPinClick("t_tenerife", 0)
+        assertEquals(MapSelection.TripSelected("t_tenerife"), selection)
+    }
+
+    @Test
+    fun `back to trip and empty map tap step the selection back`() {
+        viewModel.onPinClick("t_tenerife", 0)
+        viewModel.onPinClick("t_tenerife", 1)
+        viewModel.selectTripOnMap("t_tenerife")
+        assertEquals(MapSelection.TripSelected("t_tenerife"), selection)
+        viewModel.clearMapSelection()
+        assertEquals(MapSelection.None, selection)
+    }
+
+    @Test
+    fun `deleting the selected trip clears the map selection`() {
+        viewModel.onPinClick("t_tenerife", 0)
+        viewModel.deleteTrip("t_tenerife")
+        assertEquals(MapSelection.None, selection)
+    }
+
+    @Test
+    fun `removing the selected stop falls back to its trip`() {
+        viewModel.onPinClick("t_gran_canaria", 2)
+        viewModel.onPinClick("t_gran_canaria", 2)
+        val trip = viewModel.tripById("t_gran_canaria")!!
+        viewModel.updateTrip(trip.id, trip.name, trip.places.take(2))
+        assertEquals(MapSelection.TripSelected("t_gran_canaria"), selection)
+    }
+
+    @Test
+    fun `every sample stop of the logged-in user has coordinates`() {
+        val places = viewModel.tripsOf("u_daniela").flatMap { it.places }
+        assertTrue(places.all { it.latitude != null && it.longitude != null })
+    }
+
+    // --- Creating trips and entries ---
+
+    private val newPlace = TripPlace(
+        name = "Agaete",
+        date = "15/03/2026",
+        description = "Swimming in the natural pools.",
+        latitude = 28.1000,
+        longitude = -15.7000
+    )
+
+    @Test
+    fun `long press drops a preview pin that a pin tap replaces`() {
+        viewModel.onMapLongPress(28.1, -15.7)
+        assertEquals(MapSelection.NewLocation(28.1, -15.7), selection)
+        viewModel.onPinClick("t_tenerife", 0)
+        assertEquals(MapSelection.TripSelected("t_tenerife"), selection)
+    }
+
+    @Test
+    fun `createTrip puts the trip first and selects its pin`() {
+        val tripId = viewModel.createTrip("  Norte  ", "#2C7F86", newPlace)
+
+        val trip = viewModel.uiState.value.trips.first()
+        assertEquals(tripId, trip.id)
+        assertEquals("Norte", trip.name)
+        assertEquals("u_daniela", trip.authorId)
+        assertEquals("#2C7F86", trip.pinColorHex)
+        assertEquals(listOf(newPlace), trip.places)
+        assertEquals(MapSelection.EntrySelected(tripId, 0), selection)
+        assertEquals(3, viewModel.tripsOf("u_daniela").size)
+    }
+
+    @Test
+    fun `addPlaceToTrip appends the stop and moves the trip to the top`() {
+        viewModel.addPlaceToTrip("t_tenerife", newPlace)
+
+        val trip = viewModel.uiState.value.trips.first()
+        assertEquals("t_tenerife", trip.id)
+        assertEquals(3, trip.places.size)
+        assertEquals("Agaete", trip.places.last().name)
+        assertEquals("Swimming in the natural pools.", trip.places.last().description)
+        assertEquals(MapSelection.EntrySelected("t_tenerife", 2), selection)
+    }
+
+    @Test
+    fun `lookUpPlaceName asks the geocoder`() = runBlocking {
+        val vm = AppViewModel(geocoder = { lat, lon -> if (lat > 0 && lon < 0) "Tejeda" else null })
+        assertEquals("Tejeda", vm.lookUpPlaceName(27.99, -15.61))
+        assertEquals(null, vm.lookUpPlaceName(-1.0, 1.0))
+    }
+
+    @Test
+    fun `searchPlaces trims the query and passes the bias point`() = runBlocking {
+        val sweden = PlaceResult("Sweden", "", 59.67, 14.52, PlaceKind.COUNTRY)
+        var asked: Triple<String, Double?, Double?>? = null
+        val vm = AppViewModel(placeSearch = { q, lat, lon ->
+            asked = Triple(q, lat, lon)
+            listOf(sweden)
+        })
+        assertEquals(listOf(sweden), vm.searchPlaces("  Sweden ", 28.0, -15.6))
+        assertEquals(Triple("Sweden", 28.0, -15.6), asked)
+    }
+
+    @Test
+    fun `a whole country can be the stop of a trip`() {
+        val bounds = GeoBounds(north = 69.06, south = 55.14, east = 24.18, west = 10.59)
+        val country = TripPlace(
+            name = "Sweden",
+            latitude = 59.67,
+            longitude = 14.52,
+            kind = PlaceKind.COUNTRY,
+            bounds = bounds
+        )
+        val tripId = viewModel.createTrip("Scandinavia", "#5B6FB5", country)
+
+        val stop = viewModel.tripById(tripId)!!.places.single()
+        assertEquals(PlaceKind.COUNTRY, stop.kind)
+        assertEquals(bounds, stop.bounds)
     }
 }

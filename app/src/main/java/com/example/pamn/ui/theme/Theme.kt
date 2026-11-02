@@ -12,9 +12,12 @@ import androidx.compose.ui.graphics.Color
  * orange as the primary color, navy for text and steel blue as accent,
  * all over a cream background. Dynamic color is disabled so the brand
  * palette from the logo is respected on every device.
+ *
+ * The light primary is the darker OrangeDark, not the logo Orange, so
+ * that white text on buttons and orange text on cream meet WCAG AA.
  */
 private val LightColorScheme = lightColorScheme(
-    primary = Orange,
+    primary = OrangeDark,
     onPrimary = Color.White,
     primaryContainer = OrangeContainer,
     onPrimaryContainer = OrangeDark,

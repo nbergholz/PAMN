@@ -1,0 +1,808 @@
+package com.example.pamn.ui.screens
+
+import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.BottomSheetScaffold
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetScaffoldState
+import androidx.compose.material3.rememberStandardBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.example.pamn.data.SampleData
+import com.example.pamn.data.model.GeoBounds
+import com.example.pamn.data.model.MapSelection
+import com.example.pamn.data.model.PlaceKind
+import com.example.pamn.data.model.Trip
+import com.example.pamn.data.model.TripPlace
+import com.example.pamn.data.model.allPhotos
+import com.example.pamn.data.model.hasLocation
+import com.example.pamn.data.model.startDate
+import com.example.pamn.ui.components.MapAttribution
+import com.example.pamn.ui.components.PhotoThumb
+import com.example.pamn.ui.components.rememberTripMapView
+import com.example.pamn.ui.theme.Navy
+import com.example.pamn.ui.theme.Orange
+import com.example.pamn.ui.theme.PAMNTheme
+import kotlinx.coroutines.flow.drop
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
+import java.util.Locale
+import kotlin.math.max
+
+/** "28.12350, -15.43630" for spots without a name yet. */
+internal fun formatCoordinates(latitude: Double, longitude: Double): String =
+    String.format(Locale.US, "%.5f, %.5f", latitude, longitude)
+
+/**
+ * Main page of the app (PLAN.md 5.3): a world map (MapLibre with
+ * OpenFreeMap vector tiles, labels in English) with a
+ * pin for every stop of the logged-in user's trips, colored like its trip.
+ *
+ * - First tap on a pin: all pins of that trip grow and get a halo, the
+ *   rest fade, and the trip overview sheet slides up.
+ * - Tap on a pin of the highlighted trip: the camera centers on it and
+ *   the sheet shows only that stop.
+ * - Long press on the map: drops a preview pin, looks up the name of the
+ *   place and asks whether to add a new entry there.
+ * - Tap on an empty spot of the map or swipe the sheet away: deselects.
+ * - "+" button: opens the Add Trip / Entry menu.
+ *
+ * The sheet is a standard (non-modal) bottom sheet so the map stays
+ * tappable while it is open.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MapScreen(
+    trips: List<Trip>,
+    selection: MapSelection,
+    onPinClick: (tripId: String, placeIndex: Int) -> Unit,
+    onMapClick: () -> Unit,
+    onMapLongPress: (latitude: Double, longitude: Double) -> Unit,
+    onBackToTrip: (tripId: String) -> Unit,
+    onOpenTrip: (tripId: String) -> Unit,
+    onAddEntry: (tripId: String?, latitude: Double?, longitude: Double?, placeName: String?) -> Unit,
+    lookUpPlaceName: suspend (latitude: Double, longitude: Double) -> String?,
+    modifier: Modifier = Modifier
+) {
+    val sheetState = rememberStandardBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        skipHiddenState = false
+    )
+    val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
+
+    // Keeps the last selection so the sheet does not go blank while it
+    // slides away after a deselect.
+    var sheetSelection by remember { mutableStateOf(selection) }
+    LaunchedEffect(selection) {
+        if (selection is MapSelection.None) {
+            sheetState.hide()
+        } else {
+            sheetSelection = selection
+            sheetState.partialExpand()
+        }
+    }
+
+    // Swiping the sheet down hides it, which also clears the selection.
+    // drop(1): the sheet always starts hidden, which is not a swipe and
+    // must not clear a selection made elsewhere (e.g. a just saved entry).
+    val currentOnMapClick by rememberUpdatedState(onMapClick)
+    LaunchedEffect(sheetState) {
+        snapshotFlow { sheetState.currentValue }.drop(1).collect { value ->
+            if (value == SheetValue.Hidden) currentOnMapClick()
+        }
+    }
+
+    BottomSheetScaffold(
+        modifier = modifier,
+        scaffoldState = scaffoldState,
+        sheetPeekHeight = 280.dp,
+        sheetContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+        sheetContent = {
+            val trip = trips.find { it.id == sheetSelection.tripId }
+            // key: every selection starts scrolled to the top.
+            key(sheetSelection) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+                ) {
+                    val current = sheetSelection
+                    val place = (current as? MapSelection.EntrySelected)
+                        ?.let { trip?.places?.getOrNull(it.placeIndex) }
+                    when {
+                        current is MapSelection.NewLocation -> NewLocationSheet(
+                            location = current,
+                            lookUpPlaceName = lookUpPlaceName,
+                            onAddHere = { name ->
+                                onAddEntry(null, current.latitude, current.longitude, name)
+                            },
+                            onCancel = onMapClick
+                        )
+                        trip == null -> Spacer(modifier = Modifier.height(1.dp))
+                        place != null -> EntryDetailSheet(
+                            trip = trip,
+                            place = place,
+                            onBackToTrip = { onBackToTrip(trip.id) },
+                            onOpenTrip = { onOpenTrip(trip.id) }
+                        )
+                        else -> TripOverviewSheet(
+                            trip = trip,
+                            onStopClick = { index -> onPinClick(trip.id, index) },
+                            onAddLocationClick = { onAddEntry(trip.id, null, null, null) },
+                            onOpenTrip = { onOpenTrip(trip.id) }
+                        )
+                    }
+                }
+            }
+        }
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            TripMap(
+                trips = trips,
+                selection = selection,
+                onPinClick = onPinClick,
+                onMapClick = onMapClick,
+                onMapLongPress = onMapLongPress,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // The map license requires visible attribution.
+            MapAttribution(modifier = Modifier.align(Alignment.BottomStart))
+
+            // "+" button: opens the Add Trip / Entry menu.
+            if (selection is MapSelection.None) {
+                FloatingActionButton(
+                    onClick = { onAddEntry(null, null, null, null) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp)
+                ) {
+                    Icon(imageVector = Icons.Filled.Add, contentDescription = "Add trip or location")
+                }
+            }
+        }
+    }
+}
+
+/** GeoJSON source and symbol layer that hold every pin of the map. */
+private const val PIN_SOURCE = "trip-pins"
+private const val PIN_LAYER = "trip-pins-layer"
+
+/**
+ * The MapLibre map wrapped for Compose. Every pin is a feature of one
+ * GeoJSON source drawn by a symbol layer: its properties carry the trip,
+ * the stop, the icon, the opacity and the drawing order. The pin bitmaps
+ * are added to the style once per color and look, so they are not redrawn
+ * on every recomposition (PLAN.md 6.3).
+ */
+@Composable
+private fun TripMap(
+    trips: List<Trip>,
+    selection: MapSelection,
+    onPinClick: (tripId: String, placeIndex: Int) -> Unit,
+    onMapClick: () -> Unit,
+    onMapLongPress: (latitude: Double, longitude: Double) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val currentOnPinClick by rememberUpdatedState(onPinClick)
+    val currentOnMapClick by rememberUpdatedState(onMapClick)
+    val currentOnMapLongPress by rememberUpdatedState(onMapLongPress)
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var isCameraPlaced by remember { mutableStateOf(false) }
+
+    val mapView = rememberTripMapView { readyMap ->
+        readyMap.style?.let { style ->
+            style.addSource(GeoJsonSource(PIN_SOURCE))
+            style.addLayer(
+                SymbolLayer(PIN_LAYER, PIN_SOURCE).withProperties(
+                    PropertyFactory.iconImage(Expression.get("icon")),
+                    PropertyFactory.iconAnchor(Expression.get("anchor")),
+                    PropertyFactory.iconOpacity(Expression.get("opacity")),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true),
+                    // Higher keys are drawn later, so selected pins stay on top.
+                    PropertyFactory.symbolSortKey(Expression.get("sort"))
+                )
+            )
+        }
+        // A tap on a pin selects it; a tap anywhere else clears the selection.
+        readyMap.addOnMapClickListener { latLng ->
+            val point = readyMap.projection.toScreenLocation(latLng)
+            val pin = readyMap.queryRenderedFeatures(point, PIN_LAYER)
+                .maxByOrNull { it.getNumberProperty("sort")?.toDouble() ?: 0.0 }
+            when {
+                pin == null -> currentOnMapClick()
+                pin.hasProperty("tripId") -> currentOnPinClick(
+                    pin.getStringProperty("tripId"),
+                    pin.getNumberProperty("placeIndex").toInt()
+                )
+                else -> Unit // the preview pin of a long press
+            }
+            true
+        }
+        readyMap.addOnMapLongClickListener { latLng ->
+            currentOnMapLongPress(latLng.latitude, latLng.longitude)
+            true
+        }
+        map = readyMap
+    }
+
+    // Redraws the pins whenever the trips or the selection change.
+    LaunchedEffect(map, trips, selection) {
+        val readyMap = map ?: return@LaunchedEffect
+        val style = readyMap.style ?: return@LaunchedEffect
+        val features = pinFeatures(trips, selection) { color, look, isArea ->
+            val name = "pin_${Integer.toHexString(color)}_${look}_$isArea"
+            if (style.getImage(name) == null) {
+                style.addImage(name, createPinBitmap(context.resources, color, look, isArea))
+            }
+            name
+        }
+        style.getSourceAs<GeoJsonSource>(PIN_SOURCE)
+            ?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+
+    // Camera: once the map is ready it shows the selected stop (e.g. an
+    // entry that was just saved) or else every pin; afterwards selecting a
+    // stop moves onto it. The bottom padding keeps it above the sheet.
+    val edge = with(density) { 48.dp.roundToPx() }
+    val aboveSheet = with(density) { 300.dp.roundToPx() }
+    LaunchedEffect(map, selection) {
+        val readyMap = map ?: return@LaunchedEffect
+        val focused = selection.focusedPlace(trips)
+        if (!isCameraPlaced) {
+            isCameraPlaced = true
+            if (focused != null) {
+                readyMap.focusOn(focused, animated = false, edge = edge, bottom = aboveSheet)
+            } else {
+                readyMap.showAllPins(trips, edge)
+            }
+        } else if (focused != null) {
+            readyMap.focusOn(focused, animated = true, edge = edge, bottom = aboveSheet)
+        }
+    }
+
+    val pinCount = trips.sumOf { trip -> trip.places.count { it.hasLocation } }
+    AndroidView(
+        factory = { mapView },
+        modifier = modifier.semantics {
+            contentDescription = "Map with $pinCount pins of your trips"
+        }
+    )
+}
+
+/**
+ * One feature per pin. [iconFor] returns the name of the style image for
+ * a color, look and shape (adding the image to the style when needed).
+ */
+private fun pinFeatures(
+    trips: List<Trip>,
+    selection: MapSelection,
+    iconFor: (color: Int, look: PinStyle, isArea: Boolean) -> String
+): List<Feature> {
+    val features = mutableListOf<Feature>()
+    trips.forEach { trip ->
+        val color = parsePinColor(trip.pinColorHex)
+        trip.places.forEachIndexed { index, place ->
+            if (!place.hasLocation) return@forEachIndexed
+            val look = when {
+                selection is MapSelection.EntrySelected &&
+                    selection.tripId == trip.id &&
+                    selection.placeIndex == index -> PinStyle.Focused
+                selection.tripId == trip.id -> PinStyle.Highlighted
+                else -> PinStyle.Normal
+            }
+            // Regions and countries get a round pin centered on the area.
+            val isArea = place.kind != PlaceKind.LOCALITY
+            features += Feature.fromGeometry(Point.fromLngLat(place.longitude!!, place.latitude!!)).apply {
+                addStringProperty("tripId", trip.id)
+                addNumberProperty("placeIndex", index)
+                addStringProperty("icon", iconFor(color, look, isArea))
+                addStringProperty("anchor", if (isArea) "center" else "bottom")
+                // Pins of the other trips fade while one is selected.
+                addNumberProperty(
+                    "opacity",
+                    if (selection.tripId != null && selection.tripId != trip.id) 0.5 else 1.0
+                )
+                addNumberProperty("sort", look.ordinal)
+            }
+        }
+    }
+    // Preview pin of a long press, in navy so it stands apart from the
+    // trips (and larger, so it does not rely on color alone).
+    if (selection is MapSelection.NewLocation) {
+        features += Feature.fromGeometry(Point.fromLngLat(selection.longitude, selection.latitude)).apply {
+            addStringProperty("icon", iconFor(Navy.toArgb(), PinStyle.Highlighted, false))
+            addStringProperty("anchor", "bottom")
+            addNumberProperty("opacity", 1.0)
+            addNumberProperty("sort", PinStyle.entries.size)
+        }
+    }
+    return features
+}
+
+/** The stop of an [MapSelection.EntrySelected] if it has a pin, else null. */
+private fun MapSelection.focusedPlace(trips: List<Trip>): TripPlace? {
+    if (this !is MapSelection.EntrySelected) return null
+    return trips.find { it.id == tripId }?.places?.getOrNull(placeIndex)?.takeIf { it.hasLocation }
+}
+
+/** [GeoBounds] as MapLibre bounds, or null if they cannot be used. */
+internal fun GeoBounds.toLatLngBounds(): LatLngBounds? =
+    runCatching { LatLngBounds.from(north, east, south, west) }.getOrNull()
+
+/**
+ * Moves the camera onto a stop: a region or country is framed as a whole,
+ * a town or spot is centered (zooming in if the map is far out). [bottom]
+ * keeps the area clear of the bottom sheet.
+ */
+private fun MapLibreMap.focusOn(place: TripPlace, animated: Boolean, edge: Int, bottom: Int) {
+    val point = LatLng(place.latitude!!, place.longitude!!)
+    val update = place.bounds?.toLatLngBounds()
+        ?.let { CameraUpdateFactory.newLatLngBounds(it, edge, edge, edge, bottom) }
+        ?: CameraUpdateFactory.newLatLngZoom(point, max(cameraPosition.zoom, 8.0))
+    if (animated) animateCamera(update, 600) else moveCamera(update)
+}
+
+/** Moves the camera so every pin of [trips] is on screen. */
+internal fun MapLibreMap.showAllPins(trips: List<Trip>, edge: Int) {
+    val points = trips.flatMap { trip ->
+        trip.places.filter { it.hasLocation }.map { LatLng(it.latitude!!, it.longitude!!) }
+    }
+    val update = when (points.size) {
+        0 -> CameraUpdateFactory.newLatLngZoom(LatLng(30.0, 0.0), 1.0)
+        1 -> CameraUpdateFactory.newLatLngZoom(points.first(), 9.0)
+        else -> CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(points).build(), edge)
+    }
+    moveCamera(update)
+}
+
+// --- Pins ---
+
+/**
+ * Look of a pin. Selection never relies on color alone (WCAG): highlighted
+ * pins are larger with a halo, the focused one also gets a navy ring.
+ * Regions and countries use a round pin with a ring inside instead of the
+ * teardrop, so they read as "an area" and not as an exact spot.
+ */
+private enum class PinStyle { Normal, Highlighted, Focused }
+
+private fun parsePinColor(hex: String): Int =
+    runCatching { android.graphics.Color.parseColor(hex) }.getOrDefault(Orange.toArgb())
+
+/**
+ * Draws a pin: 36dp normally, 48dp with a halo when selected. A teardrop
+ * whose tip is the bottom edge of the bitmap (the layer anchors it at the
+ * bottom) for towns and spots, a circle anchored at its center for areas.
+ */
+private fun createPinBitmap(resources: Resources, color: Int, style: PinStyle, isArea: Boolean): Bitmap {
+    val density = resources.displayMetrics.density
+    val pinWidth = (if (style == PinStyle.Normal) 36f else 48f) * density
+    val halo = if (style == PinStyle.Normal) 0f else 6f * density
+    val ringWidth = (if (style == PinStyle.Focused) 4f else 2.5f) * density
+    val pad = halo + ringWidth
+    val width = (pinWidth + 2 * pad).toInt()
+    val height = (if (isArea) pinWidth + 2 * pad else pinWidth * 1.3f + pad).toInt()
+
+    val radius = pinWidth / 2f
+    val cx = width / 2f
+    val cy = pad + radius
+    val tipY = height.toFloat()
+    val shape = if (isArea) {
+        Path().apply { addCircle(cx, cy, radius, Path.Direction.CW) }
+    } else Path().apply {
+        val head = Path().apply { addCircle(cx, cy, radius, Path.Direction.CW) }
+        val tail = Path().apply {
+            moveTo(cx - radius * 0.62f, cy + radius * 0.78f)
+            lineTo(cx, tipY - ringWidth)
+            lineTo(cx + radius * 0.62f, cy + radius * 0.78f)
+            close()
+        }
+        op(head, tail, Path.Op.UNION)
+    }
+
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    // MapLibre sizes style images by the bitmap density.
+    bitmap.density = resources.displayMetrics.densityDpi
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND }
+
+    if (halo > 0f) {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2 * pad
+        paint.color = color
+        paint.alpha = 90
+        canvas.drawPath(shape, paint)
+    }
+
+    paint.style = Paint.Style.FILL
+    paint.color = color
+    canvas.drawPath(shape, paint)
+
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = ringWidth
+    paint.color = if (style == PinStyle.Focused) Navy.toArgb() else android.graphics.Color.WHITE
+    canvas.drawPath(shape, paint)
+
+    paint.color = android.graphics.Color.WHITE
+    if (isArea) {
+        // Ring inside the circle: the mark of a whole area.
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = radius * 0.16f
+        canvas.drawCircle(cx, cy, radius * 0.5f, paint)
+    } else {
+        paint.style = Paint.Style.FILL
+        canvas.drawCircle(cx, cy, radius * 0.36f, paint)
+    }
+    return bitmap
+}
+
+// --- Sheet content ---
+
+/** Small dot in the color of the trip's pins. */
+@Composable
+private fun PinDot(trip: Trip, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(12.dp)
+            .background(Color(parsePinColor(trip.pinColorHex)), CircleShape)
+    )
+}
+
+/** "12/03/2026 – 14/03/2026" for trips over several days. */
+private val Trip.dateRange: String
+    get() {
+        val last = places.lastOrNull()?.date.orEmpty()
+        return if (last.isBlank() || last == startDate) startDate else "$startDate – $last"
+    }
+
+/**
+ * Trip overview after the first tap on a pin: name, dates, every photo of
+ * the trip and the list of stops (tapping one opens its detail).
+ */
+@Composable
+private fun TripOverviewSheet(
+    trip: Trip,
+    onStopClick: (placeIndex: Int) -> Unit,
+    onAddLocationClick: () -> Unit,
+    onOpenTrip: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PinDot(trip)
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = trip.name,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        val stops = if (trip.places.size == 1) "1 stop" else "${trip.places.size} stops"
+        Text(
+            text = "${trip.dateRange} · $stops",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        val photos = trip.allPhotos
+        if (photos.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(photos, key = { it.id }) { photo ->
+                    PhotoThumb(photo = photo, modifier = Modifier.size(96.dp))
+                }
+            }
+        }
+
+        Text(
+            text = "Stops",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Column {
+            trip.places.forEachIndexed { index, place ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable { onStopClick(index) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = place.kind.icon,
+                        contentDescription = place.kind.label,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = place.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = place.date,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = "Show ${place.name}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        OutlinedButton(onClick = onAddLocationClick, modifier = Modifier.fillMaxWidth()) {
+            Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Add location to this trip")
+        }
+        Button(onClick = onOpenTrip, modifier = Modifier.fillMaxWidth()) {
+            Text("Open trip")
+        }
+    }
+}
+
+/**
+ * Detail of one stop after tapping a pin of the highlighted trip: its
+ * name, date, description and only the photos (with their optional
+ * captions) taken there.
+ */
+@Composable
+private fun EntryDetailSheet(
+    trip: Trip,
+    place: TripPlace,
+    onBackToTrip: () -> Unit,
+    onOpenTrip: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBackToTrip) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to ${trip.name}"
+                )
+            }
+            PinDot(trip)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = trip.name,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = place.name,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            val details = listOfNotNull(
+                place.kind.label?.let { "Whole ${it.lowercase()}" },
+                place.date.ifBlank { null }
+            )
+            if (details.isNotEmpty()) {
+                Text(
+                    text = details.joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (place.description.isNotBlank()) {
+            Text(
+                text = place.description,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        if (place.photos.isEmpty()) {
+            Text(
+                text = "No photos at this stop yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        place.photos.forEach { photo ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PhotoThumb(
+                    photo = photo,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                )
+                if (photo.description.isNotBlank()) {
+                    Text(
+                        text = photo.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        Button(onClick = onOpenTrip, modifier = Modifier.fillMaxWidth()) {
+            Text("Open trip")
+        }
+    }
+}
+
+/**
+ * Prompt after a long press: shows the suggested name of the spot (looked
+ * up with reverse geocoding) and lets the user add a new entry there.
+ */
+@Composable
+private fun NewLocationSheet(
+    location: MapSelection.NewLocation,
+    lookUpPlaceName: suspend (latitude: Double, longitude: Double) -> String?,
+    onAddHere: (placeName: String?) -> Unit,
+    onCancel: () -> Unit
+) {
+    // null while the lookup runs; "" when no name was found.
+    val placeName by produceState<String?>(initialValue = null, location) {
+        value = lookUpPlaceName(location.latitude, location.longitude).orEmpty()
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = "New entry here?",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.Place,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            val name = placeName
+            if (name == null) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Looking up the place…",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = name.ifBlank { "Unnamed place" },
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+        Text(
+            text = formatCoordinates(location.latitude, location.longitude),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = "You can adjust the name and the exact spot in the next step.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Button(
+            onClick = { onAddHere(placeName?.ifBlank { null }) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Add entry here")
+        }
+        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+            Text("Cancel")
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFFFFCF4)
+@Composable
+private fun TripOverviewSheetPreview() {
+    PAMNTheme {
+        Box(modifier = Modifier.padding(20.dp)) {
+            TripOverviewSheet(
+                trip = SampleData.trips.first(),
+                onStopClick = {},
+                onAddLocationClick = {},
+                onOpenTrip = {}
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFFFFCF4)
+@Composable
+private fun EntryDetailSheetPreview() {
+    val trip = SampleData.trips.first()
+    PAMNTheme {
+        Box(modifier = Modifier.padding(20.dp)) {
+            EntryDetailSheet(
+                trip = trip,
+                place = trip.places.first(),
+                onBackToTrip = {},
+                onOpenTrip = {}
+            )
+        }
+    }
+}

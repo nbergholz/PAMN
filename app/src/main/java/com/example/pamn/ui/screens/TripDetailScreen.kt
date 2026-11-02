@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -194,8 +193,8 @@ fun TripDetailScreen(
 
 /**
  * One stop of the trip: the name of the place, its own date and an
- * "add photo" button for the owner; below the name, the gallery with
- * the photos of that place.
+ * "add photo" button for the owner; below the name, the description of
+ * the place and the gallery with the photos taken there.
  */
 @Composable
 private fun PlaceSection(
@@ -208,8 +207,8 @@ private fun PlaceSection(
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = Icons.Filled.Place,
-                contentDescription = null,
+                imageVector = place.kind.icon,
+                contentDescription = place.kind.label,
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
@@ -241,6 +240,14 @@ private fun PlaceSection(
                     )
                 }
             }
+        }
+
+        if (place.description.isNotBlank()) {
+            Text(
+                text = place.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
 
         if (place.photos.isNotEmpty()) {

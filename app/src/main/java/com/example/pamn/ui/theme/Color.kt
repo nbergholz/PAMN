@@ -9,8 +9,11 @@ import androidx.compose.ui.graphics.Color
  */
 
 // Brand colors
+// Orange is too light for text (3.1:1 on cream, 3.5:1 under white text),
+// so it is only used for graphics such as pins, the logo and avatars.
+// Text, buttons and icons use OrangeDark, which meets WCAG AA.
 val Orange = Color(0xFFDB6637)          // continents and pins in the logo
-val OrangeDark = Color(0xFFB44E22)      // pressed / high emphasis orange
+val OrangeDark = Color(0xFFA8461C)      // primary: 5.9:1 under white, 5.1:1 on cream
 val OrangeContainer = Color(0xFFF9DFD0) // light orange tint (chips, indicators)
 val Amber = Color(0xFFEFA741)           // paper plane
 val Navy = Color(0xFF243A4F)            // wordmark and outlines: text color
@@ -20,8 +23,21 @@ val Maroon = Color(0xFFB0545B)          // red pins in the logo
 val Cream = Color(0xFFF5EFDF)           // logo background
 val WarmWhite = Color(0xFFFFFCF4)       // cards on top of the cream background
 
+// Pin colors a trip can take on the map. Each one keeps at least 3:1
+// against white (the ring around every pin) so the pins stay visible.
+val PinPalette = listOf(
+    Color(0xFFDB6637), // orange
+    Color(0xFF688DAA), // steel blue
+    Color(0xFFB0545B), // maroon
+    Color(0xFF4E8A5B), // green
+    Color(0xFF7B5EA7), // purple
+    Color(0xFF2C7F86), // teal
+    Color(0xFF5B6FB5), // indigo
+    Color(0xFF243A4F)  // navy
+)
+
 // Text and lines
-val TextMuted = Color(0xFF6B7A88)
+val TextMuted = Color(0xFF5E6C79)       // 4.7:1 on cream (WCAG AA)
 val OutlineWarm = Color(0xFFD9D1BF)
 
 // Dark theme surfaces (deep navy, keeps the same brand feel)
@@ -39,7 +55,7 @@ val PurpleGrey40 = Color(0xFF625b71)
 val Pink40 = Color(0xFF7D5260)
 
 // ---------------------------------------------------------------------------
-// Alternative palette contributed by Nicolás (develop, 0c45c76).
+// Alternative palette contributed by Niko (develop, 0c45c76).
 // Kept so the team can pick one canonical palette later; the scheme that is
 // actually applied in Theme.kt is the logo palette above, which all the
 // screens and mockups were designed against. Swapping is a one-file change.
