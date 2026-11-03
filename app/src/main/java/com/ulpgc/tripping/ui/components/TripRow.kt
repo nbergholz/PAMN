@@ -1,4 +1,4 @@
-package com.example.pamn.ui.components
+package com.ulpgc.tripping.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,10 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.pamn.data.model.Trip
-import com.example.pamn.data.model.allPhotos
-import com.example.pamn.data.model.placesLabel
-import com.example.pamn.data.model.startDate
+import com.ulpgc.tripping.data.model.Trip
+import com.ulpgc.tripping.data.model.allPhotos
+import com.ulpgc.tripping.data.model.placesLabel
+import com.ulpgc.tripping.data.model.startDate
 
 /**
  * Compact trip row for the list of a profile (mockup: name on the left,

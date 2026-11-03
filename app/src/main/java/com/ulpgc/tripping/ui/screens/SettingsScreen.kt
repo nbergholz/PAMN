@@ -1,4 +1,4 @@
-package com.example.pamn.ui.screens
+package com.ulpgc.tripping.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,11 +35,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.pamn.data.SampleData
-import com.example.pamn.data.model.PasswordChangeError
-import com.example.pamn.data.model.ProfileEditError
-import com.example.pamn.data.model.User
-import com.example.pamn.ui.theme.PAMNTheme
+import com.ulpgc.tripping.data.SampleData
+import com.ulpgc.tripping.data.model.PasswordChangeError
+import com.ulpgc.tripping.data.model.ProfileEditError
+import com.ulpgc.tripping.data.model.User
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
  * Settings screen, opened with the gear icon on your own profile.

@@ -1,4 +1,4 @@
-package com.example.pamn
+package com.ulpgc.tripping
 
 import android.net.Uri
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -28,17 +28,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.pamn.ui.screens.AddEntryScreen
-import com.example.pamn.ui.screens.EditTripScreen
-import com.example.pamn.ui.screens.ExploreScreen
-import com.example.pamn.ui.screens.LoginScreen
-import com.example.pamn.ui.screens.MapScreen
-import com.example.pamn.ui.screens.ProfileScreen
-import com.example.pamn.ui.screens.RegisterScreen
-import com.example.pamn.ui.screens.SettingsScreen
-import com.example.pamn.ui.screens.TripDetailScreen
-import com.example.pamn.ui.viewmodel.AppViewModel
-import com.example.pamn.ui.viewmodel.AuthViewModel
+import com.ulpgc.tripping.ui.screens.AddEntryScreen
+import com.ulpgc.tripping.ui.screens.EditTripScreen
+import com.ulpgc.tripping.ui.screens.ExploreScreen
+import com.ulpgc.tripping.ui.screens.LoginScreen
+import com.ulpgc.tripping.ui.screens.MapScreen
+import com.ulpgc.tripping.ui.screens.ProfileScreen
+import com.ulpgc.tripping.ui.screens.RegisterScreen
+import com.ulpgc.tripping.ui.screens.SettingsScreen
+import com.ulpgc.tripping.ui.screens.TripDetailScreen
+import com.ulpgc.tripping.ui.viewmodel.AppViewModel
+import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
 
 /** Navigation routes of the app. */
 object Routes {

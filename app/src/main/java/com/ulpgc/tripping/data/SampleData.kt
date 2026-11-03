@@ -1,10 +1,10 @@
-package com.example.pamn.data
+package com.ulpgc.tripping.data
 
-import com.example.pamn.data.model.AppUiState
-import com.example.pamn.data.model.Trip
-import com.example.pamn.data.model.TripPhoto
-import com.example.pamn.data.model.TripPlace
-import com.example.pamn.data.model.User
+import com.ulpgc.tripping.data.model.AppUiState
+import com.ulpgc.tripping.data.model.Trip
+import com.ulpgc.tripping.data.model.TripPhoto
+import com.ulpgc.tripping.data.model.TripPlace
+import com.ulpgc.tripping.data.model.User
 
 /**
  * Sample data used to lay out the Explore and Profile screens.

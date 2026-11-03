@@ -1,4 +1,4 @@
-package com.example.pamn.data.model
+package com.ulpgc.tripping.data.model
 
 /** Possible problems with a single field of the Login / Register forms. */
 enum class AuthFieldError { REQUIRED, INVALID_EMAIL, USERNAME_HAS_SPACES, PASSWORD_TOO_SHORT, PASSWORD_MISMATCH }
@@ -24,7 +24,7 @@ data class RegisterErrors(
 }
 
 /**
- * State exposed by [com.example.pamn.ui.viewmodel.AuthViewModel].
+ * State exposed by [com.ulpgc.tripping.ui.viewmodel.AuthViewModel].
  *
  * @param isLoggedIn whether a user is signed in. Kept in memory only until
  * Firebase Auth is connected, so the Login screen shows on every app start.

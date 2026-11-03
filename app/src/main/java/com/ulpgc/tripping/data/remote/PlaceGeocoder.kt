@@ -1,4 +1,4 @@
-package com.example.pamn.data.remote
+package com.ulpgc.tripping.data.remote
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

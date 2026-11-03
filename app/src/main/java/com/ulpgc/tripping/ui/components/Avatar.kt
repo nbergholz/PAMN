@@ -1,4 +1,4 @@
-package com.example.pamn.ui.components
+package com.ulpgc.tripping.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,10 +15,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.pamn.ui.theme.Amber
-import com.example.pamn.ui.theme.Maroon
-import com.example.pamn.ui.theme.Orange
-import com.example.pamn.ui.theme.SteelBlue
+import com.ulpgc.tripping.ui.theme.Amber
+import com.ulpgc.tripping.ui.theme.Maroon
+import com.ulpgc.tripping.ui.theme.Orange
+import com.ulpgc.tripping.ui.theme.SteelBlue
 
 private val avatarColors = listOf(Orange, SteelBlue, Amber, Maroon)
 

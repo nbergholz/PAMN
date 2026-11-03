@@ -1,4 +1,4 @@
-package com.example.pamn.ui.components
+package com.ulpgc.tripping.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,12 +34,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.pamn.data.model.Trip
-import com.example.pamn.data.model.TripPhoto
-import com.example.pamn.data.model.User
-import com.example.pamn.data.model.allPhotos
-import com.example.pamn.data.model.placesLabel
-import com.example.pamn.data.model.startDate
+import com.ulpgc.tripping.data.model.Trip
+import com.ulpgc.tripping.data.model.TripPhoto
+import com.ulpgc.tripping.data.model.User
+import com.ulpgc.tripping.data.model.allPhotos
+import com.ulpgc.tripping.data.model.placesLabel
+import com.ulpgc.tripping.data.model.startDate
 
 /**
  * Rounded photo thumbnail. Shows a warm placeholder background while the

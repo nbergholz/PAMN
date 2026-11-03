@@ -1,8 +1,8 @@
-package com.example.pamn
+package com.ulpgc.tripping
 
-import com.example.pamn.data.model.GeoBounds
-import com.example.pamn.data.model.PlaceKind
-import com.example.pamn.data.remote.parsePhotonResponse
+import com.ulpgc.tripping.data.model.GeoBounds
+import com.ulpgc.tripping.data.model.PlaceKind
+import com.ulpgc.tripping.data.remote.parsePhotonResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

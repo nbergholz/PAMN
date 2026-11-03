@@ -1,4 +1,4 @@
-package com.example.pamn.ui.components
+package com.ulpgc.tripping.ui.components
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,8 +27,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.example.pamn.data.model.AuthFieldError
-import com.example.pamn.ui.viewmodel.AuthViewModel
+import com.ulpgc.tripping.data.model.AuthFieldError
+import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
 
 /** Rounded corners of the auth text fields (the pill shape of the sketch). */
 private val AuthFieldShape = RoundedCornerShape(28.dp)

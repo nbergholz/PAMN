@@ -1,4 +1,4 @@
-package com.example.pamn.ui.screens
+package com.ulpgc.tripping.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -44,12 +44,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.pamn.data.SampleData
-import com.example.pamn.data.model.Trip
-import com.example.pamn.data.model.TripPhoto
-import com.example.pamn.data.model.TripPlace
-import com.example.pamn.ui.components.PhotoThumb
-import com.example.pamn.ui.theme.PAMNTheme
+import com.ulpgc.tripping.data.SampleData
+import com.ulpgc.tripping.data.model.Trip
+import com.ulpgc.tripping.data.model.TripPhoto
+import com.ulpgc.tripping.data.model.TripPlace
+import com.ulpgc.tripping.ui.components.PhotoThumb
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
  * Editor of a trip, opened from the pencil icon next to each trip of your

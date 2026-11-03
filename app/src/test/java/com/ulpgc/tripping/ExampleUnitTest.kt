@@ -1,4 +1,4 @@
-package com.example.pamn
+package com.ulpgc.tripping
 
 import org.junit.Test
 

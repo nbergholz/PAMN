@@ -21,13 +21,13 @@ if (isPathTooLong) {
 // -----------------------------------------------------------------------------
 
 android {
-    namespace = "com.example.pamn"
+    namespace = "com.ulpgc.tripping"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.pamn"
+        applicationId = "com.ulpgc.tripping"
         minSdk = 24
         targetSdk = 37
         versionCode = 1

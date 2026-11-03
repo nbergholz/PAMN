@@ -1,4 +1,4 @@
-package com.example.pamn.ui.theme
+package com.ulpgc.tripping.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

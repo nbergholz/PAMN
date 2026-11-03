@@ -1,4 +1,4 @@
-package com.example.pamn.data.model
+package com.ulpgc.tripping.data.model
 
 /** User of the social network. */
 data class User(
@@ -128,7 +128,7 @@ enum class ProfileEditError { EMPTY_USERNAME, USERNAME_TAKEN, INVALID_EMAIL }
 enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH }
 
 /**
- * Global UI state exposed by [com.example.pamn.ui.viewmodel.AppViewModel].
+ * Global UI state exposed by [com.ulpgc.tripping.ui.viewmodel.AppViewModel].
  *
  * @param query current text of the search bar in the Explore tab.
  * @param mapSelection pin selection of the Map tab.

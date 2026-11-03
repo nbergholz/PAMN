@@ -1,15 +1,15 @@
-package com.example.pamn
+package com.ulpgc.tripping
 
-import com.example.pamn.data.model.GeoBounds
-import com.example.pamn.data.model.MapSelection
-import com.example.pamn.data.model.PlaceKind
-import com.example.pamn.data.model.PasswordChangeError
-import com.example.pamn.data.model.ProfileEditError
-import com.example.pamn.data.model.TripPlace
-import com.example.pamn.data.model.TripPhoto
-import com.example.pamn.data.model.startDate
-import com.example.pamn.data.remote.PlaceResult
-import com.example.pamn.ui.viewmodel.AppViewModel
+import com.ulpgc.tripping.data.model.GeoBounds
+import com.ulpgc.tripping.data.model.MapSelection
+import com.ulpgc.tripping.data.model.PlaceKind
+import com.ulpgc.tripping.data.model.PasswordChangeError
+import com.ulpgc.tripping.data.model.ProfileEditError
+import com.ulpgc.tripping.data.model.TripPlace
+import com.ulpgc.tripping.data.model.TripPhoto
+import com.ulpgc.tripping.data.model.startDate
+import com.ulpgc.tripping.data.remote.PlaceResult
+import com.ulpgc.tripping.ui.viewmodel.AppViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

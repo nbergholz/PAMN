@@ -1,4 +1,4 @@
-package com.example.pamn.ui.screens
+package com.ulpgc.tripping.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,11 +34,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.pamn.data.model.LoginErrors
-import com.example.pamn.ui.components.AuthSwitchLink
-import com.example.pamn.ui.components.AuthTextField
-import com.example.pamn.ui.components.PasswordField
-import com.example.pamn.ui.theme.PAMNTheme
+import com.ulpgc.tripping.data.model.LoginErrors
+import com.ulpgc.tripping.ui.components.AuthSwitchLink
+import com.ulpgc.tripping.ui.components.AuthTextField
+import com.ulpgc.tripping.ui.components.PasswordField
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 import kotlinx.coroutines.launch
 
 /**

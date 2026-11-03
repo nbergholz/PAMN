@@ -1,10 +1,10 @@
-package com.example.pamn.ui.viewmodel
+package com.ulpgc.tripping.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
-import com.example.pamn.data.model.AuthFieldError
-import com.example.pamn.data.model.AuthUiState
-import com.example.pamn.data.model.LoginErrors
-import com.example.pamn.data.model.RegisterErrors
+import com.ulpgc.tripping.data.model.AuthFieldError
+import com.ulpgc.tripping.data.model.AuthUiState
+import com.ulpgc.tripping.data.model.LoginErrors
+import com.ulpgc.tripping.data.model.RegisterErrors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

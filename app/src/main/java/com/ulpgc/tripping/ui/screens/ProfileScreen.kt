@@ -1,4 +1,4 @@
-package com.example.pamn.ui.screens
+package com.ulpgc.tripping.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,14 +40,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.pamn.data.SampleData
-import com.example.pamn.data.model.Trip
-import com.example.pamn.data.model.User
-import com.example.pamn.ui.components.Avatar
-import com.example.pamn.ui.components.EmptyState
-import com.example.pamn.ui.components.TripRow
-import com.example.pamn.ui.components.UserRow
-import com.example.pamn.ui.theme.PAMNTheme
+import com.ulpgc.tripping.data.SampleData
+import com.ulpgc.tripping.data.model.Trip
+import com.ulpgc.tripping.data.model.User
+import com.ulpgc.tripping.ui.components.Avatar
+import com.ulpgc.tripping.ui.components.EmptyState
+import com.ulpgc.tripping.ui.components.TripRow
+import com.ulpgc.tripping.ui.components.UserRow
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
  * Profile screen (mockup page 3), used both for the logged-in user and for

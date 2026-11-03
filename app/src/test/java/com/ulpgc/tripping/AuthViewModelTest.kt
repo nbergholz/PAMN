@@ -1,9 +1,9 @@
-package com.example.pamn
+package com.ulpgc.tripping
 
-import com.example.pamn.data.model.AuthFieldError
-import com.example.pamn.data.model.LoginErrors
-import com.example.pamn.data.model.RegisterErrors
-import com.example.pamn.ui.viewmodel.AuthViewModel
+import com.ulpgc.tripping.data.model.AuthFieldError
+import com.ulpgc.tripping.data.model.LoginErrors
+import com.ulpgc.tripping.data.model.RegisterErrors
+import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

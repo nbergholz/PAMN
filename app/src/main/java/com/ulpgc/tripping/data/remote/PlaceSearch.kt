@@ -1,7 +1,7 @@
-package com.example.pamn.data.remote
+package com.ulpgc.tripping.data.remote
 
-import com.example.pamn.data.model.GeoBounds
-import com.example.pamn.data.model.PlaceKind
+import com.ulpgc.tripping.data.model.GeoBounds
+import com.ulpgc.tripping.data.model.PlaceKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
