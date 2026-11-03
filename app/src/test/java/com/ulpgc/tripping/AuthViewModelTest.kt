@@ -1,23 +1,70 @@
 package com.ulpgc.tripping
 
+import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.AuthFieldError
 import com.ulpgc.tripping.data.model.LoginErrors
 import com.ulpgc.tripping.data.model.RegisterErrors
+import com.ulpgc.tripping.data.remote.AuthRepository
 import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 /** Unit tests for [AuthViewModel], the ViewModel of Login and Register. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AuthViewModelTest {
 
+    /** In-memory [AuthRepository]: answers with [error] and records the calls. */
+    private class FakeAuthRepository(var error: AuthError? = null) : AuthRepository {
+        override var isSignedIn = false
+        var signInCalls = 0
+        var lastRegister: List<String>? = null
+
+        override suspend fun signIn(identifier: String, password: String): AuthError? {
+            signInCalls++
+            if (error == null) isSignedIn = true
+            return error
+        }
+
+        override suspend fun register(
+            fullName: String,
+            username: String,
+            email: String,
+            password: String
+        ): AuthError? {
+            lastRegister = listOf(fullName, username, email, password)
+            if (error == null) isSignedIn = true
+            return error
+        }
+
+        override fun signOut() {
+            isSignedIn = false
+        }
+    }
+
+    private lateinit var repository: FakeAuthRepository
     private lateinit var viewModel: AuthViewModel
 
     @Before
     fun setUp() {
-        viewModel = AuthViewModel()
+        // viewModelScope runs on Main; Unconfined runs the fake calls at once.
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        repository = FakeAuthRepository()
+        viewModel = AuthViewModel(repository)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
     }
 
     @Test
@@ -26,16 +73,44 @@ class AuthViewModelTest {
     }
 
     @Test
-    fun `login with empty fields reports required and stays logged out`() {
+    fun `a remembered session starts logged in`() {
+        repository.isSignedIn = true
+        assertTrue(AuthViewModel(repository).uiState.value.isLoggedIn)
+    }
+
+    @Test
+    fun `login with empty fields reports required and sends nothing`() {
         val errors = viewModel.login(" ", "")
         assertEquals(LoginErrors(AuthFieldError.REQUIRED, AuthFieldError.REQUIRED), errors)
+        assertEquals(0, repository.signInCalls)
         assertFalse(viewModel.uiState.value.isLoggedIn)
     }
 
     @Test
     fun `login with filled fields logs in`() {
         assertTrue(viewModel.login("nicolas", "secret").isValid)
-        assertTrue(viewModel.uiState.value.isLoggedIn)
+        val state = viewModel.uiState.value
+        assertTrue(state.isLoggedIn)
+        assertFalse(state.isLoading)
+        assertNull(state.error)
+    }
+
+    @Test
+    fun `rejected login shows the error and stays logged out`() {
+        repository.error = AuthError.WRONG_CREDENTIALS
+        assertTrue(viewModel.login("nicolas", "wrong").isValid)
+        val state = viewModel.uiState.value
+        assertFalse(state.isLoggedIn)
+        assertFalse(state.isLoading)
+        assertEquals(AuthError.WRONG_CREDENTIALS, state.error)
+    }
+
+    @Test
+    fun `clearError hides the error`() {
+        repository.error = AuthError.NETWORK
+        viewModel.login("nicolas", "secret")
+        viewModel.clearError()
+        assertNull(viewModel.uiState.value.error)
     }
 
     @Test
@@ -51,16 +126,26 @@ class AuthViewModelTest {
             ),
             errors
         )
+        assertNull(repository.lastRegister)
         assertFalse(viewModel.uiState.value.isLoggedIn)
     }
 
     @Test
-    fun `register with valid data logs in`() {
+    fun `register with valid data sends trimmed values and logs in`() {
         val errors = viewModel.register(
             "Ana Pérez", " ana ", "ana@example.com ", "password1", "password1"
         )
         assertTrue(errors.isValid)
+        assertEquals(listOf("Ana Pérez", "ana", "ana@example.com", "password1"), repository.lastRegister)
         assertTrue(viewModel.uiState.value.isLoggedIn)
+    }
+
+    @Test
+    fun `register with a taken username shows the error`() {
+        repository.error = AuthError.USERNAME_TAKEN
+        viewModel.register("Ana Pérez", "ana", "ana@example.com", "password1", "password1")
+        assertEquals(AuthError.USERNAME_TAKEN, viewModel.uiState.value.error)
+        assertFalse(viewModel.uiState.value.isLoggedIn)
     }
 
     @Test
@@ -68,5 +153,6 @@ class AuthViewModelTest {
         viewModel.login("nicolas", "secret")
         viewModel.logout()
         assertFalse(viewModel.uiState.value.isLoggedIn)
+        assertFalse(repository.isSignedIn)
     }
 }

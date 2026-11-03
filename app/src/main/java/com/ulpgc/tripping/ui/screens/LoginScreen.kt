@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -34,7 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.LoginErrors
+import com.ulpgc.tripping.ui.components.AuthErrorMessage
+import com.ulpgc.tripping.ui.components.AuthSubmitButton
 import com.ulpgc.tripping.ui.components.AuthSwitchLink
 import com.ulpgc.tripping.ui.components.AuthTextField
 import com.ulpgc.tripping.ui.components.PasswordField
@@ -48,11 +50,15 @@ import kotlinx.coroutines.launch
  * a hint for now; the reset e-mail comes with Firebase Auth.
  *
  * The screen is stateless towards the app: [onLogin] validates the form
- * (ViewModel) and returns the field errors to show.
+ * (ViewModel) and returns the field errors to show. When the form is valid
+ * the request runs in the background: [isLoading] while it is running, then
+ * [error] if Firebase rejected it.
  */
 @Composable
 fun LoginScreen(
     onLogin: (String, String) -> LoginErrors,
+    isLoading: Boolean,
+    error: AuthError?,
     onRegisterClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -109,10 +115,9 @@ fun LoginScreen(
                 onImeAction = submit
             )
 
+            AuthErrorMessage(error)
             Spacer(modifier = Modifier.height(8.dp))
-            Button(onClick = submit, modifier = Modifier.fillMaxWidth()) {
-                Text("Log in")
-            }
+            AuthSubmitButton(text = "Log in", isLoading = isLoading, onClick = submit)
 
             TextButton(
                 onClick = {
@@ -146,6 +151,11 @@ fun LoginScreen(
 @Composable
 private fun LoginScreenPreview() {
     PAMNTheme {
-        LoginScreen(onLogin = { _, _ -> LoginErrors() }, onRegisterClick = {})
+        LoginScreen(
+            onLogin = { _, _ -> LoginErrors() },
+            isLoading = false,
+            error = null,
+            onRegisterClick = {}
+        )
     }
 }

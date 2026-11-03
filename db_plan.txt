@@ -1,0 +1,35 @@
+users
+{
+    u_id
+    realname
+    username: str
+    e-mail: str
+    password: str (encrypted)
+    is_private: bool
+    trips: [t_id1, ... ]
+    followers: [u_id1, ...]
+    follows: [u_id2, ..]
+}
+
+trips
+{
+    t_id
+    stops: [s_id1, ..]
+    likes: int
+}
+
+stops
+{
+    s_id
+    latitude:
+    longitude:
+    date: date
+    foto: [f_id, ..]
+    description: str
+}
+
+fotos
+{
+    view: blob
+    description: str
+}

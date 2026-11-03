@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +29,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.RegisterErrors
+import com.ulpgc.tripping.ui.components.AuthErrorMessage
+import com.ulpgc.tripping.ui.components.AuthSubmitButton
 import com.ulpgc.tripping.ui.components.AuthSwitchLink
 import com.ulpgc.tripping.ui.components.AuthTextField
 import com.ulpgc.tripping.ui.components.PasswordField
@@ -42,11 +44,14 @@ import com.ulpgc.tripping.ui.theme.PAMNTheme
  *
  * Fields: name + surname, username, e-mail, password and its repetition.
  * [onRegister] validates the form (ViewModel) and returns the field errors
- * to show; the unique username check comes with Firestore.
+ * to show. A valid form is sent in the background: [isLoading] while it is
+ * running, then [error] if Firebase rejected it (e.g. username taken).
  */
 @Composable
 fun RegisterScreen(
     onRegister: (fullName: String, username: String, email: String, password: String, repeatPassword: String) -> RegisterErrors,
+    isLoading: Boolean,
+    error: AuthError?,
     onLoginClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -134,10 +139,9 @@ fun RegisterScreen(
             onImeAction = submit
         )
 
+        AuthErrorMessage(error)
         Spacer(modifier = Modifier.height(8.dp))
-        Button(onClick = submit, modifier = Modifier.fillMaxWidth()) {
-            Text("Create account")
-        }
+        AuthSubmitButton(text = "Create account", isLoading = isLoading, onClick = submit)
 
         AuthSwitchLink(
             prompt = "Already have an account?",
@@ -154,6 +158,8 @@ private fun RegisterScreenPreview() {
     PAMNTheme {
         RegisterScreen(
             onRegister = { _, _, _, _, _ -> RegisterErrors() },
+            isLoading = false,
+            error = null,
             onLoginClick = {}
         )
     }

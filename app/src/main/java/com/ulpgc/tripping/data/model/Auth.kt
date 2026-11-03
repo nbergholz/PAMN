@@ -23,12 +23,19 @@ data class RegisterErrors(
         get() = listOf(fullName, username, email, password, repeatPassword).all { it == null }
 }
 
+/** Why a sign in / sign up was rejected by Firebase. */
+enum class AuthError { WRONG_CREDENTIALS, EMAIL_TAKEN, USERNAME_TAKEN, NETWORK, UNKNOWN }
+
 /**
  * State exposed by [com.ulpgc.tripping.ui.viewmodel.AuthViewModel].
  *
- * @param isLoggedIn whether a user is signed in. Kept in memory only until
- * Firebase Auth is connected, so the Login screen shows on every app start.
+ * @param isLoggedIn whether a user is signed in. Firebase Auth keeps the
+ * session, so it is already true on app start after a previous login.
+ * @param isLoading whether a sign in / sign up request is running.
+ * @param error why the last request failed, null if it did not.
  */
 data class AuthUiState(
-    val isLoggedIn: Boolean = false
+    val isLoggedIn: Boolean = false,
+    val isLoading: Boolean = false,
+    val error: AuthError? = null
 )
