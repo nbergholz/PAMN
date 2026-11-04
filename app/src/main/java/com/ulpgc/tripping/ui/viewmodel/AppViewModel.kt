@@ -1,7 +1,7 @@
 package com.ulpgc.tripping.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
-import com.ulpgc.tripping.data.SampleData
+import androidx.lifecycle.viewModelScope
 import com.ulpgc.tripping.data.model.AppUiState
 import com.ulpgc.tripping.data.model.MapSelection
 import com.ulpgc.tripping.data.model.PasswordChangeError
@@ -10,31 +10,38 @@ import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.User
+import com.ulpgc.tripping.data.remote.AppDataRepository
+import com.ulpgc.tripping.data.remote.FirebaseAppDataRepository
 import com.ulpgc.tripping.data.remote.NominatimGeocoder
-import com.ulpgc.tripping.data.remote.PhotonPlaceSearch
 import com.ulpgc.tripping.data.remote.PlaceGeocoder
 import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.PlaceSearch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.ulpgc.tripping.data.remote.PhotonPlaceSearch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * ViewModel shared by the Explore, Map and Profile screens (MVVM).
  *
  * It holds the whole UI state in a single [StateFlow] and exposes
  * intent-style actions so the composables stay stateless and previewable.
+ * The users and trips behind that state come from the [AppDataRepository]
+ * (Firestore in the app, a fake in the unit tests) and are loaded with
+ * [load].
  */
 class AppViewModel(
+    private val repository: AppDataRepository = FirebaseAppDataRepository(),
     private val geocoder: PlaceGeocoder = NominatimGeocoder(),
     private val placeSearch: PlaceSearch = PhotonPlaceSearch()
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SampleData.initialState())
+    private val _uiState = MutableStateFlow(
+        AppUiState(currentUserId = repository.currentUserId ?: "", users = emptyList(), trips = emptyList())
+    )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     // --- Lookups ---
@@ -82,6 +89,7 @@ class AppViewModel(
                 }
             )
         }
+        persistTrip(tripId)
     }
 
     /**
@@ -111,6 +119,7 @@ class AppViewModel(
                 }
             )
         }
+        persistTrip(tripId)
     }
 
     /** Removes a trip from the feed and from the profile of its author. */
@@ -124,6 +133,15 @@ class AppViewModel(
                     state.mapSelection
                 }
             )
+        }
+        viewModelScope.launch {
+            try {
+                repository.deleteTrip(tripId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Best effort: the local state was already updated.
+            }
         }
     }
 
@@ -176,20 +194,21 @@ class AppViewModel(
      */
     fun createTrip(name: String, pinColorHex: String, firstPlace: TripPlace): String {
         val tripId = "t_${System.currentTimeMillis()}"
+        val trip = Trip(
+            id = tripId,
+            name = name.trim(),
+            places = listOf(firstPlace),
+            authorId = _uiState.value.currentUserId,
+            createdAt = System.currentTimeMillis(),
+            pinColorHex = pinColorHex
+        )
         _uiState.update { state ->
-            val trip = Trip(
-                id = tripId,
-                name = name.trim(),
-                places = listOf(firstPlace),
-                authorId = state.currentUserId,
-                time = currentTime(),
-                pinColorHex = pinColorHex
-            )
             state.copy(
                 trips = listOf(trip) + state.trips,
                 mapSelection = MapSelection.EntrySelected(tripId, 0)
             )
         }
+        persistTrip(tripId)
         return tripId
     }
 
@@ -200,20 +219,18 @@ class AppViewModel(
     fun addPlaceToTrip(tripId: String, place: TripPlace) {
         _uiState.update { state ->
             val trip = state.trips.find { it.id == tripId } ?: return@update state
-            val updated = trip.copy(places = trip.places + place, time = currentTime())
+            val updated = trip.copy(places = trip.places + place, createdAt = System.currentTimeMillis())
             state.copy(
                 trips = listOf(updated) + state.trips.filterNot { it.id == tripId },
                 mapSelection = MapSelection.EntrySelected(tripId, updated.places.lastIndex)
             )
         }
+        persistTrip(tripId)
     }
-
-    private fun currentTime(): String =
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
     /** True when the logged-in user liked the trip. */
     fun hasLiked(trip: Trip): Boolean =
-        trip.likedBy.contains(uiState.value.currentUserId)
+        trip.likedBy.contains(_uiState.value.currentUserId)
 
     /** Adds or removes the like of the logged-in user on a trip. */
     fun toggleLike(tripId: String) {
@@ -235,6 +252,7 @@ class AppViewModel(
                 }
             )
         }
+        persistTrip(tripId)
     }
 
     /**
@@ -278,11 +296,13 @@ class AppViewModel(
         if (state.users.any { it.id != state.currentUserId && it.username.equals(name, true) }) {
             return ProfileEditError.USERNAME_TAKEN
         }
+        val me = state.users.find { it.id == state.currentUserId }
+        if (me == null) return null
+        persistUser(me.copy(username = name, email = mail))
         _uiState.update { s ->
             s.copy(
                 users = s.users.map { user ->
-                    if (user.id == s.currentUserId) user.copy(username = name, email = mail)
-                    else user
+                    if (user.id == s.currentUserId) user.copy(username = name, email = mail) else user
                 }
             )
         }
@@ -306,32 +326,43 @@ class AppViewModel(
      * requesters start following the logged-in user.
      */
     fun setProfilePrivate(isPrivate: Boolean) {
+        val me = _uiState.value.users.find { it.id == _uiState.value.currentUserId } ?: return
+        val requesterIds = me.pendingFollowerRequestIds
         _uiState.update { s ->
-            val me = s.users.find { it.id == s.currentUserId } ?: return@update s
-            if (me.isPrivate == isPrivate) return@update s
+            val meUser = s.users.find { it.id == s.currentUserId } ?: return@update s
+            if (meUser.isPrivate == isPrivate) return@update s
             if (isPrivate) {
                 s.copy(
                     users = s.users.map { user ->
-                        if (user.id == me.id) user.copy(isPrivate = true) else user
+                        if (user.id == meUser.id) user.copy(isPrivate = true) else user
                     }
                 )
             } else {
-                val requesters = me.pendingFollowerRequestIds
                 s.copy(
                     users = s.users.map { user ->
                         when {
-                            user.id == me.id -> user.copy(
+                            user.id == meUser.id -> user.copy(
                                 isPrivate = false,
                                 pendingFollowerRequestIds = emptyList(),
-                                followerIds = (user.followerIds + requesters).distinct()
+                                followerIds = (user.followerIds + requesterIds).distinct()
                             )
-                            requesters.contains(user.id) -> user.copy(
-                                followingIds = (user.followingIds + me.id).distinct()
+                            requesterIds.contains(user.id) -> user.copy(
+                                followingIds = (user.followingIds + meUser.id).distinct()
                             )
                             else -> user
                         }
                     }
                 )
+            }
+        }
+        val meAfter = _uiState.value.users.find { it.id == _uiState.value.currentUserId } ?: return
+        persistUser(meAfter)
+        if (!isPrivate) {
+            // Going public accepts every pending request, so the requesters
+            // also start following the logged-in user and must be persisted.
+            val requesterIds = me.pendingFollowerRequestIds
+            requesterIds.forEach { id ->
+                _uiState.value.users.firstOrNull { it.id == id }?.let { persistUser(it) }
             }
         }
     }
@@ -356,6 +387,7 @@ class AppViewModel(
         _uiState.update { s ->
             s.copy(users = s.users.map { if (it.id == id) transform(it) else it })
         }
+        _uiState.value.users.firstOrNull { it.id == id }?.let { persistUser(it) }
     }
 
     fun isFollowing(targetId: String): Boolean {
@@ -391,7 +423,7 @@ class AppViewModel(
             return
         }
         updateUser(meId) { it.copy(followingIds = me.followingIds + targetId) }
-        updateUser(targetId) { it.copy(followerIds = target.followerIds + meId) }
+        updateUser(targetId) { it.copy(followerIds = it.followerIds + meId) }
     }
 
     /** True while the logged-in user's request on [targetId] waits for an answer. */
@@ -435,6 +467,56 @@ class AppViewModel(
         val meId = _uiState.value.currentUserId
         updateUser(meId) {
             it.copy(pendingFollowerRequestIds = it.pendingFollowerRequestIds - requesterId)
+        }
+    }
+
+    // --- Data loading and persistence ---
+
+    /**
+     * Loads the users and trips from the data repository. Called when the
+     * app enters the main graph, so the screens show the real content of
+     * the database instead of provisional fixtures.
+     */
+    fun load() {
+        viewModelScope.launch {
+            val userId = repository.currentUserId ?: ""
+            val users = repository.loadUsers()
+            val trips = repository.loadTrips()
+            _uiState.update { state ->
+                state.copy(currentUserId = userId, users = users, trips = trips)
+            }
+        }
+    }
+
+    /** Clears the loaded data; the next sign-in loads it again. */
+    fun onSignOut() {
+        _uiState.update { AppUiState(currentUserId = "", users = emptyList(), trips = emptyList()) }
+    }
+
+    /** Sends the trip that was just changed to the data repository. */
+    private fun persistTrip(tripId: String) {
+        viewModelScope.launch {
+            val trip = _uiState.value.trips.find { it.id == tripId } ?: return@launch
+            try {
+                repository.saveTrip(trip)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Best effort: the local state was already updated.
+            }
+        }
+    }
+
+    /** Sends a user change to the data repository. */
+    private fun persistUser(user: User) {
+        viewModelScope.launch {
+            try {
+                repository.saveUser(user)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Best effort: the local state was already updated.
+            }
         }
     }
 }

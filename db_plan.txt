@@ -1,35 +1,63 @@
-users
-{
-    u_id
-    realname
-    username: str
-    e-mail: str
-    password: str (encrypted)
-    is_private: bool
-    trips: [t_id1, ... ]
-    followers: [u_id1, ...]
-    follows: [u_id2, ..]
-}
+# Data layer plan — Firestore
 
-trips
-{
-    t_id
-    stops: [s_id1, ..]
-    likes: int
-}
+## Collections
 
-stops
-{
-    s_id
-    latitude:
-    longitude:
-    date: date
-    foto: [f_id, ..]
-    description: str
-}
+### `users` — one document per Firebase Auth uid
 
-fotos
-{
-    view: blob
-    description: str
-}
+```
+users/{uid}
+- realname: string            (set at register; display name, not shown in the UI yet)
+- username: string            (login identifier, unique per account)
+- email: string               (mirrors the Firebase Auth email; used after a username lookup)
+- avatar_url: string?         (nullable; Firebase Storage later)
+- is_private: bool            (visibility switch, managed from Settings)
+- follower_ids: [uid]         (profiles that follow this user, accepted)
+- following_ids: [uid]        (profiles this user follows, accepted)
+- pending_requests: [uid]     (follow requests waiting for this user's answer)
+- created_at: timestamp       (server time at registration)
+```
+
+The password is **never** stored here: Firebase Auth owns credentials only (see `AuthRepository`).
+
+Trips are not embedded in the user document anymore: they live in their own collection and are
+read through `author_id`.
+
+### `trips` — one document per trip
+
+```
+trips/{tripId}
+- name: string
+- author_id: uid
+- pin_color: string            (hex, e.g. "#DB6637")
+- created_at: timestamp        (timestamp of the first moment; feeds order by last activity, newest first)
+- liked_by: [uid]              (users that liked the trip; add/remove with arrayUnion/arrayRemove)
+- places: [                    (ordered array — index == placeIndex used by the map)
+    {
+      name: string
+      date: string             ("dd/MM/yyyy"; trips can span several days)
+      description: string     (default text of the stop)
+      latitude: double?        (nullable; places without coordinates are not drawn)
+      longitude: double?       (nullable)
+      kind: string             ("LOCALITY" | "REGION" | "COUNTRY")
+      bounds: map?             (south/west/north/east; only for regions/countries)
+      photos: [ { id: string, url: string, description: string } ]   // url = string; bytes later in Firebase Storage
+    }
+]
+```
+
+### Why `places` is an array instead of a subcollection
+
+The map selects a stop by index (`placeIndex`); an ordered array keeps indexes meaningful and reads
+a whole trip in a single document (1 read instead of trip + N stops).
+
+### Photos
+
+`photos[].url` is a string. For now it points to an external URL (picsum while the previews run);
+real uploads will go to Firebase Storage and only keep their download URL here.
+
+## Current limitations
+
+- Firestore rules are open for now (decision pending before release).
+- Data is loaded once per session from Firestore; live listeners between devices are a follow-up.
+- Follow operations touch two user documents; they can be wrapped in a batch write later.
+- Firebase Storage is not used yet; photos arrive as URL strings.

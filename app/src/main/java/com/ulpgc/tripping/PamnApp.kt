@@ -113,11 +113,17 @@ fun PamnApp(
 
     // Login / Register finish asynchronously: once Firebase signed the user
     // in, leave the auth graph for the Map, so Back cannot return to Login.
+    // The data of the session is loaded from Firestore once somebody is in.
     LaunchedEffect(authState.isLoggedIn) {
-        if (authState.isLoggedIn && isAuthScreen) {
-            navController.navigate(Routes.MAP) {
-                popUpTo(Routes.AUTH) { inclusive = true }
+        if (authState.isLoggedIn) {
+            viewModel.load()
+            if (isAuthScreen) {
+                navController.navigate(Routes.MAP) {
+                    popUpTo(Routes.AUTH) { inclusive = true }
+                }
             }
+        } else {
+            viewModel.onSignOut()
         }
     }
 

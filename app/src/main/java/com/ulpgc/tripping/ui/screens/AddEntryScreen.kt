@@ -82,7 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.ulpgc.tripping.data.SampleData
+import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.PlaceKind
 import com.ulpgc.tripping.data.model.Trip
@@ -875,7 +875,7 @@ private fun SearchResultRow(result: PlaceResult, onClick: () -> Unit) {
 private fun AddEntryScreenPreview() {
     PAMNTheme {
         AddEntryScreen(
-            trips = SampleData.trips.take(2),
+            trips = PreviewData.trips.take(2),
             initialTripId = null,
             initialLatitude = 28.1235,
             initialLongitude = -15.4363,

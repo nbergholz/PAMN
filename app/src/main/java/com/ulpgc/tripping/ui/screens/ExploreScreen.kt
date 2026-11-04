@@ -26,7 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.ulpgc.tripping.data.SampleData
+import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.components.EmptyState
@@ -164,8 +164,8 @@ private fun ExploreScreenPreview() {
             query = "",
             onQueryChange = {},
             people = emptyList(),
-            trips = SampleData.trips,
-            users = SampleData.users,
+            trips = PreviewData.trips,
+            users = PreviewData.users,
             currentUserId = "u_daniela",
             onUserClick = {},
             onTripClick = {},
@@ -181,9 +181,9 @@ private fun ExploreScreenSearchingPreview() {
         ExploreScreen(
             query = "d",
             onQueryChange = {},
-            people = SampleData.users.filter { it.username.startsWith("d") },
-            trips = SampleData.trips.filter { it.authorId == "u_daniela" },
-            users = SampleData.users,
+            people = PreviewData.users.filter { it.username.startsWith("d") },
+            trips = PreviewData.trips.filter { it.authorId == "u_daniela" },
+            users = PreviewData.users,
             currentUserId = "u_daniela",
             onUserClick = {},
             onTripClick = {},

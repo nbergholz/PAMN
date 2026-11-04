@@ -1,0 +1,55 @@
+package com.ulpgc.tripping
+
+import com.ulpgc.tripping.data.PreviewData
+import com.ulpgc.tripping.data.model.Trip
+import com.ulpgc.tripping.data.model.User
+import com.ulpgc.tripping.data.remote.AppDataRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+/**
+ * Fake of [AppDataRepository] for the unit tests: it serves the
+ * [PreviewData] fixtures and records the writes.
+ */
+class FakeAppDataRepository : AppDataRepository {
+
+    override val currentUserId: String? = "u_daniela"
+
+    private val users = MutableStateFlow(PreviewData.users)
+    private val trips = MutableStateFlow(PreviewData.trips)
+
+    private val changedUsers = mutableListOf<User>()
+    private val changedTrips = mutableListOf<Trip>()
+    private val deletedTrips = mutableListOf<String>()
+
+    override fun observeUsers(): Flow<List<User>> = users
+
+    override fun observeTrips(): Flow<List<Trip>> = trips
+
+    override suspend fun loadUsers(): List<User> = users.value
+
+    override suspend fun loadTrips(): List<Trip> = trips.value
+
+    override suspend fun saveUser(user: User) {
+        changedUsers.add(user)
+        users.update { list -> list.map { if (it.id == user.id) user else it } }
+    }
+
+    override suspend fun saveTrip(trip: Trip) {
+        changedTrips.add(trip)
+        trips.update { list -> list.map { if (it.id == trip.id) trip else it } }
+    }
+
+    override suspend fun deleteTrip(tripId: String) {
+        deletedTrips.add(tripId)
+        trips.update { list -> list.filterNot { it.id == tripId } }
+    }
+
+    /** Users touched by the writes; handy to assert what was persisted. */
+    fun changedUsers(): List<User> = changedUsers.toList()
+
+    fun changedTrips(): List<Trip> = changedTrips.toList()
+
+    fun deletedTrips(): List<String> = deletedTrips.toList()
+}

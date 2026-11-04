@@ -1,18 +1,19 @@
 package com.ulpgc.tripping.data
 
-import com.ulpgc.tripping.data.model.AppUiState
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.User
+import java.util.Calendar
 
 /**
- * Sample data used to lay out the Explore and Profile screens.
+ * Fixture data for the @Preview composables and the unit tests.
  *
- * This is provisional data for the UI; it will be replaced by Room (local)
- * and Firebase (remote) in the persistence layer.
+ * It never reaches the app runtime: the app loads real users and trips from
+ * Firestore through AppDataRepository, while this object only feeds the
+ * previews and the fakes of the tests.
  */
-object SampleData {
+object PreviewData {
 
     private fun photo(seed: String, description: String = "") =
         TripPhoto(
@@ -20,6 +21,12 @@ object SampleData {
             url = "https://picsum.photos/seed/$seed/600/400",
             description = description
         )
+
+    /** Wall-clock moment of a trip from an hour and a minute. */
+    private fun at(hour: Int, minute: Int): Long = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, minute)
+    }.timeInMillis
 
     /** Latitude and longitude of every sample place, for the map pins. */
     private val coordinates: Map<String, Pair<Double, Double>> = mapOf(
@@ -147,7 +154,7 @@ object SampleData {
                 place("Maspalomas", "14/03/2026", "mp1")
             ),
             authorId = "u_daniela",
-            time = "14:00",
+            createdAt = at(14, 0),
             // nicolas liked the first trip of daniela.
             likedBy = listOf("u_nicolas")
         ),
@@ -160,7 +167,7 @@ object SampleData {
                 place("La Laguna", "03/02/2026", "tl1")
             ),
             authorId = "u_daniela",
-            time = "09:30"
+            createdAt = at(9, 30)
         ),
         Trip(
             id = "t_greece",
@@ -171,7 +178,7 @@ object SampleData {
                 place("Mykonos", "21/01/2026", "my1")
             ),
             authorId = "u_nicolas",
-            time = "14:00",
+            createdAt = at(14, 0),
             likedBy = listOf("u_daniela", "u_lucia", "u_sofia")
         ),
         Trip(
@@ -183,7 +190,7 @@ object SampleData {
                 place("Versailles", "12/12/2025", "ve1")
             ),
             authorId = "u_lucia",
-            time = "18:45",
+            createdAt = at(18, 45),
             likedBy = listOf("u_nicolas", "u_daniela")
         ),
         Trip(
@@ -195,7 +202,7 @@ object SampleData {
                 place("Vatican City", "04/11/2025", "va1")
             ),
             authorId = "u_mark",
-            time = "12:15"
+            createdAt = at(12, 15),
         ),
         Trip(
             id = "t_tokyo",
@@ -206,7 +213,7 @@ object SampleData {
                 place("Hakone", "19/10/2025", "ha1")
             ),
             authorId = "u_sofia",
-            time = "21:05",
+            createdAt = at(21, 5),
             likedBy = listOf("u_daniela", "u_nicolas")
         ),
         Trip(
@@ -218,7 +225,7 @@ object SampleData {
                 place("Nara", "19/12/2025", "na1")
             ),
             authorId = "u_pablo",
-            time = "18:20"
+            createdAt = at(18, 20)
         ),
         Trip(
             id = "t_berlin",
@@ -229,7 +236,7 @@ object SampleData {
                 place("Potsdam", "06/10/2025", "po1")
             ),
             authorId = "u_nicolas",
-            time = "11:00"
+            createdAt = at(11, 0)
         ),
         Trip(
             id = "t_amsterdam",
@@ -240,7 +247,7 @@ object SampleData {
                 place("Utrecht", "21/01/2026", "ut1")
             ),
             authorId = "u_lucia",
-            time = "16:40"
+            createdAt = at(16, 40)
         ),
         Trip(
             id = "t_santorini",
@@ -251,17 +258,10 @@ object SampleData {
                 place("Fira", "26/09/2025", "fi1")
             ),
             authorId = "u_sofia",
-            time = "07:15"
+            createdAt = at(7, 15)
         )
     )
 
     fun usersByIds(ids: List<String>): List<User> =
         ids.mapNotNull { id -> users.find { it.id == id } }
-
-    fun initialState() = AppUiState(
-        currentUserId = "u_daniela",
-        users = users,
-        trips = trips,
-        query = ""
-    )
 }

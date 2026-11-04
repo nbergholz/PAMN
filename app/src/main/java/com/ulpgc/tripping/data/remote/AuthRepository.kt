@@ -71,9 +71,9 @@ class FirebaseAuthRepository(
                 "username" to username,
                 "email" to email,
                 "is_private" to false,
-                "trips" to emptyList<String>(),
-                "followers" to emptyList<String>(),
-                "follows" to emptyList<String>(),
+                "follower_ids" to emptyList<String>(),
+                "following_ids" to emptyList<String>(),
+                "pending_requests" to emptyList<String>(),
                 "created_at" to FieldValue.serverTimestamp()
             )
         ).await()
