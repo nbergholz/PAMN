@@ -10,11 +10,13 @@ import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.User
+import com.ulpgc.tripping.data.remote.MockProfilePhotoStore
 import com.ulpgc.tripping.data.remote.NominatimGeocoder
 import com.ulpgc.tripping.data.remote.PhotonPlaceSearch
 import com.ulpgc.tripping.data.remote.PlaceGeocoder
 import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.PlaceSearch
+import com.ulpgc.tripping.data.remote.ProfilePhotoStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -31,7 +33,8 @@ import kotlinx.coroutines.flow.update
  */
 class AppViewModel(
     private val geocoder: PlaceGeocoder = NominatimGeocoder(),
-    private val placeSearch: PlaceSearch = PhotonPlaceSearch()
+    private val placeSearch: PlaceSearch = PhotonPlaceSearch(),
+    private val photoStore: ProfilePhotoStore = MockProfilePhotoStore()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SampleData.initialState())
@@ -296,6 +299,22 @@ class AppViewModel(
         if (newPassword != confirm) return PasswordChangeError.MISMATCH
         accountPassword = newPassword
         return null
+    }
+
+    /**
+     * Makes the photo picked at [localUri] the profile photo of the
+     * logged-in user. The [photoStore] saves it first and returns the URL
+     * every other user loads it from.
+     */
+    suspend fun setProfilePhoto(localUri: String) {
+        val meId = _uiState.value.currentUserId
+        val url = photoStore.upload(meId, localUri)
+        updateUser(meId) { it.copy(avatarUrl = url) }
+    }
+
+    /** Removes the profile photo; the avatar shows the initial again. */
+    fun removeProfilePhoto() {
+        updateUser(_uiState.value.currentUserId) { it.copy(avatarUrl = null) }
     }
 
     /**

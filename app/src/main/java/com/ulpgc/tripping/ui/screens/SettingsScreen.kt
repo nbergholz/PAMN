@@ -1,5 +1,8 @@
 package com.ulpgc.tripping.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,6 +26,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,13 +43,15 @@ import com.ulpgc.tripping.data.SampleData
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.User
+import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
  * Settings screen, opened with the gear icon on your own profile.
  *
  * Three sections:
- * - **Edit profile**: username and e-mail, validated by the ViewModel.
+ * - **Edit profile**: profile photo from the gallery (saved at once, can
+ *   be removed), username and e-mail, validated by the ViewModel.
  * - **Change password**: current / new / confirmation, also validated
  *   (mock password, it will be Firebase Auth in the persistence stage).
  * - **Private / public profile**: when private, only your followers can
@@ -62,8 +68,17 @@ fun SettingsScreen(
     onChangePassword: (String, String, String) -> PasswordChangeError?,
     onSetPrivate: (Boolean) -> Unit,
     onLogout: () -> Unit,
+    onPickPhoto: (uri: String) -> Unit,
+    onRemovePhoto: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Photo Picker: no storage permission needed.
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) onPickPhoto(uri.toString())
+    }
+
     var username by rememberSaveable(user.username) { mutableStateOf(user.username) }
     var email by rememberSaveable(user.email) { mutableStateOf(user.email) }
     var profileMessage by rememberSaveable { mutableStateOf("") }
@@ -110,6 +125,36 @@ fun SettingsScreen(
             item(key = "edit-profile") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Edit profile")
+                    // Profile photo: saved right after picking, apart from
+                    // the "Save changes" button of the text fields.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Avatar(username = user.username, size = 72.dp, photoUrl = user.avatarUrl)
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    photoPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                            ) {
+                                Text(if (user.avatarUrl == null) "Choose photo" else "Change photo")
+                            }
+                            if (user.avatarUrl != null) {
+                                TextButton(
+                                    onClick = onRemovePhoto,
+                                    colors = ButtonDefaults.textButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    )
+                                ) {
+                                    Text("Remove photo")
+                                }
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
@@ -294,7 +339,9 @@ private fun SettingsScreenPreview() {
             onUpdateProfile = { _, _ -> null },
             onChangePassword = { _, _, _ -> null },
             onSetPrivate = {},
-            onLogout = {}
+            onLogout = {},
+            onPickPhoto = {},
+            onRemovePhoto = {}
         )
     }
 }

@@ -108,6 +108,7 @@ fun TripCard(
             Avatar(
                 username = author?.username ?: "?",
                 size = 34.dp,
+                photoUrl = author?.avatarUrl,
                 modifier = Modifier.clickable(onClick = onAuthorClick)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -205,6 +206,7 @@ fun TripCard(
             Avatar(
                 username = author?.username ?: "?",
                 size = 34.dp,
+                photoUrl = author?.avatarUrl,
                 modifier = Modifier.clickable(onClick = onAuthorClick)
             )
         }
