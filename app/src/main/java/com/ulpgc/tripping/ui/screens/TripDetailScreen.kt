@@ -127,7 +127,7 @@ fun TripDetailScreen(
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Avatar(username = author?.username ?: "?", size = 40.dp)
+                    Avatar(username = author?.username ?: "?", size = 40.dp, photoUrl = author?.avatarUrl)
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
