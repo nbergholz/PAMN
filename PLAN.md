@@ -23,7 +23,7 @@ The project is initialized in Android Studio and strictly follows the **Model–
 *   **UI Framework:** Jetpack Compose (Material 3)
 *   **Navigation:** Jetpack Navigation Compose (Single-Activity Architecture)
 *   **Asynchronous Programming:** Kotlin Coroutines & Flow (`StateFlow`, `SharedFlow`)
-*   **Dependency Injection:** Dagger Hilt (recommended for managing Firebase & Repository instances)
+*   **Dependency Injection:** Dagger Hilt (recommended for managing Firebase & Repository instances). *Current:* no DI library; ViewModels take their data sources (e.g. `PlaceGeocoder`, `PlaceSearch`, `ProfilePhotoStore`) as constructor parameters with default implementations, so tests can pass fakes.
 *   **Backend & Database:**
     *   *Firebase Authentication:* Email/Password authentication & password reset[cite: 3].
     *   *Firebase Cloud Firestore:* NoSQL document database for Users, Trips, Entries, and Social Graphs[cite: 3].
@@ -34,8 +34,9 @@ The project is initialized in Android Studio and strictly follows the **Model–
 *   **Image Loading:** Coil (`io.coil-kt:coil-compose`) with disk and memory caching enabled.
 
 ### 2.2. Package Structure
+Target structure:
 ```text
-com.example.tripping
+com.ulpgc.tripping
 ├── data
 │   ├── model          # Firestore DTOs (UserDto, TripDto, EntryDto)
 │   ├── repository     # Implementations of repositories (Auth, Trip, User, Feed)
@@ -54,6 +55,21 @@ com.example.tripping
 │   │   └── profile    # Profile screen, Follower/Following lists, Follow requests, Settings
 │   └── theme          # Color.kt, Theme.kt, Type.kt
 └── util               # Constants, ImageCompressor, NetworkResult, UiText
+```
+
+*Current structure:* there is no `domain` layer, repository or `util` package yet. The routes and the bottom bar live in `PamnApp.kt` instead of `ui/navigation`, and all screens sit directly in `ui/screens`.
+```text
+com.ulpgc.tripping
+├── MainActivity.kt, PamnApp.kt   # Single activity, NavHost, routes, bottom bar
+├── data
+│   ├── model          # UI/data models (User, Trip, TripPlace, MapSelection, AppUiState, auth form errors)
+│   ├── remote         # Service interfaces + implementations (Nominatim, Photon, profile photo store)
+│   └── SampleData.kt  # In-memory demo data used until Firestore is connected
+└── ui
+    ├── components     # Avatar, TripCard, TripRow, TripMapView, UserRow, AuthFields
+    ├── screens        # Login, Register, Explore, Map, AddEntry, TripDetail, EditTrip, Profile, Settings
+    ├── theme          # Color.kt, Theme.kt, Type.kt
+    └── viewmodel      # AppViewModel, AuthViewModel
 ```
 
 ---
@@ -157,6 +173,7 @@ Document ID: Auto-generated `tripId`
   "updatedAt": "timestamp (used for chronological feed sorting)"
 }
 ```
+*Open point:* the app already supports likes on trips (in memory: `Trip.likedBy`, a list of user ids). Their Firestore storage is not decided yet (e.g. a `likedBy` array plus `likeCount` on the trip, or a `likes` collection).
 
 ### 4.5. `entries` Collection (Top-level or Subcollection `trips/{tripId}/entries`)
 *Recommendation:* Top-level `entries` collection indexed by `tripId` and `ownerId` so all user pins can be loaded on the Main Map with a single query.
@@ -182,23 +199,23 @@ Document ID: Auto-generated `tripId`
 ## 5. Detailed Feature & Screen Specifications
 
 ### 5.1. Onboarding & Authentication Flow
-1.  **Splash / Session Check:** Check `FirebaseAuth.getInstance().currentUser`.
+1.  **Splash / Session Check:** Check `FirebaseAuth.getInstance().currentUser`. *(Current: the login state is kept in memory by `AuthViewModel`, so the app starts on Login every time; there is no Onboarding screen yet.)*
     *   If logged in -> Navigate directly to **Main Page (Map)**.
     *   If first app launch ever (stored via `DataStorePreferences`) -> Show **Onboarding Screen**.
     *   Otherwise -> Show **Login Screen**.
 2.  **Onboarding Screen:** Single clean screen showcasing the logo[cite: 1], a brief value proposition ("Track your journeys. Share your adventures."), and a "Get Started" CTA button leading to Login/Register.
 3.  **Register Screen[cite: 3]:**
-    *   **Fields:** First Name & Last Name, Username (live or on-submit uniqueness check), E-Mail, Password, Repeat Password[cite: 3].
-    *   **Validation:** Non-empty required fields, valid email format, password match & min length (8 chars), unique username check against Firestore.
+    *   **Fields:** Name and surname (one field), Username (live or on-submit uniqueness check), E-Mail, Password, Repeat Password[cite: 3].
+    *   **Validation:** Non-empty required fields, username without spaces, valid email format, password match & min length (8 chars), unique username check against Firestore. *(Current: client-side checks only; the uniqueness check comes with Firestore.)*
     *   **Actions:** "Create Account" button[cite: 3], "Already have an account? Log in" text link[cite: 3].
 4.  **Login Screen[cite: 3]:**
     *   **Fields:** E-Mail OR Username, Password[cite: 3]. *(Note: If user enters a username, query `usernames/{username}` -> get `uid` -> get `email` from `users/{uid}`, then call `signInWithEmailAndPassword`)*.
-    *   **Actions:** "Log in" button[cite: 3], "Forgot password?" link (triggers Firebase password reset email dialog)[cite: 3], "Don't have an account? Register" link[cite: 3].
+    *   **Actions:** "Log in" button[cite: 3], "Forgot password?" link (triggers Firebase password reset email dialog)[cite: 3], "Don't have an account? Register" link[cite: 3]. *(Current: "Forgot password?" only shows a "not available yet" snackbar.)*
 
 ### 5.2. Global Bottom Navigation Bar
 Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Label**[cite: 2]. Selected tab receives a highlight background pill (`OrangeContainer` pill with `OrangeDark` icon/text)[cite: 2].
-*   **Left Tab:** Icon: Group/People (`Icons.Outlined.Group`) | Label: `"Friends"`[cite: 2].
-*   **Center Tab (Default Start Destination):** Icon: Globe (`Icons.Outlined.Public`) | Label: `"Map"`[cite: 2].
+*   **Left Tab:** Icon: Group/People (`Icons.Filled.Groups`) | Label: `"Friends"`[cite: 2].
+*   **Center Tab (Default Start Destination):** Icon: Globe (`Icons.Filled.Public`) | Label: `"Map"`[cite: 2].
 *   **Right Tab:** Icon: Circular User Profile Picture (fallback to `Icons.Outlined.AccountCircle`) | Label: `"Profile"`[cite: 2].
     *   *Interim:* The current implementation uses a generic person icon (`Icons.Filled.Person`); it is to be replaced by the circular profile picture later.
 
@@ -248,16 +265,18 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   Queries `trips` where `ownerId` is in the user's `following` list OR `ownerId == currentUserId`. (Private profiles are only in the `following` list after an accepted follow request, so no extra visibility filter is needed.)
     *   Sorted chronologically by `updatedAt` descending (newest at the top).
     *   **Chat Bubble Layout[cite: 2]:**
-        *   **Other Users' Trips:** Aligned to the **left** (`Alignment.Start`), styled with a top-left chat tail, `WhiteSurface` background, showing Avatar, Username, Trip Name, 1–2 preview thumbnail images, a 2–3 line text snippet, and timestamp[cite: 2].
-        *   **Own Trips:** Aligned to the **right** (`Alignment.End`), styled with a top-right chat tail, tinted surface background (e.g., soft `SlateBlue` or `MustardYellow` tint), showing Trip Name, 1–2 preview images, text snippet, and timestamp[cite: 2].
-    *   **Interaction:** Tapping any chat bubble navigates to a **Full Trip Detail Screen** showing all entries, full text, full-resolution image carousel, and an interactive mini-map of that trip's pins.
+        *   **Other Users' Trips:** Aligned to the **left** (`Alignment.Start`) with the author's avatar beside the bubble, styled with a pointed chat corner next to the avatar, `WarmWhite` background (`surfaceVariant`), showing Avatar, Username, Trip Name, 1–2 preview thumbnail images, a 2–3 line text snippet, and timestamp[cite: 2].
+        *   **Own Trips:** Aligned to the **right** (`Alignment.End`) with the own avatar on the right, mirrored chat corner, showing Trip Name, 1–2 preview images, text snippet, and timestamp[cite: 2]. *(Current: same `WarmWhite` background as other trips; a tinted background is still open.)*
+        *   **Likes:** Every bubble has a heart button with the like count; tapping it likes/unlikes the trip.
+    *   **Search Results:** While the user types, the feed shows a "People" section (matching usernames) followed by the matching trips.
+    *   **Interaction:** Tapping any chat bubble navigates to a **Full Trip Detail Screen** showing all entries, full text, full-resolution image carousel, and an interactive mini-map of that trip's pins. *(Current: the detail screen shows every place with its date, text and a photo gallery; the mini-map is not built yet. Own trips can be edited and deleted on a separate Edit Trip screen.)*
 
 ### 5.6. Profile Page (Right Tab: `"Profile"`)
 *   **Top Bar:** Displays `@username` and a **Settings Gear Icon** in the top right corner[cite: 2].
 *   **Profile Header (Instagram-style)[cite: 2]:**
-    *   Left: Circular Profile Picture (tappable to change avatar)[cite: 2].
+    *   Left: Circular Profile Picture[cite: 2]. Tapping it enlarges the photo; the photo is chosen, changed or removed in Settings.
     *   Right: Full Name above three stat columns: **Posts (Trips)** | **Followers** | **Following**[cite: 2].
-    *   Tapping **Followers** or **Following** opens a screen with a `LazyColumn` of those users (with Follow/Unfollow buttons).
+    *   Tapping **Followers** or **Following** opens a list of those users; tapping a user opens their profile. *(Current: shown as a dialog, without Follow/Unfollow buttons in the list.)*
     *   *Viewing Other Users' Profiles:* Respects the target user's global `isPrivate` setting. Public profiles show everything to everyone. Private profiles show stats, follower lists and trips only to accepted followers; everyone else sees a lock notice instead.
     *   *Follow Button (other profiles):* Shows `"Follow"`, `"Unfollow"` or `"Requested"`. On a private profile, `"Follow"` sends a follow request; tapping `"Requested"` withdraws it.
     *   *Follow Requests Banner (own profile, private accounts only):* Shows the number of pending requests and opens a list where each request can be accepted or declined.
@@ -266,12 +285,14 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   Each row displays the **Trip Name** on the left (with a small colored dot indicating the trip's pin color) and a **preview thumbnail square/carousel** on the right[cite: 2].
     *   Tapping a row opens the **Full Trip Detail Screen** (with options to edit or delete the trip/entries).
 *   **Settings Screen (via Gear Icon):**
+    *   **Profile:** Choose, change or remove the profile photo (photo picker); edit username (must be unique) and e-mail.
+    *   **Password:** Change password (current password, new password with min length, confirmation).
     *   **Private Profile (Global Privacy Setting):** A switch that toggles the entire account between:
         *   *Public* (switch off): Anyone can see trips and profile; anyone can follow immediately.
         *   *Private* (switch on): Only followers can see trips, stats and follower lists; new followers must send a follow request.
         *   Switching back to public accepts every pending follow request automatically.
         *(Changing this setting updates `users.isPrivate` and batch-updates `ownerIsPrivate` on the user's `trips` documents).*
-    *   **Language:** Dropdown/Selector (Currently locked to `English` for MVP).
+    *   **Language:** Dropdown/Selector (Currently locked to `English` for MVP). *(Not built yet.)*
     *   **Account Actions:** "Log Out" button.
 
 ---
@@ -293,27 +314,28 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
 *   [x] **Phase 0: Project Setup & Theme**
     *   [x] Android Studio project initialized with Jetpack Compose.
     *   [x] Brand color palette integrated in `Color.kt` and `Theme.kt`.
-*   [ ] **Phase 1: Navigation & UI Skeleton**
-    *   [ ] Set up Jetpack Navigation graph (Auth Graph + Main BottomBar Graph).
-    *   [ ] Build `BottomNavigationBar` component with `Friends`, `Map` (default), and `Profile` tabs[cite: 2].
-    *   [ ] Create placeholder screens and verify WCAG AA contrast ratios.
+*   [x] **Phase 1: Navigation & UI Skeleton**
+    *   [x] Set up Jetpack Navigation graph (Auth Graph + Main BottomBar Graph).
+    *   [x] Build `BottomNavigationBar` component with `Friends`, `Map` (default), and `Profile` tabs[cite: 2].
+    *   [x] Create placeholder screens and verify WCAG AA contrast ratios.
 *   [ ] **Phase 2: Firebase Setup & Authentication**
     *   [ ] Connect project to Firebase (Auth, Firestore, Storage)[cite: 3].
     *   [ ] Build Onboarding screen (shown once via DataStore).
     *   [ ] Build Login, Register (with unique username transaction), and Forgot Password screens[cite: 3]. *(Login and Register UI with client-side validation are done; Firebase Auth, the username check and password reset come with the backend.)*
 *   [ ] **Phase 3: Core Map & Data Creation (Trips & Entries)**
-    *   [x] Integrate Map SDK on the Main Page[cite: 2] (osmdroid, pins of the user's trips with sample coordinates).
+    *   [x] Integrate Map SDK on the Main Page[cite: 2] (MapLibre with OpenFreeMap tiles, replacing the first osmdroid version; pins of the user's trips with sample coordinates).
     *   [x] Build the `+` FAB and Long-Press flows opening the Add Trip / Add Entry menu[cite: 2] (in-memory only, no Firebase yet).
     *   [ ] Implement Location Search (Geocoding API) & Photo Picker with image compression. *(Text search incl. regions/countries, reverse geocoding and the multi-photo picker are done; image compression comes with the backend.)*
     *   [x] Implement single-tap (Trip highlight + overview sheet) and double-tap (Entry detail sheet) pin logic. *(Once a trip is highlighted, tapping any of its pins opens that stop.)*
-*   [ ] **Phase 4: Profile & Settings**
-    *   [ ] Build Profile header (stats, avatar upload) and vertical Trip list[cite: 2].
-    *   [ ] Build Followers / Following list screens and follow/unfollow logic[cite: 2].
-    *   [ ] Build follow requests for private profiles (send, cancel, accept, decline).
-    *   [ ] Build Settings screen (Private profile switch, Language selector & Logout).
+*   [ ] **Phase 4: Profile & Settings** *(UI and logic work on in-memory data; persistence comes with Firestore.)*
+    *   [x] Build Profile header (stats, avatar) and vertical Trip list[cite: 2]. *(Avatar upload uses `MockProfilePhotoStore` until Firebase Storage is connected.)*
+    *   [x] Build Followers / Following lists and follow/unfollow logic[cite: 2].
+    *   [x] Build follow requests for private profiles (send, cancel, accept, decline).
+    *   [ ] Build Settings screen (Private profile switch, Language selector & Logout). *(Done except the Language selector; also includes profile editing and password change.)*
+    *   [x] Trip detail screen and Edit Trip screen (edit places, add photos, delete trip).
 *   [ ] **Phase 5: Social Friends Feed**
-    *   [ ] Build User Search bar in Friends screen[cite: 2].
-    *   [ ] Build Messenger-style Feed UI (left-aligned for friends, right-aligned for self)[cite: 2].
+    *   [x] Build User Search bar in Friends screen[cite: 2].
+    *   [x] Build Messenger-style Feed UI (left-aligned for friends, right-aligned for self)[cite: 2], including likes.
     *   [ ] Connect Firestore queries (respecting global `ownerIsPrivate` and accepted follows) and pagination.
 *   [ ] **Phase 6: Accessibility Audit & Performance Profiling**
     *   [ ] Run Android Accessibility Scanner on all screens (verify 48dp touch targets & TalkBack labels).
