@@ -7,6 +7,7 @@
 *   **Intuitive Map Logging:** Seamless pin placement, smooth zooming/panning, and clear visual hierarchy between overarching Trips and individual Entries.
 *   **Social Messenger Feed:** A chronological, chat-bubble-inspired feed displaying updates from followed users and the user's own posts[cite: 2].
 *   **Global Privacy Control:** Simple, account-wide public/private switch managed centrally in the user settings rather than per individual trip. Private profiles are only visible to their followers, and new followers must be approved via follow requests.
+*   **Push Notifications:** Lock-screen notifications when a followed user publishes a trip or stop, when someone sends a follow request, and when someone likes one of the user's trips. Must stay within the free Firebase Spark plan (no credit card), see section 5.7.
 *   **High Performance:** Optimized for lower-end devices through image compression, lazy loading, map marker clustering/culling, and efficient Firestore queries.
 *   **Accessibility:** Strict adherence to **WCAG 2.1 Level AA** standards (color contrast, touch target sizes, TalkBack support).
 
@@ -28,6 +29,8 @@ The project is initialized in Android Studio and strictly follows the **Model–
     *   *Firebase Authentication:* Email/Password authentication & password reset[cite: 3].
     *   *Firebase Cloud Firestore:* NoSQL document database for Users, Trips, Entries, and Social Graphs[cite: 3].
     *   *Firebase Cloud Storage:* Hosting compressed user-uploaded images (Entries & Profile Pictures).
+    *   *No Cloud Functions:* the project stays on the free **Spark** plan (Cloud Functions need the Blaze plan with a credit card). Server-side work such as sending push messages therefore needs another free host, see section 5.7.
+*   **Notifications:** Android `NotificationCompat` with one channel per notification type. Delivery either by **WorkManager** polling (`androidx.work`, Option A) or by **Firebase Cloud Messaging** (`firebase-messaging`) plus a free serverless function, e.g. Cloudflare Workers (Option B). See section 5.7. *(Not decided yet; neither library is added.)*
 *   **Maps & Location:**
     *   *Map Rendering:* **MapLibre Native Android** (`org.maplibre.gl:android-sdk`) with **OpenFreeMap** vector tiles (style "Liberty") – free, no API key, no registration. Labels are switched to English (`name:en`, else Latin script, else local name); shop/restaurant icons are hidden. Visible attribution: "© OpenFreeMap © OpenMapTiles © OpenStreetMap". *(Replaced osmdroid with raster OSM tiles, whose labels are baked into the images in the local language and script.)*
     *   *Geocoding / Location Search:* Nominatim API (OpenStreetMap - free). Nominatim for reverse geocoding (long press and "Pick on map"; its `zoom` parameter returns the town level). **Photon** (`photon.komoot.io`, free, OSM-based, no key) for the text search, because Nominatim's usage policy forbids autocomplete. The app waits for a 350 ms pause in typing and biases results towards the visible map.
@@ -120,6 +123,7 @@ Document ID: `uid` (from Firebase Auth)
   "tripCount": 0,
   "followerCount": 0,
   "followingCount": 0,
+  "notificationPrefs": {"newTrips": true, "followRequests": true, "likes": true},
   "createdAt": "timestamp"
 }
 ```
@@ -193,6 +197,34 @@ Document ID: Auto-generated `tripId`
   "createdAt": "timestamp"
 }
 ```
+
+### 4.6. `users/{uid}/notifications` Subcollection
+One document per event for the recipient `uid`. Used by the in-app activity list and as the source for push notifications (section 5.7).
+```json
+{
+  "type": "NEW_TRIP | NEW_STOP | FOLLOW_REQUEST | LIKE",
+  "actorId": "string (uid of the user who caused the event)",
+  "tripId": "string | null",
+  "placeIndex": "number | null (only for NEW_STOP)",
+  "createdAt": "timestamp",
+  "read": false
+}
+```
+*   **Deterministic IDs** prevent duplicates and make undoing easy: `like_${tripId}_${actorId}`, `followRequest_${actorId}`. Unlike or a withdrawn follow request deletes the document.
+*   **Likes and follow requests** have exactly one recipient, so the actor's client writes the document (no fan-out needed).
+*   **New trips / stops** have many recipients (all followers). Without Cloud Functions they are **not** stored per follower; they are derived with the feed query `trips where ownerId in following and createdAt > lastCheckedAt` (Option A) or sent directly by the serverless function (Option B). Firestore `in` queries take at most 30 values, so the `following` list is queried in chunks.
+*   **Security rules:** only the recipient can read, mark as read and delete; others may only create documents with `actorId == request.auth.uid` and never for themselves.
+*   **Cleanup:** documents older than 30 days are not loaded (and can be deleted by the client).
+
+### 4.7. `users/{uid}/fcmTokens` Subcollection (Option B only)
+Document ID: the FCM registration token of one device.
+```json
+{
+  "token": "string",
+  "updatedAt": "timestamp"
+}
+```
+Written on app start and in `FirebaseMessagingService.onNewToken`; deleted on logout and when FCM reports the token as invalid.
 
 ---
 
@@ -292,8 +324,54 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
         *   *Private* (switch on): Only followers can see trips, stats and follower lists; new followers must send a follow request.
         *   Switching back to public accepts every pending follow request automatically.
         *(Changing this setting updates `users.isPrivate` and batch-updates `ownerIsPrivate` on the user's `trips` documents).*
+    *   **Notifications:** One switch per type ("New trips from people you follow", "Follow requests", "Likes"), stored in `users.notificationPrefs` (section 5.7). *(Not built yet.)*
     *   **Language:** Dropdown/Selector (Currently locked to `English` for MVP). *(Not built yet.)*
     *   **Account Actions:** "Log Out" button.
+
+### 5.7. Notifications (Push & In-App Activity)
+*(Not built yet. Requires the Firestore connection.)*
+
+**Triggers** (never for the user's own actions):
+| Type | Event | Recipient |
+|------|-------|-----------|
+| `NEW_TRIP` | A followed user publishes a new trip | All followers |
+| `NEW_STOP` | A followed user adds a stop to an existing trip | All followers |
+| `FOLLOW_REQUEST` | Someone requests to follow a private profile | Owner of the profile |
+| `LIKE` | Someone likes one of the user's trips | Owner of the trip |
+
+**Where a notification leads** (deep link via Navigation Compose `navDeepLink`; not to the Settings screen):
+*   `NEW_TRIP` → **Trip Detail Screen** of that trip.
+*   `NEW_STOP` → **Trip Detail Screen**, scrolled to the stop (alternative: Map with `MapSelection.EntrySelected(tripId, placeIndex)`).
+*   `FOLLOW_REQUEST` → **Follow requests list** of the own profile. In the in-app activity list the request can be accepted/declined directly in the row.
+*   `LIKE` → **Trip Detail Screen** of the own trip.
+*   If the user is logged out, the app shows Login first and then continues to the target. If the content is no longer visible (trip deleted, unfollowed, profile switched to private), the target shows "Not available anymore".
+
+**In-app activity list:** a bell icon with an unread badge in the top bar of the Friends screen opens an "Activity" screen (new route, no extra bottom tab). It lists `users/{uid}/notifications` plus the derived new trips, newest first. Opening the screen marks entries as read; tapping the actor's avatar opens their profile.
+
+**Grouping:** to avoid spam, events are grouped per trip, e.g. "Anna and 4 others liked *Gran Canaria 2026*" or "Tom added 3 new stops to *Iceland*".
+
+**Delivery to the lock screen.** Firebase Cloud Messaging itself is free, but sending a message needs a server that holds the secret service account key. The key must never be shipped in the APK, and Cloud Functions need the paid Blaze plan. Two free options without a credit card:
+
+*   **Option A: Local notifications via WorkManager polling (no server)**
+    *   A periodic `WorkManager` job (minimum interval 15 minutes, `NetworkType.CONNECTED`) runs while the user is logged in.
+    *   It loads new `users/{uid}/notifications` documents and new trips/stops of followed users since `lastCheckedAt` (stored locally), filters them by `notificationPrefs`, and shows local notifications with `NotificationCompat`.
+    *   *Pros:* completely free, no server, no secrets, works from API 24, least effort.
+    *   *Cons:* not real time (15 minutes or more); Doze mode and some manufacturers (Xiaomi, Huawei, Samsung battery optimization) delay or stop background jobs; every check costs Firestore reads (uncritical within the Spark limit of 50,000 reads/day).
+*   **Option B: Real push via FCM and a free serverless function**
+    *   A small function on a free host without credit card (e.g. **Cloudflare Workers** free plan) holds the service account key as a secret.
+    *   Flow: the app writes the event to Firestore as usual and then calls the function (e.g. `POST /notify`) with the user's **Firebase ID token**. The function verifies the token, reads the recipients' `fcmTokens` and `notificationPrefs` via the Firestore REST API, and sends the message via the **FCM HTTP v1 API**. For `NEW_TRIP`/`NEW_STOP` it sends to all followers.
+    *   The app registers its FCM token (section 4.7) and shows incoming messages in a `FirebaseMessagingService`.
+    *   *Pros:* real time and reliable, also when the app is closed.
+    *   *Cons:* a second project to maintain (TypeScript/JavaScript, deployment, secrets); no automatic Firestore triggers, so if the call fails (e.g. offline) the push is lost (the in-app activity entry stays).
+*   **Recommendation:** Option A for the course project (least risk, no server). The data model (sections 4.6 and 4.7) is the same for both, so switching to Option B later does not require schema changes.
+
+**Common requirements (both options):**
+*   **Runtime permission:** `POST_NOTIFICATIONS` on Android 13+ (API 33), requested with a short explanation, e.g. after login or when the user enables notifications in Settings.
+*   **Channels:** one `NotificationChannel` per type ("New trips", "Follow requests", "Likes") so users can turn them off in the system settings. Channels exist from API 26; on API 24–25 `NotificationCompat` ignores them.
+*   **Lock screen privacy:** `VISIBILITY_PRIVATE` with a `publicVersion` ("New activity in Tripping"), so details are hidden on a locked phone if the user's system setting asks for it.
+*   **Settings:** the switches in Settings (section 5.6) write `users.notificationPrefs`; both options respect them.
+*   **Accessibility:** the bell icon has a `contentDescription` such as "Notifications, 3 unread"; accept/decline buttons have 48 dp touch targets.
+*   **Architecture:** notification data sits behind an interface in `data/remote/` (mock first, Firestore later) and is passed to the ViewModel as a constructor parameter, so grouping and unread counting can be unit-tested with fakes.
 
 ---
 
@@ -337,6 +415,12 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   [x] Build User Search bar in Friends screen[cite: 2].
     *   [x] Build Messenger-style Feed UI (left-aligned for friends, right-aligned for self)[cite: 2], including likes.
     *   [ ] Connect Firestore queries (respecting global `ownerIsPrivate` and accepted follows) and pagination.
+*   [ ] **Phase 5b: Notifications** (section 5.7)
+    *   [ ] Decide between Option A (WorkManager polling) and Option B (FCM + serverless function) and add the library after team approval.
+    *   [ ] `Notification` model, mock data source, Activity screen with bell icon and unread badge, deep links to the targets.
+    *   [ ] Firestore subcollection `users/{uid}/notifications` with security rules; derived new trips/stops.
+    *   [ ] Notification channels, `POST_NOTIFICATIONS` permission, lock screen notifications (Option A or B).
+    *   [ ] Notification switches in Settings (`notificationPrefs`).
 *   [ ] **Phase 6: Accessibility Audit & Performance Profiling**
     *   [ ] Run Android Accessibility Scanner on all screens (verify 48dp touch targets & TalkBack labels).
     *   [ ] Profile memory and frame rates on an emulated low-end device (e.g., 2GB RAM profile).
