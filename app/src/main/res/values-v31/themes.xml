@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Android 12+ shows a system splash screen while the app starts.
+         Cream background like the rest of the app, and the logo without
+         its own icon background: the system puts it in a circle of 2/3 of
+         its size, which the logo of ic_launcher_foreground fits into. -->
+    <style name="Theme.PAMN" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

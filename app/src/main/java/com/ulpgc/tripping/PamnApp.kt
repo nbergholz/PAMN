@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -40,6 +41,7 @@ import com.ulpgc.tripping.ui.screens.SettingsScreen
 import com.ulpgc.tripping.ui.screens.TripDetailScreen
 import com.ulpgc.tripping.ui.viewmodel.AppViewModel
 import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
+import kotlinx.coroutines.launch
 
 /** Navigation routes of the app. */
 object Routes {
@@ -361,6 +363,7 @@ fun PamnApp(
                 // Read from the collected state (not uiState.value) so the
                 // private/public switch recomposes as soon as it is tapped.
                 val me = state.users.find { it.id == state.currentUserId }
+                val scope = rememberCoroutineScope()
                 if (me != null) {
                     SettingsScreen(
                         user = me,
@@ -368,6 +371,8 @@ fun PamnApp(
                         onUpdateProfile = viewModel::updateProfile,
                         onChangePassword = viewModel::changePassword,
                         onSetPrivate = viewModel::setProfilePrivate,
+                        onPickPhoto = { uri -> scope.launch { viewModel.setProfilePhoto(uri) } },
+                        onRemovePhoto = viewModel::removeProfilePhoto,
                         onLogout = {
                             authViewModel.logout()
                             // Clears the whole back stack (incl. saved tab

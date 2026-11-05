@@ -1,0 +1,100 @@
+# AGENTS.md
+
+Guidance for coding agents working on **Tripping**, a native Android travel diary and social app
+(Kotlin, Jetpack Compose, Material 3) built for the PAMN course at ULPGC.
+
+- Product vision and target architecture: [PLAN.md](PLAN.md)
+- Setup, team and Git Flow details (Spanish): [README.md](README.md)
+
+## Commands
+
+Run from the repository root. On Windows use `gradlew.bat`, elsewhere `./gradlew`.
+
+| Task | Command |
+|------|---------|
+| Build debug APK | `gradlew.bat assembleDebug` |
+| Unit tests (JVM, no device needed) | `gradlew.bat testDebugUnitTest` |
+| Full build incl. lint and tests | `gradlew.bat build` |
+| Single test class | `gradlew.bat testDebugUnitTest --tests "com.ulpgc.tripping.AppViewModelTest"` |
+
+**Build output location:** when the project path is longer than 140 characters, `app/build.gradle.kts`
+redirects the build directory to `%TEMP%/pamn-build/app` (Windows MAX_PATH workaround). Look for
+APKs and test reports there, not in `app/build/`. Do not remove this workaround.
+
+## Verifying changes
+
+1. After every change, run `testDebugUnitTest` and `assembleDebug` (or `build`). Both must pass.
+2. **Do not use the Android Studio emulator or a device unless the user explicitly asks for it.**
+3. If the emulator was not used, end your report with a clear note that the change still has to be
+   tested manually in the emulator (API 24+), and say what to check there (screens, flows).
+4. Instrumented tests (`app/src/androidTest`, `connectedAndroidTest`) need a running emulator, so the
+   same rule applies to them.
+
+## Git rules
+
+The team uses **Git Flow** (see README). These rules are strict:
+
+- **Never push.** Do not run `git push` or open/merge PRs unless the user explicitly asks for it
+  in that moment.
+- **Never commit, merge or make changes on `main`.** If the current branch is `main`, stop and ask
+  the user which branch to use. Also do not commit directly on `develop`.
+- New work goes in a `feature/<short-name>` branch created from `develop`
+  (`git flow feature start <short-name>`). Releases (`release/x.y.z`) and hotfixes (`hotfix/x.y.z`)
+  follow Git Flow and are only started when the user asks.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/):
+  `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`, optional scope, e.g.
+  `feat(map): cluster trip pins`.
+- PRs (only when asked) target `develop` from `feature/*` and fill in
+  [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) (Spanish).
+- Never commit `local.properties`, keystores, `google-services.json` or any API keys.
+
+## Current state vs. PLAN.md
+
+PLAN.md describes the **target** architecture; notes marked *Current* and the roadmap in section 7
+describe what is built. Follow the code, not the target, unless the user asks you to implement part
+of the plan:
+
+- Package is `com.ulpgc.tripping`; the current layout is in PLAN.md section 2.2.
+- No Hilt, no Room, no `domain` layer yet. Do not add new libraries or layers without asking.
+- App data is mocked: initial state comes from `data/SampleData.kt`, profile photos from
+  `MockProfilePhotoStore`. Firestore integration is in progress (branch `feature/db-connection`).
+
+## Architecture and code conventions
+
+- Single activity, Navigation Compose, **MVVM** with unidirectional data flow.
+- `ui/viewmodel/`: ViewModels hold UI state in one `StateFlow` and expose intent-style functions.
+  Async work runs in `viewModelScope`.
+- `ui/screens/` and `ui/components/`: composables stay stateless (state in, events out), contain no
+  business logic and no network/database calls. Add `@Preview`s for new UI.
+- `data/remote/`: every external service sits behind a small interface (`fun interface`) with a real
+  implementation (e.g. `NominatimGeocoder`, `PhotonPlaceSearch`) or a mock. ViewModels receive them
+  as constructor parameters with defaults, so tests can pass fakes. Keep this pattern for new
+  services (e.g. Firestore).
+- `ui/theme/`: use theme colors and typography, no hard-coded colors in screens.
+- Code, identifiers and comments and PR texts in **English**. README in **Spanish**.
+- No leftover `println` / `Log` debug output.
+
+## External services
+
+- **Map:** MapLibre with OpenFreeMap vector tiles (no API key). The attribution
+  "© OpenFreeMap © OpenMapTiles © OpenStreetMap" must stay visible.
+- **Reverse geocoding:** Nominatim. Its usage policy forbids autocomplete, so never call it while
+  the user types.
+- **Text search / autocomplete:** Photon (`photon.komoot.io`), debounced (350 ms) and biased to
+  the visible map area.
+- Send the shared `OSM_USER_AGENT` header on every OSM request.
+
+## Quality requirements
+
+- `minSdk` 24: check API levels before using newer Android APIs.
+- Accessibility (WCAG 2.1 AA): sufficient contrast, touch targets of at least 48 dp,
+  `contentDescription` on meaningful icons and images.
+- Performance on low-end devices: lazy lists, Coil for images, no heavy work on the main thread.
+
+## Tests
+
+- Unit tests live in `app/src/test/java/com/ulpgc/tripping/` (plain JUnit 4).
+- Test ViewModel logic by passing fake implementations of the `data/remote` interfaces.
+- `org.json` is a real test dependency because `android.jar` only ships empty stubs; parsers such as
+  the Photon parser can therefore be tested on the JVM.
+- Add or update tests for logic you change.

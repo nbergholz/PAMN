@@ -1,9 +1,19 @@
 package com.ulpgc.tripping.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -125,6 +135,39 @@ private fun Style.useEnglishLabels() {
 private fun Style.hideCommercialPlaces() {
     layers.filter { it.id.startsWith("poi_r") }
         .forEach { it.setProperties(PropertyFactory.visibility(Property.NONE)) }
+}
+
+/**
+ * "+" and "−" buttons that zoom the map, the one-finger alternative to the
+ * pinch gesture (WCAG 2.5.1). Each button is a 48dp touch target and
+ * turns off when the map cannot zoom any further in that direction.
+ */
+@Composable
+fun MapZoomControls(
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    canZoomIn: Boolean,
+    canZoomOut: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        // White like the attribution, so the buttons stand out on any map.
+        color = Color.White,
+        contentColor = Navy,
+        shadowElevation = 4.dp
+    ) {
+        Column {
+            IconButton(onClick = onZoomIn, enabled = canZoomIn, modifier = Modifier.size(48.dp)) {
+                Icon(imageVector = Icons.Filled.Add, contentDescription = "Zoom in")
+            }
+            HorizontalDivider(modifier = Modifier.width(48.dp), color = Navy.copy(alpha = 0.15f))
+            IconButton(onClick = onZoomOut, enabled = canZoomOut, modifier = Modifier.size(48.dp)) {
+                Icon(imageVector = Icons.Filled.Remove, contentDescription = "Zoom out")
+            }
+        }
+    }
 }
 
 /** Small label with [MAP_ATTRIBUTION], placed in a corner of every map. */

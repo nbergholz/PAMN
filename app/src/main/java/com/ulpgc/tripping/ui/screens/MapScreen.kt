@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +76,7 @@ import com.ulpgc.tripping.data.model.allPhotos
 import com.ulpgc.tripping.data.model.hasLocation
 import com.ulpgc.tripping.data.model.startDate
 import com.ulpgc.tripping.ui.components.MapAttribution
+import com.ulpgc.tripping.ui.components.MapZoomControls
 import com.ulpgc.tripping.ui.components.PhotoThumb
 import com.ulpgc.tripping.ui.components.rememberTripMapView
 import com.ulpgc.tripping.ui.theme.Navy
@@ -93,6 +95,7 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import java.util.Locale
+import kotlin.math.hypot
 import kotlin.math.max
 
 /** "28.12350, -15.43630" for spots without a name yet. */
@@ -210,11 +213,10 @@ fun MapScreen(
                 onPinClick = onPinClick,
                 onMapClick = onMapClick,
                 onMapLongPress = onMapLongPress,
+                // Hidden while a sheet is open: it would cover them.
+                showZoomControls = selection is MapSelection.None,
                 modifier = Modifier.fillMaxSize()
             )
-
-            // The map license requires visible attribution.
-            MapAttribution(modifier = Modifier.align(Alignment.BottomStart))
 
             // "+" button: opens the Add Trip / Entry menu.
             if (selection is MapSelection.None) {
@@ -243,6 +245,9 @@ private const val PIN_LAYER = "trip-pins-layer"
  * the stop, the icon, the opacity and the drawing order. The pin bitmaps
  * are added to the style once per color and look, so they are not redrawn
  * on every recomposition (PLAN.md 6.3).
+ *
+ * The zoom buttons and the attribution sit stacked in the bottom left
+ * corner; [showZoomControls] hides the buttons while a sheet is open.
  */
 @Composable
 private fun TripMap(
@@ -251,6 +256,7 @@ private fun TripMap(
     onPinClick: (tripId: String, placeIndex: Int) -> Unit,
     onMapClick: () -> Unit,
     onMapLongPress: (latitude: Double, longitude: Double) -> Unit,
+    showZoomControls: Boolean,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -260,6 +266,10 @@ private fun TripMap(
     val currentOnMapLongPress by rememberUpdatedState(onMapLongPress)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var isCameraPlaced by remember { mutableStateOf(false) }
+    var zoom by remember { mutableStateOf(0.0) }
+    // Pins are drawn small, but a tap this close still hits them, so the
+    // touch target stays 48dp wide (WCAG).
+    val hitRadius = with(density) { PIN_HIT_RADIUS.toPx() }
 
     val mapView = rememberTripMapView { readyMap ->
         readyMap.style?.let { style ->
@@ -269,6 +279,21 @@ private fun TripMap(
                     PropertyFactory.iconImage(Expression.get("icon")),
                     PropertyFactory.iconAnchor(Expression.get("anchor")),
                     PropertyFactory.iconOpacity(Expression.get("opacity")),
+                    // Pins shrink with the map when it is zoomed out, so a
+                    // few pins do not hide whole islands; close up they
+                    // reach their full size. They cannot scale fully with
+                    // the map (it halves with every zoom level), so they
+                    // stop at a quarter, still visible as small dots.
+                    PropertyFactory.iconSize(
+                        Expression.interpolate(
+                            Expression.linear(),
+                            Expression.zoom(),
+                            Expression.stop(2, 0.25),
+                            Expression.stop(5, 0.4),
+                            Expression.stop(8, 0.7),
+                            Expression.stop(11, 1.0)
+                        )
+                    ),
                     PropertyFactory.iconAllowOverlap(true),
                     PropertyFactory.iconIgnorePlacement(true),
                     // Higher keys are drawn later, so selected pins stay on top.
@@ -279,8 +304,22 @@ private fun TripMap(
         // A tap on a pin selects it; a tap anywhere else clears the selection.
         readyMap.addOnMapClickListener { latLng ->
             val point = readyMap.projection.toScreenLocation(latLng)
-            val pin = readyMap.queryRenderedFeatures(point, PIN_LAYER)
-                .maxByOrNull { it.getNumberProperty("sort")?.toDouble() ?: 0.0 }
+            val area = RectF(
+                point.x - hitRadius, point.y - hitRadius,
+                point.x + hitRadius, point.y + hitRadius
+            )
+            // Topmost pin first; among equal ones the closest to the tap.
+            val pin = readyMap.queryRenderedFeatures(area, PIN_LAYER)
+                .minWithOrNull(
+                    compareByDescending<Feature> { it.getNumberProperty("sort")?.toDouble() ?: 0.0 }
+                        .thenBy { feature ->
+                            val location = (feature.geometry() as? Point) ?: return@thenBy Float.MAX_VALUE
+                            val onScreen = readyMap.projection.toScreenLocation(
+                                LatLng(location.latitude(), location.longitude())
+                            )
+                            hypot(onScreen.x - point.x, onScreen.y - point.y)
+                        }
+                )
             when {
                 pin == null -> currentOnMapClick()
                 pin.hasProperty("tripId") -> currentOnPinClick(
@@ -295,6 +334,9 @@ private fun TripMap(
             currentOnMapLongPress(latLng.latitude, latLng.longitude)
             true
         }
+        // Tracks the zoom so the buttons can turn off at the limits.
+        readyMap.addOnCameraIdleListener { zoom = readyMap.cameraPosition.zoom }
+        zoom = readyMap.cameraPosition.zoom
         map = readyMap
     }
 
@@ -334,13 +376,36 @@ private fun TripMap(
     }
 
     val pinCount = trips.sumOf { trip -> trip.places.count { it.hasLocation } }
-    AndroidView(
-        factory = { mapView },
-        modifier = modifier.semantics {
-            contentDescription = "Map with $pinCount pins of your trips"
+    Box(modifier = modifier) {
+        AndroidView(
+            factory = { mapView },
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics { contentDescription = "Map with $pinCount pins of your trips" }
+        )
+
+        Column(modifier = Modifier.align(Alignment.BottomStart)) {
+            val readyMap = map
+            if (showZoomControls && readyMap != null) {
+                MapZoomControls(
+                    onZoomIn = { readyMap.animateCamera(CameraUpdateFactory.zoomIn()) },
+                    onZoomOut = { readyMap.animateCamera(CameraUpdateFactory.zoomOut()) },
+                    canZoomIn = zoom < readyMap.maxZoomLevel - ZOOM_LIMIT_TOLERANCE,
+                    canZoomOut = zoom > readyMap.minZoomLevel + ZOOM_LIMIT_TOLERANCE,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            // The map license requires visible attribution.
+            MapAttribution()
         }
-    )
+    }
 }
+
+/** Half the side of the square around a tap that still selects a pin. */
+private val PIN_HIT_RADIUS = 24.dp
+
+/** Zoom distance from the min / max level at which a button turns off. */
+private const val ZOOM_LIMIT_TOLERANCE = 0.01
 
 /**
  * One feature per pin. [iconFor] returns the name of the style image for
@@ -442,15 +507,16 @@ private fun parsePinColor(hex: String): Int =
     runCatching { android.graphics.Color.parseColor(hex) }.getOrDefault(Orange.toArgb())
 
 /**
- * Draws a pin: 36dp normally, 48dp with a halo when selected. A teardrop
- * whose tip is the bottom edge of the bitmap (the layer anchors it at the
- * bottom) for towns and spots, a circle anchored at its center for areas.
+ * Draws a pin: 26dp normally, 34dp with a halo when selected (the layer
+ * shrinks both when the map is zoomed far out). A teardrop whose tip is
+ * the bottom edge of the bitmap (the layer anchors it at the bottom) for
+ * towns and spots, a circle anchored at its center for areas.
  */
 private fun createPinBitmap(resources: Resources, color: Int, style: PinStyle, isArea: Boolean): Bitmap {
     val density = resources.displayMetrics.density
-    val pinWidth = (if (style == PinStyle.Normal) 36f else 48f) * density
-    val halo = if (style == PinStyle.Normal) 0f else 6f * density
-    val ringWidth = (if (style == PinStyle.Focused) 4f else 2.5f) * density
+    val pinWidth = (if (style == PinStyle.Normal) 26f else 34f) * density
+    val halo = if (style == PinStyle.Normal) 0f else 4f * density
+    val ringWidth = (if (style == PinStyle.Focused) 3f else 2f) * density
     val pad = halo + ringWidth
     val width = (pinWidth + 2 * pad).toInt()
     val height = (if (isArea) pinWidth + 2 * pad else pinWidth * 1.3f + pad).toInt()
