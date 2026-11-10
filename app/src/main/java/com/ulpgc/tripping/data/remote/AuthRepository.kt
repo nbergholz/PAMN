@@ -29,6 +29,9 @@ interface AuthRepository {
 
     suspend fun register(fullName: String, username: String, email: String, password: String): AuthError?
 
+    /** Sends the password reset e-mail of [identifier] (e-mail or username); null on success. */
+    suspend fun sendPasswordResetEmail(identifier: String): AuthError?
+
     fun signOut()
 }
 
@@ -81,6 +84,14 @@ class FirebaseAuthRepository(
     }
 
     override fun signOut() = auth.signOut()
+
+    override suspend fun sendPasswordResetEmail(identifier: String): AuthError? = request {
+        // Firebase Auth only knows e-mails, so a username is looked up first.
+        val email = if ('@' in identifier) identifier else findUser(identifier)?.getString("email")
+        if (email == null) return@request AuthError.WRONG_CREDENTIALS
+        auth.sendPasswordResetEmail(email).await()
+        null
+    }
 
     // Source.SERVER: offline, the cache would answer "no such user" instead
     // of failing, which would show a wrong message.

@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -48,6 +49,13 @@ class AuthViewModelTest {
 
         override fun signOut() {
             isSignedIn = false
+        }
+
+        var resetCalls = 0
+
+        override suspend fun sendPasswordResetEmail(identifier: String): AuthError? {
+            resetCalls++
+            return error
         }
     }
 
@@ -154,5 +162,11 @@ class AuthViewModelTest {
         viewModel.logout()
         assertFalse(viewModel.uiState.value.isLoggedIn)
         assertFalse(repository.isSignedIn)
+    }
+
+    @Test
+    fun `sendPasswordResetEmail sends the identifier`() = runTest {
+        assertNull(viewModel.sendPasswordResetEmail("ana@example.com"))
+        assertEquals(1, repository.resetCalls)
     }
 }

@@ -46,8 +46,8 @@ import kotlinx.coroutines.launch
 /**
  * Login screen, shown on app start while nobody is signed in.
  *
- * Fields: e-mail or username and password. "Forgot password?" only shows
- * a hint for now; the reset e-mail comes with Firebase Auth.
+ * Fields: e-mail or username and password. "Forgot password?" sends a
+ * reset e-mail through Firebase Auth to the typed identifier.
  *
  * The screen is stateless towards the app: [onLogin] validates the form
  * (ViewModel) and returns the field errors to show. When the form is valid
@@ -60,6 +60,7 @@ fun LoginScreen(
     isLoading: Boolean,
     error: AuthError?,
     onRegisterClick: () -> Unit,
+    onForgotPassword: suspend (String) -> AuthError?,
     modifier: Modifier = Modifier
 ) {
     var identifier by rememberSaveable { mutableStateOf("") }
@@ -122,7 +123,12 @@ fun LoginScreen(
             TextButton(
                 onClick = {
                     scope.launch {
-                        snackbarHostState.showSnackbar("Password reset is not available yet")
+                        val error = onForgotPassword(identifier.trim())
+                        if (error == null) {
+                            snackbarHostState.showSnackbar("Password reset e-mail sent")
+                        } else {
+                            snackbarHostState.showSnackbar("Could not send the reset e-mail. Try again.")
+                        }
                     }
                 },
                 modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -155,7 +161,8 @@ private fun LoginScreenPreview() {
             onLogin = { _, _ -> LoginErrors() },
             isLoading = false,
             error = null,
-            onRegisterClick = {}
+            onRegisterClick = {},
+            onForgotPassword = { _ -> null }
         )
     }
 }

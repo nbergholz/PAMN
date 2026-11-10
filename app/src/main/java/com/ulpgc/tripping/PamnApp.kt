@@ -164,7 +164,8 @@ fun PamnApp(
                                 popUpTo(Routes.LOGIN)
                                 launchSingleTop = true
                             }
-                        }
+                        },
+                        onForgotPassword = authViewModel::sendPasswordResetEmail
                     )
                 }
 

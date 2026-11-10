@@ -21,7 +21,6 @@ import kotlinx.coroutines.launch
  * The forms are validated on the client side first; only valid forms are
  * sent to [repository] (Firebase Auth + Firestore). Its answer arrives
  * later through [uiState]: [AuthUiState.isLoggedIn] or [AuthUiState.error].
- * Password reset is still missing.
  */
 class AuthViewModel(
     private val repository: AuthRepository = FirebaseAuthRepository()
@@ -82,6 +81,13 @@ class AuthViewModel(
         repository.signOut()
         _uiState.update { it.copy(isLoggedIn = false) }
     }
+
+    /**
+     * Sends the password reset e-mail of the given identifier (e-mail or
+     * username); null when Firebase accepted it.
+     */
+    suspend fun sendPasswordResetEmail(identifier: String): AuthError? =
+        repository.sendPasswordResetEmail(identifier.trim())
 
     /** Hides the error of the last request (e.g. when switching screens). */
     fun clearError() = _uiState.update { it.copy(error = null) }
