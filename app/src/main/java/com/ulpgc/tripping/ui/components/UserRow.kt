@@ -38,7 +38,7 @@ fun UserRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Avatar(username = user.username, size = 40.dp)
+        Avatar(username = user.username, size = 40.dp, photoUrl = user.avatarUrl)
         Spacer(modifier = Modifier.width(12.dp))
         Column(
             modifier = Modifier.weight(1f),

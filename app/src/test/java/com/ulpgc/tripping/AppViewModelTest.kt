@@ -9,6 +9,7 @@ import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.startDate
 import com.ulpgc.tripping.data.remote.PlaceResult
+import com.ulpgc.tripping.data.remote.ProfilePhotoStore
 import com.ulpgc.tripping.ui.viewmodel.AppViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -137,6 +138,30 @@ class AppViewModelTest {
         assertEquals(ProfileEditError.USERNAME_TAKEN, viewModel.updateProfile("nicolas", "a@b.es"))
         // Failed attempts keep the previous data.
         assertEquals("daniela.m", viewModel.currentUser()!!.username)
+    }
+
+    @Test
+    fun `setProfilePhoto saves the URL returned by the photo store`() {
+        val store = ProfilePhotoStore { userId, localUri -> "https://photos.test/$userId?from=$localUri" }
+        val vm = AppViewModel(photoStore = store)
+        val me = vm.currentUser()!!
+        val othersBefore = vm.uiState.value.users.filter { it.id != me.id }
+
+        runBlocking { vm.setProfilePhoto("content://picked/1") }
+
+        assertEquals("https://photos.test/${me.id}?from=content://picked/1", vm.currentUser()!!.avatarUrl)
+        // Only the logged-in user changes.
+        assertEquals(othersBefore, vm.uiState.value.users.filter { it.id != me.id })
+    }
+
+    @Test
+    fun `removeProfilePhoto goes back to the initial avatar`() {
+        runBlocking { viewModel.setProfilePhoto("content://picked/1") }
+        assertEquals("content://picked/1", viewModel.currentUser()!!.avatarUrl)
+
+        viewModel.removeProfilePhoto()
+
+        assertEquals(null, viewModel.currentUser()!!.avatarUrl)
     }
 
     @Test

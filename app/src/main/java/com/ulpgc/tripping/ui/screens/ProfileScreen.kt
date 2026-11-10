@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -45,6 +46,7 @@ import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.EmptyState
+import com.ulpgc.tripping.ui.components.ProfilePhotoDialog
 import com.ulpgc.tripping.ui.components.TripRow
 import com.ulpgc.tripping.ui.components.UserRow
 import com.ulpgc.tripping.ui.theme.PAMNTheme
@@ -54,7 +56,8 @@ import com.ulpgc.tripping.ui.theme.PAMNTheme
  * other people's profiles.
  *
  * - Header: avatar, username and e-mail, with the Settings gear on the
- *   top-right corner of your own profile (opens [SettingsScreen]).
+ *   top-right corner of your own profile (opens [SettingsScreen]). A tap
+ *   on a profile photo shows it enlarged.
  * - Everything below the top bar lives in a single [LazyColumn], so the
  *   whole profile scrolls when there are many trips.
  * - Stats: posts / followers / following. Followers and following open a
@@ -92,6 +95,7 @@ fun ProfileScreen(
 ) {
     var listToShow by rememberSaveable { mutableStateOf("") }
     var showRequests by rememberSaveable { mutableStateOf(false) }
+    var showPhoto by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Top bar: back arrow when browsing someone else's profile,
@@ -139,7 +143,28 @@ fun ProfileScreen(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Avatar(username = user.username, size = 64.dp)
+                    // Tapping the photo enlarges it, also for visitors of a
+                    // private profile. Without a photo there is nothing to
+                    // enlarge, so the avatar is not clickable then.
+                    val photoUrl = user.avatarUrl
+                    Avatar(
+                        username = user.username,
+                        size = 64.dp,
+                        photoUrl = photoUrl,
+                        modifier = if (photoUrl != null) {
+                            Modifier.clickable(
+                                onClickLabel = "Enlarge profile photo",
+                                role = Role.Button
+                            ) { showPhoto = true }
+                        } else Modifier
+                    )
+                    if (showPhoto && photoUrl != null) {
+                        ProfilePhotoDialog(
+                            photoUrl = photoUrl,
+                            username = user.username,
+                            onDismiss = { showPhoto = false }
+                        )
+                    }
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
@@ -268,7 +293,7 @@ fun ProfileScreen(
                     pendingRequests.forEach { requester ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Avatar(username = requester.username, size = 36.dp)
+                                Avatar(username = requester.username, size = 36.dp, photoUrl = requester.avatarUrl)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = requester.username,

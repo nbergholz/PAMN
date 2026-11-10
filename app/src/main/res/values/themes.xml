@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.PAMN" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Cream window background (brand palette) instead of the default
+         white, so the app start does not flash white before the first
+         Compose frame. -->
+    <style name="Theme.PAMN" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
+    </style>
 </resources>
