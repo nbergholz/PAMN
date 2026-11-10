@@ -143,7 +143,8 @@ class AppViewModelTest {
     @Test
     fun `setProfilePhoto saves the URL returned by the photo store`() {
         val store = ProfilePhotoStore { userId, localUri -> "https://photos.test/$userId?from=$localUri" }
-        val vm = AppViewModel(photoStore = store)
+        val vm = AppViewModel(repository = FakeAppDataRepository(), photoStore = store)
+        vm.load()
         val me = vm.currentUser()!!
         val othersBefore = vm.uiState.value.users.filter { it.id != me.id }
 
