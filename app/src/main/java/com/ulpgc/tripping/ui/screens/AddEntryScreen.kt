@@ -169,11 +169,16 @@ fun AddEntryScreen(
     onAddToTrip: (tripId: String, place: TripPlace) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // The mode comes from the intent (initialTripId) and never from the
+    // trip list: right after a restart that list is still empty, and
+    // deriving the mode from it would turn "add a stop to this trip" into
+    // "new trip" (point 25). A trip that no longer exists is caught by
+    // the `missing` check below, which simply asks the user to choose one.
     var isNewTrip by rememberSaveable {
-        mutableStateOf(initialTripId == null || trips.none { it.id == initialTripId })
+        mutableStateOf(initialTripId == null)
     }
     var selectedTripId by rememberSaveable {
-        mutableStateOf(initialTripId?.takeIf { id -> trips.any { it.id == id } } ?: trips.firstOrNull()?.id)
+        mutableStateOf(initialTripId ?: trips.firstOrNull()?.id)
     }
     var tripName by rememberSaveable { mutableStateOf("") }
     var pinColorIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -182,7 +187,9 @@ fun AddEntryScreen(
     var longitude by rememberSaveable { mutableStateOf(initialLongitude) }
     var placeName by rememberSaveable { mutableStateOf(initialPlaceName.orEmpty()) }
     var placeKind by rememberSaveable { mutableStateOf(PlaceKind.LOCALITY) }
-    var placeBounds by remember { mutableStateOf<GeoBounds?>(null) }
+    // Saved like the rest of the draft: losing it on a rotation would
+    // strip the area of the region / country picked for the stop.
+    var placeBounds by rememberSaveable { mutableStateOf<GeoBounds?>(null) }
     // Once the user types a name, picking another spot keeps it.
     var isPlaceNameEdited by rememberSaveable { mutableStateOf(false) }
     // True when the name of the current spot still has to be looked up
@@ -194,7 +201,10 @@ fun AddEntryScreen(
 
     var date by rememberSaveable { mutableStateOf(dateFormat().format(Date())) }
     var description by rememberSaveable { mutableStateOf("") }
-    var photos by remember { mutableStateOf(emptyList<TripPhoto>()) }
+    // The chosen photos are part of the draft: without this, rotating the
+    // phone (or the system killing the app behind the photo picker) would
+    // wipe every photo already selected (point 25).
+    var photos by rememberSaveable { mutableStateOf(emptyList<TripPhoto>()) }
 
     var showLocationPicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -222,7 +232,10 @@ fun AddEntryScreen(
 
     val missing = buildList {
         if (isNewTrip && tripName.isBlank()) add("name the trip")
-        if (!isNewTrip && selectedTripId == null) add("choose a trip")
+        // The trip has to exist *right now*: right after a restart the
+        // list may still be empty (loading), and the id may point to a
+        // trip deleted from another device.
+        if (!isNewTrip && trips.none { it.id == selectedTripId }) add("choose a trip")
         if (latitude == null) add("pick a location")
         if (placeName.isBlank()) add("name the place")
     }
@@ -278,8 +291,12 @@ fun AddEntryScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Step 1: new or existing trip.
-            if (trips.isNotEmpty()) {
+            // Step 1: new or existing trip. The switch is shown whenever
+            // there is something to switch to: with no trips at all the
+            // only mode is "New trip", but "Existing trip" must stay
+            // reachable even while the list is loading or when the trip
+            // was deleted on another device.
+            if (trips.isNotEmpty() || !isNewTrip) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = isNewTrip,

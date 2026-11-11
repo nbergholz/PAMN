@@ -1,5 +1,6 @@
 package com.ulpgc.tripping.data.model
 
+import java.io.Serializable
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -21,12 +22,15 @@ data class User(
 /**
  * Photo attached to a trip. The main text of a stop is the description
  * of its [TripPlace]; a photo can optionally carry its own caption.
+ *
+ * [Serializable] so the draft of a trip form can be saved in the Bundle
+ * of `rememberSaveable` (rotation / process death, point 25).
  */
 data class TripPhoto(
     val id: String,
     val url: String,
     val description: String = ""
-)
+) : Serializable
 
 /** Trip: the core element of the app. */
 data class Trip(
@@ -66,7 +70,7 @@ data class TripPlace(
     val kind: PlaceKind = PlaceKind.LOCALITY,
     /** Area covered by a region or country; the map zooms to fit it. */
     val bounds: GeoBounds? = null
-)
+) : Serializable
 
 /**
  * Size of a place. Regions and countries are full places too: their pin
@@ -74,13 +78,13 @@ data class TripPlace(
  */
 enum class PlaceKind { LOCALITY, REGION, COUNTRY }
 
-/** Bounding box of an area, in degrees. */
+/** Bounding box of an area, in degrees. Serializable: part of trip drafts. */
 data class GeoBounds(
     val north: Double,
     val south: Double,
     val east: Double,
     val west: Double
-)
+) : Serializable
 
 /** True when the place can be drawn as a pin on the map. */
 val TripPlace.hasLocation: Boolean
