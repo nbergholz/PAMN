@@ -145,11 +145,15 @@ enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH }
  *
  * @param query current text of the search bar in the Explore tab.
  * @param mapSelection pin selection of the Map tab.
+ * @param loadError true when the initial data load failed (Firestore
+ * unreachable: no network or permissions), so the screens can render an
+ * error instead of a blank page.
  */
 data class AppUiState(
     val currentUserId: String,
     val users: List<User>,
     val trips: List<Trip>,
     val query: String = "",
-    val mapSelection: MapSelection = MapSelection.None
+    val mapSelection: MapSelection = MapSelection.None,
+    val loadError: Boolean = false
 )

@@ -166,6 +166,28 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `load flags the error instead of crashing when the repository cannot be read`() {
+        // A failing read (Firestore offline, permissions...) must not close
+        // the app: the state keeps the session and flags the error.
+        val failing = AppViewModel(repository = FakeAppDataRepository(failLoads = true))
+        failing.load()
+
+        assertTrue(failing.uiState.value.loadError)
+        assertTrue(failing.uiState.value.users.isEmpty())
+        assertTrue(failing.uiState.value.trips.isEmpty())
+        // The session itself is still known even though nothing could be read.
+        assertEquals("u_daniela", failing.uiState.value.currentUserId)
+    }
+
+    @Test
+    fun `load succeeds without flagging an error for a healthy repository`() {
+        // setUp() already loaded through a repository that works.
+        assertFalse(viewModel.uiState.value.loadError)
+        assertTrue(viewModel.uiState.value.users.isNotEmpty())
+        assertTrue(viewModel.uiState.value.trips.isNotEmpty())
+    }
+
+    @Test
     fun `changePassword validates current password length and confirmation`() {
         assertEquals(PasswordChangeError.WRONG_CURRENT, viewModel.changePassword("000000", "nueva123", "nueva123"))
         assertEquals(PasswordChangeError.TOO_SHORT, viewModel.changePassword("123456", "abc", "abc"))

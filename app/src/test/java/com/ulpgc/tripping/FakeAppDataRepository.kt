@@ -7,12 +7,18 @@ import com.ulpgc.tripping.data.remote.AppDataRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import java.io.IOException
 
 /**
  * Fake of [AppDataRepository] for the unit tests: it serves the
  * [PreviewData] fixtures and records the writes.
+ *
+ * @param failLoads when true, the reads throw like Firestore does when the
+ * database cannot be reached (used to test the error handling of `load()`).
  */
-class FakeAppDataRepository : AppDataRepository {
+class FakeAppDataRepository(
+    private val failLoads: Boolean = false
+) : AppDataRepository {
 
     override val currentUserId: String? = "u_daniela"
 
@@ -27,9 +33,15 @@ class FakeAppDataRepository : AppDataRepository {
 
     override fun observeTrips(): Flow<List<Trip>> = trips
 
-    override suspend fun loadUsers(): List<User> = users.value
+    override suspend fun loadUsers(): List<User> {
+        if (failLoads) throw IOException("network unreachable")
+        return users.value
+    }
 
-    override suspend fun loadTrips(): List<Trip> = trips.value
+    override suspend fun loadTrips(): List<Trip> {
+        if (failLoads) throw IOException("network unreachable")
+        return trips.value
+    }
 
     override suspend fun saveUser(user: User) {
         changedUsers.add(user)

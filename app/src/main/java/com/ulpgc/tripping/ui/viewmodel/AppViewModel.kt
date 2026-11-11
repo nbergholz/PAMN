@@ -498,14 +498,27 @@ class AppViewModel(
      * Loads the users and trips from the data repository. Called when the
      * app enters the main graph, so the screens show the real content of
      * the database instead of provisional fixtures.
+     *
+     * A failing read (no network, missing permissions, deleted project...)
+     * never crashes the app: the session is kept and the state flags
+     * [AppUiState.loadError] so the screens can show an error instead of
+     * dying with an unhandled Firestore exception.
      */
     fun load() {
         viewModelScope.launch {
             val userId = repository.currentUserId ?: ""
-            val users = repository.loadUsers()
-            val trips = repository.loadTrips()
-            _uiState.update { state ->
-                state.copy(currentUserId = userId, users = users, trips = trips)
+            try {
+                val users = repository.loadUsers()
+                val trips = repository.loadTrips()
+                _uiState.update { state ->
+                    state.copy(currentUserId = userId, users = users, trips = trips, loadError = false)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The database could not be read: keep the session alive and
+                // flag the failure instead of letting the app close.
+                _uiState.update { it.copy(currentUserId = userId, loadError = true) }
             }
         }
     }
