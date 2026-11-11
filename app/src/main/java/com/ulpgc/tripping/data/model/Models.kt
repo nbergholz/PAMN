@@ -137,8 +137,12 @@ val Trip.placesLabel: String
 /** Possible failures when saving the profile data from Settings. */
 enum class ProfileEditError { EMPTY_USERNAME, USERNAME_TAKEN, INVALID_EMAIL, SAVE_FAILED }
 
-/** Possible failures when changing the password from Settings. */
-enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH }
+/**
+ * Possible failures when changing the password from Settings. The first
+ * three are detected before or during the Firebase Auth request; FAILED
+ * covers everything else (no network, session expired...).
+ */
+enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH, FAILED }
 
 /**
  * Global UI state exposed by [com.ulpgc.tripping.ui.viewmodel.AppViewModel].

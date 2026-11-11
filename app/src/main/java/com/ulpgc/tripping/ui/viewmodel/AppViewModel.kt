@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ulpgc.tripping.data.model.AppUiState
 import com.ulpgc.tripping.data.model.MapSelection
-import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
@@ -356,12 +355,6 @@ class AppViewModel(
     // --- Settings screen ---
 
     /**
-     * Mock password of the account. It only lives in memory: with the real
-     * backend it will be handled by Firebase Auth and never stored here.
-     */
-    private var accountPassword: String = "123456"
-
-    /**
      * Saves username / e-mail of the logged-in user, or explains the failure.
      *
      * Unlike the optimistic writes of the rest of the ViewModel, this one
@@ -390,15 +383,6 @@ class AppViewModel(
                 }
             )
         }
-        return null
-    }
-
-    /** Validates and replaces the mock password of the account. */
-    fun changePassword(current: String, newPassword: String, confirm: String): PasswordChangeError? {
-        if (current != accountPassword) return PasswordChangeError.WRONG_CURRENT
-        if (newPassword.length < 6) return PasswordChangeError.TOO_SHORT
-        if (newPassword != confirm) return PasswordChangeError.MISMATCH
-        accountPassword = newPassword
         return null
     }
 

@@ -54,8 +54,8 @@ import kotlinx.coroutines.launch
  * Three sections:
  * - **Edit profile**: profile photo from the gallery (saved at once, can
  *   be removed), username and e-mail, validated by the ViewModel.
- * - **Change password**: current / new / confirmation, also validated
- *   (mock password, it will be Firebase Auth in the persistence stage).
+ * - **Change password**: current / new / confirmation, validated by the
+ *   ViewModel and applied to the real account through Firebase Auth.
  * - **Private / public profile**: when private, only your followers can
  *   see your posts and followers.
  * - **Log out**: back to the Login / Register screens.
@@ -67,7 +67,7 @@ fun SettingsScreen(
     user: User,
     onBack: () -> Unit,
     onUpdateProfile: suspend (String, String) -> ProfileEditError?,
-    onChangePassword: (String, String, String) -> PasswordChangeError?,
+    onChangePassword: suspend (String, String, String) -> PasswordChangeError?,
     onSetPrivate: (Boolean) -> Unit,
     onLogout: () -> Unit,
     onPickPhoto: (uri: String) -> Unit,
@@ -232,18 +232,28 @@ fun SettingsScreen(
                     )
                     Button(
                         onClick = {
-                            val error = onChangePassword(currentPassword, newPassword, confirmPassword)
-                            passwordOk = error == null
-                            passwordMessage = when (error) {
-                                null -> {
-                                    currentPassword = ""
-                                    newPassword = ""
-                                    confirmPassword = ""
-                                    "Password changed"
+                            // Waits for Firebase Auth: the success message
+                            // only appears when the password really changed.
+                            scope.launch {
+                                val error =
+                                    onChangePassword(currentPassword, newPassword, confirmPassword)
+                                passwordOk = error == null
+                                passwordMessage = when (error) {
+                                    null -> {
+                                        currentPassword = ""
+                                        newPassword = ""
+                                        confirmPassword = ""
+                                        "Password changed"
+                                    }
+                                    PasswordChangeError.WRONG_CURRENT ->
+                                        "The current password is not correct"
+                                    PasswordChangeError.TOO_SHORT ->
+                                        "The new password needs at least 6 characters"
+                                    PasswordChangeError.MISMATCH ->
+                                        "The passwords do not match"
+                                    PasswordChangeError.FAILED ->
+                                        "The password couldn't be changed. Check your connection and try again."
                                 }
-                                PasswordChangeError.WRONG_CURRENT -> "The current password is not correct"
-                                PasswordChangeError.TOO_SHORT -> "The new password needs at least 6 characters"
-                                PasswordChangeError.MISMATCH -> "The passwords do not match"
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -251,11 +261,6 @@ fun SettingsScreen(
                         Text("Change password")
                     }
                     ResultMessage(message = passwordMessage, success = passwordOk)
-                    Text(
-                        text = "Demo: the current password is 123456",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
