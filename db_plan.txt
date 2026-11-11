@@ -101,7 +101,6 @@ external URLs (picsum).
 ## Current limitations
 
 - Firestore and Storage rules are open for now (decision pending before release).
-- Follow operations touch two user documents; they can be wrapped in a batch write later.
 - Photos added before Firebase Storage was connected still hold local picker URIs; add them again
   to get a cloud copy.
 - EXIF rotation is not applied to uploaded photos yet, so some camera shots may appear sideways.

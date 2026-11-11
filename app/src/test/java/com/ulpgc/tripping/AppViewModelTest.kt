@@ -512,6 +512,57 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `a double tap on Accept adds the follower only once`() {
+        viewModel.acceptFollowRequest("u_pablo")
+        viewModel.acceptFollowRequest("u_pablo")
+
+        // One follower on the screen and one in the database: the
+        // second tap must not duplicate the first one (point 29).
+        assertEquals(1, viewModel.currentUser()!!.followerIds.count { it == "u_pablo" })
+        assertEquals(1, viewModel.userById("u_pablo")!!.followingIds.count { it == "u_daniela" })
+        assertEquals(1, repository.storedUser("u_daniela")!!.followerIds.count { it == "u_pablo" })
+        assertEquals(1, repository.storedUser("u_pablo")!!.followingIds.count { it == "u_daniela" })
+        assertTrue(viewModel.pendingRequestsForMe().none { it.id == "u_pablo" })
+        // The second tap finds nothing left to change and does not even
+        // send a write: one atomic batch for the whole accept.
+        assertEquals(listOf(listOf("u_daniela", "u_pablo")), repository.batchWrites())
+    }
+
+    @Test
+    fun `a request left on a public profile stays visible until it is answered`() {
+        // A race between a request and the switch to public can leave a
+        // request behind on a public profile: it used to be hidden
+        // forever, so it could never be accepted or declined.
+        val me = viewModel.currentUser()!!
+        repository.remoteUser(
+            me.copy(isPrivate = false, pendingFollowerRequestIds = listOf("u_pablo"))
+        )
+
+        assertEquals(listOf("pablo_trip"), viewModel.pendingRequestsForMe().map { it.username })
+
+        // Answering it works on a public profile exactly like on a
+        // private one, and cleans it from the list.
+        viewModel.acceptFollowRequest("u_pablo")
+        assertTrue(viewModel.pendingRequestsForMe().isEmpty())
+        assertTrue(viewModel.currentUser()!!.followerIds.contains("u_pablo"))
+        assertTrue(viewModel.userById("u_pablo")!!.followingIds.contains("u_daniela"))
+    }
+
+    @Test
+    fun `a failed follow batch changes nothing and warns`() {
+        repository.failWrites = true
+        val before = viewModel.currentUser()!!
+
+        viewModel.acceptFollowRequest("u_pablo")
+
+        // All or nothing: no half-written follow, and the snackbar flag
+        // tells the user the save did not happen.
+        assertEquals(before, viewModel.currentUser())
+        assertEquals(before, repository.storedUser("u_daniela"))
+        assertTrue(viewModel.uiState.value.writeError)
+    }
+
+    @Test
     fun `public profiles are still followed instantly`() {
         // pablo is public and is not followed yet, so no request is needed.
         val target = "u_pablo"
@@ -654,6 +705,25 @@ class AppViewModelTest {
         assertTrue(viewModel.userById("u_eva")!!.followingIds.contains("u_daniela"))
         assertTrue(viewModel.currentUser()!!.followerIds.contains("u_pablo"))
         assertTrue(viewModel.currentUser()!!.followerIds.contains("u_eva"))
+        // Every document changed in one atomic batch: my profile and
+        // the two requesters together, never one half of the follows.
+        assertEquals(
+            listOf(listOf("u_daniela", "u_pablo", "u_eva")),
+            repository.batchWrites()
+        )
+    }
+
+    @Test
+    fun `following a public profile writes both documents in one batch`() {
+        viewModel.toggleFollow("u_lucia")
+
+        assertEquals(listOf(listOf("u_daniela", "u_lucia")), repository.batchWrites())
+        // And undoing it is one batch as well.
+        viewModel.toggleFollow("u_lucia")
+        assertEquals(
+            listOf(listOf("u_daniela", "u_lucia"), listOf("u_daniela", "u_lucia")),
+            repository.batchWrites()
+        )
     }
 
     @Test
