@@ -68,7 +68,7 @@ trips/{tripId}
 - name: string
 - author_id: uid
 - pin_color: string            (hex, e.g. "#DB6637")
-- created_at: timestamp        (timestamp of the first moment; feeds order by last activity, newest first)
+- created_at: timestamp        (creation moment; feeds order by it, newest first)
 - liked_by: [uid]              (users that liked the trip; add/remove with arrayUnion/arrayRemove)
 - places: [                    (ordered array — index == placeIndex used by the map)
     {

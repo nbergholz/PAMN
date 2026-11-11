@@ -4,6 +4,7 @@ import java.io.Serializable
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /** User of the social network. */
 data class User(
@@ -40,9 +41,10 @@ data class Trip(
     val places: List<TripPlace>,
     val authorId: String,
     /**
-     * Moment (epoch millis) the trip was created or got its first place. It
-     * drives the order of the feed (newest activity first) and formats the
-     * label shown next to the bubble.
+     * Moment (epoch millis) the trip was created. It drives the order of
+     * the feed (newest trip first) and formats the label shown next to
+     * the bubble. It is written once and never rewritten: adding a stop
+     * to an old trip must not jump it to the top of the feed (point 38).
      */
     val createdAt: Long = System.currentTimeMillis(),
     /** Users that liked the trip; the last one is the like count. */
@@ -50,9 +52,25 @@ data class Trip(
     /** Color of the pins of this trip on the map, e.g. "#DB6637". */
     val pinColorHex: String = "#DB6637"
 ) {
-    /** Wall-clock time of the trip, e.g. "14:00" (HH:mm). */
+    /**
+     * Wall-clock time of the trip, e.g. "14:00" (HH:mm), or an empty
+     * string when the creation instant is missing.
+     *
+     * Rendered in **UTC** so every device shows the same hour for the
+     * same trip (point 38): formatting it in the timezone of the phone
+     * that opens the feed made one trip show different times on
+     * different phones. A document without `created_at` arrives as 0
+     * (the epoch) and must not paint a bogus "00:00" / "01:00", so it
+     * shows nothing at all.
+     */
     val timeLabel: String
-        get() = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(createdAt))
+        get() = if (createdAt <= 0L) {
+            ""
+        } else {
+            SimpleDateFormat("HH:mm", Locale.getDefault()).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.format(Date(createdAt))
+        }
 }
 
 /** A stop of the trip: name, its own date and the photos taken there. */
