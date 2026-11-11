@@ -21,6 +21,7 @@ import com.ulpgc.tripping.data.remote.PlaceSearch
 import com.ulpgc.tripping.data.remote.PhotonPlaceSearch
 import com.ulpgc.tripping.data.remote.PhotoStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -127,26 +128,17 @@ class AppViewModel(
                 return@launch
             }
             val photo = TripPhoto(id = "up_${System.currentTimeMillis()}", url = url)
-            _uiState.update { state ->
-                state.copy(
-                    trips = state.trips.map { trip ->
-                        if (trip.id != tripId) {
-                            trip
+            mutateTrip(tripId) { trip ->
+                trip.copy(
+                    places = trip.places.mapIndexed { index, place ->
+                        if (index == placeIndex) {
+                            place.copy(photos = place.photos + photo)
                         } else {
-                            trip.copy(
-                                places = trip.places.mapIndexed { index, place ->
-                                    if (index == placeIndex) {
-                                        place.copy(photos = place.photos + photo)
-                                    } else {
-                                        place
-                                    }
-                                }
-                            )
+                            place
                         }
                     }
                 )
             }
-            persistTrip(tripId)
         }
     }
 
@@ -159,17 +151,13 @@ class AppViewModel(
     fun updateTrip(tripId: String, name: String, places: List<TripPlace>) {
         viewModelScope.launch {
             val uploaded = uploadPlaces(places)
+            // Only the name and the stops are rewritten: the transaction
+            // keeps the likes and anything else another device changed.
+            mutateTrip(tripId) { it.copy(name = name, places = uploaded) }
+            // A selected stop that no longer exists falls back to its trip.
             _uiState.update { state ->
                 val selection = state.mapSelection
                 state.copy(
-                    trips = state.trips.map { trip ->
-                        if (trip.id == tripId) {
-                            trip.copy(name = name, places = uploaded)
-                        } else {
-                            trip
-                        }
-                    },
-                    // A selected stop that no longer exists falls back to its trip.
                     mapSelection = if (
                         selection is MapSelection.EntrySelected &&
                         selection.tripId == tripId &&
@@ -181,12 +169,12 @@ class AppViewModel(
                     }
                 )
             }
-            persistTrip(tripId)
         }
     }
 
     /** Removes a trip from the feed and from the profile of its author. */
     fun deleteTrip(tripId: String) {
+        val before = _uiState.value.trips.find { it.id == tripId }
         _uiState.update { state ->
             state.copy(
                 trips = state.trips.filterNot { it.id == tripId },
@@ -203,8 +191,17 @@ class AppViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // The trip is gone locally but still in the database: warn
-                // the user instead of pretending the delete worked.
+                // The trip is gone locally but still in the database: put
+                // it back (if no snapshot already restored it) and warn
+                // instead of pretending the delete worked.
+                if (before != null) {
+                    _uiState.update { s ->
+                        if (s.trips.any { it.id == tripId }) s
+                        else s.copy(
+                            trips = (s.trips + before).sortedByDescending { it.createdAt }
+                        )
+                    }
+                }
                 reportWriteError()
             }
         }
@@ -277,7 +274,27 @@ class AppViewModel(
                     mapSelection = MapSelection.EntrySelected(tripId, 0)
                 )
             }
-            persistTrip(tripId)
+            try {
+                // A brand-new document: the whole trip is written at once.
+                repository.saveTrip(trip)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The trip only exists on this screen: remove it again so
+                // the feed never shows a trip the database does not have.
+                _uiState.update { s ->
+                    if (s.trips.find { it.id == tripId } != trip) s
+                    else s.copy(
+                        trips = s.trips.filterNot { it.id == tripId },
+                        mapSelection = if (s.mapSelection.tripId == tripId) {
+                            MapSelection.None
+                        } else {
+                            s.mapSelection
+                        }
+                    )
+                }
+                reportWriteError()
+            }
         }
         return tripId
     }
@@ -290,18 +307,16 @@ class AppViewModel(
         viewModelScope.launch {
             // Photos of the draft stop are uploaded before it is stored.
             val uploaded = uploadPlaces(listOf(place)).first()
+            mutateTrip(tripId) {
+                it.copy(places = it.places + uploaded, createdAt = System.currentTimeMillis())
+            }
             _uiState.update { state ->
                 val trip = state.trips.find { it.id == tripId } ?: return@update state
-                val updated = trip.copy(
-                    places = trip.places + uploaded,
-                    createdAt = System.currentTimeMillis()
-                )
                 state.copy(
-                    trips = listOf(updated) + state.trips.filterNot { it.id == tripId },
-                    mapSelection = MapSelection.EntrySelected(tripId, updated.places.lastIndex)
+                    trips = listOf(trip) + state.trips.filterNot { it.id == tripId },
+                    mapSelection = MapSelection.EntrySelected(tripId, trip.places.lastIndex)
                 )
             }
-            persistTrip(tripId)
         }
     }
 
@@ -311,25 +326,16 @@ class AppViewModel(
 
     /** Adds or removes the like of the logged-in user on a trip. */
     fun toggleLike(tripId: String) {
-        _uiState.update { s ->
-            s.copy(
-                trips = s.trips.map { trip ->
-                    if (trip.id == tripId) {
-                        val me = s.currentUserId
-                        trip.copy(
-                            likedBy = if (trip.likedBy.contains(me)) {
-                                trip.likedBy - me
-                            } else {
-                                trip.likedBy + me
-                            }
-                        )
-                    } else {
-                        trip
-                    }
+        val me = _uiState.value.currentUserId
+        mutateTrip(tripId) { trip ->
+            trip.copy(
+                likedBy = if (trip.likedBy.contains(me)) {
+                    trip.likedBy - me
+                } else {
+                    trip.likedBy + me
                 }
             )
         }
-        persistTrip(tripId)
     }
 
     /**
@@ -403,7 +409,7 @@ class AppViewModel(
             // move to the new address together.
             authRepository.updateEmail(mail, currentPassword)?.let { return it }
         }
-        if (!saveUserNow(me.copy(username = name, email = mail))) {
+        if (!updateUserNow(me.id) { it.copy(username = name, email = mail) }) {
             // The profile write failed after Auth already changed: put the
             // e-mail back so both stay in sync (best effort, like the
             // registration rollback in FirebaseAuthRepository).
@@ -454,44 +460,25 @@ class AppViewModel(
      * requesters start following the logged-in user.
      */
     fun setProfilePrivate(isPrivate: Boolean) {
-        val me = _uiState.value.users.find { it.id == _uiState.value.currentUserId } ?: return
+        val state = _uiState.value
+        val me = state.users.find { it.id == state.currentUserId } ?: return
+        if (me.isPrivate == isPrivate) return
         val requesterIds = me.pendingFollowerRequestIds
-        _uiState.update { s ->
-            val meUser = s.users.find { it.id == s.currentUserId } ?: return@update s
-            if (meUser.isPrivate == isPrivate) return@update s
-            if (isPrivate) {
-                s.copy(
-                    users = s.users.map { user ->
-                        if (user.id == meUser.id) user.copy(isPrivate = true) else user
-                    }
-                )
-            } else {
-                s.copy(
-                    users = s.users.map { user ->
-                        when {
-                            user.id == meUser.id -> user.copy(
-                                isPrivate = false,
-                                pendingFollowerRequestIds = emptyList(),
-                                followerIds = (user.followerIds + requesterIds).distinct()
-                            )
-                            requesterIds.contains(user.id) -> user.copy(
-                                followingIds = (user.followingIds + meUser.id).distinct()
-                            )
-                            else -> user
-                        }
-                    }
-                )
-            }
+        if (isPrivate) {
+            updateUser(me.id) { it.copy(isPrivate = true) }
+            return
         }
-        val meAfter = _uiState.value.users.find { it.id == _uiState.value.currentUserId } ?: return
-        persistUser(meAfter)
-        if (!isPrivate) {
-            // Going public accepts every pending request, so the requesters
-            // also start following the logged-in user and must be persisted.
-            val requesterIds = me.pendingFollowerRequestIds
-            requesterIds.forEach { id ->
-                _uiState.value.users.firstOrNull { it.id == id }?.let { persistUser(it) }
-            }
+        // Going public: every pending request is accepted, so my document
+        // and each requester's document change (both sides of the follow).
+        updateUser(me.id) {
+            it.copy(
+                isPrivate = false,
+                pendingFollowerRequestIds = emptyList(),
+                followerIds = (it.followerIds + requesterIds).distinct()
+            )
+        }
+        requesterIds.forEach { id ->
+            updateUser(id) { it.copy(followingIds = (it.followingIds + me.id).distinct()) }
         }
     }
 
@@ -510,13 +497,6 @@ class AppViewModel(
     }
 
     // --- Follow / unfollow / follow requests ---
-
-    private fun updateUser(id: String, transform: (User) -> User) {
-        _uiState.update { s ->
-            s.copy(users = s.users.map { if (it.id == id) transform(it) else it })
-        }
-        _uiState.value.users.firstOrNull { it.id == id }?.let { persistUser(it) }
-    }
 
     fun isFollowing(targetId: String): Boolean {
         val me = currentUser() ?: return false
@@ -609,6 +589,10 @@ class AppViewModel(
      * never crashes the app: the session is kept and the state flags
      * [AppUiState.loadError] so the screens can show an error instead of
      * dying with an unhandled Firestore exception.
+     *
+     * From then on the snapshot listeners keep the state up to date: a
+     * like, a follow or an accepted request from another device reaches
+     * the screens without restarting the app (see [watchData]).
      */
     fun load() {
         viewModelScope.launch {
@@ -627,6 +611,11 @@ class AppViewModel(
                         loadError = false
                     )
                 }
+                // The one-shot read succeeded: from now on the snapshot
+                // listeners keep the state up to date. Starting them here
+                // (and not before) keeps a failed load empty, so the error
+                // screen never sits on top of half of the database.
+                watchData()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -637,43 +626,104 @@ class AppViewModel(
         }
     }
 
+    /** Collectors of the snapshot streams; stopped again on sign-out. */
+    private var watchJobs: List<Job> = emptyList()
+
+    /**
+     * Collects the snapshot streams of the repository: every change made
+     * by another device (a like on your trip, a follow, an answered
+     * request...) replaces the local copy as soon as Firestore knows it,
+     * so the screens update live instead of only at the next start. The
+     * collectors run once for the whole session, however often [load]
+     * is called (initial load, retry).
+     */
+    private fun watchData() {
+        if (watchJobs.isNotEmpty()) return
+        watchJobs = listOf(
+            viewModelScope.launch {
+                repository.observeUsers().collect { users ->
+                    _uiState.update { it.copy(users = users) }
+                }
+            },
+            viewModelScope.launch {
+                repository.observeTrips().collect { trips ->
+                    _uiState.update { it.copy(trips = trips) }
+                }
+            }
+        )
+    }
+
     /** Clears the loaded data; the next sign-in loads it again. */
     fun onSignOut() {
+        // Stop the snapshot collectors first, so a late snapshot cannot
+        // repopulate the state of the next session with this session's data.
+        watchJobs.forEach { it.cancel() }
+        watchJobs = emptyList()
         _uiState.update { AppUiState(currentUserId = "", users = emptyList(), trips = emptyList()) }
     }
 
-    /** Sends the trip that was just changed to the data repository. */
-    private fun persistTrip(tripId: String) {
+    /**
+     * Optimistically applies [transform] to trip [tripId] and sends the
+     * same change to Firestore as a transaction over the **latest**
+     * stored copy, so a like or an edit made by another device in the
+     * meantime is never overwritten by a stale local copy. When the
+     * write fails, the optimistic change is put back only if the
+     * screens still show it (a snapshot may have already replaced it)
+     * and the user is warned through [AppUiState.writeError].
+     */
+    private fun mutateTrip(tripId: String, transform: (Trip) -> Trip) {
+        val before = _uiState.value.trips.find { it.id == tripId } ?: return
+        val after = transform(before)
+        _uiState.update { s ->
+            s.copy(trips = s.trips.map { if (it.id == tripId) after else it })
+        }
         viewModelScope.launch {
-            val trip = _uiState.value.trips.find { it.id == tripId } ?: return@launch
             try {
-                repository.saveTrip(trip)
+                repository.updateTrip(tripId, transform)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // The local state already changed: warn instead of failing silently.
+                _uiState.update { s ->
+                    if (s.trips.find { it.id == tripId } != after) s
+                    else s.copy(trips = s.trips.map { if (it.id == tripId) before else it })
+                }
                 reportWriteError()
             }
         }
     }
 
-    /** Sends a user change to the data repository. */
-    private fun persistUser(user: User) {
+    /**
+     * Optimistically applies [transform] to user [id] and sends the same
+     * change to Firestore as a transaction over the **latest** stored
+     * copy: follow lists are touched by two devices at once (you follow
+     * while the other accepts), so writing the whole local copy would
+     * drop the change of the other device. Reverts the optimistic
+     * change and warns when the write fails.
+     */
+    private fun updateUser(id: String, transform: (User) -> User) {
+        val before = _uiState.value.users.find { it.id == id } ?: return
+        val after = transform(before)
+        _uiState.update { s ->
+            s.copy(users = s.users.map { if (it.id == id) after else it })
+        }
         viewModelScope.launch {
             try {
-                repository.saveUser(user)
+                repository.updateUser(id, transform)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // The local state already changed: warn instead of failing silently.
+                _uiState.update { s ->
+                    if (s.users.find { it.id == id } != after) s
+                    else s.copy(users = s.users.map { if (it.id == id) before else it })
+                }
                 reportWriteError()
             }
         }
     }
 
-    /** Writes one user document right now and reports whether Firestore took it. */
-    private suspend fun saveUserNow(user: User): Boolean = try {
-        repository.saveUser(user)
+    /** Writes one user change right now and reports whether Firestore took it. */
+    private suspend fun updateUserNow(id: String, transform: (User) -> User): Boolean = try {
+        repository.updateUser(id, transform)
         true
     } catch (e: CancellationException) {
         throw e

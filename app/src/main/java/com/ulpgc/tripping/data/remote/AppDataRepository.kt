@@ -49,11 +49,24 @@ interface AppDataRepository {
     /** One-shot read of all trips, newest activity first. */
     suspend fun loadTrips(): List<Trip>
 
-    /** Saves one user document (profile, visibility, follow lists...). */
-    suspend fun saveUser(user: User)
-
-    /** Saves one trip (name, stops, likes...). */
+    /** Stores a brand-new trip document (creation of a trip). */
     suspend fun saveTrip(trip: Trip)
+
+    /**
+     * Applies [transform] to the **latest stored copy** of a user document
+     * inside a Firestore transaction, so a change made by another device
+     * that arrived in the meantime is never overwritten by a stale local
+     * copy (lost updates). Fails when the document no longer exists.
+     */
+    suspend fun updateUser(id: String, transform: (User) -> User)
+
+    /**
+     * Same for one trip document: likes, edits of the name or stops...
+     * Only the fields the change touches are recomputed against the
+     * latest copy, so a concurrent like survives an edit from another
+     * device (and vice versa).
+     */
+    suspend fun updateTrip(id: String, transform: (Trip) -> Trip)
 
     /** Deletes one trip document. */
     suspend fun deleteTrip(tripId: String)
@@ -90,14 +103,18 @@ class FirebaseAppDataRepository(
     /** Trips of the database, newest activity first; updated by the listener. */
     private val tripsFlow = MutableStateFlow<List<Trip>>(emptyList())
 
+    private val users get() = db.collection(USERS)
+
+    private val trips get() = db.collection(TRIPS)
+
     init {
-        db.collection(USERS).addSnapshotListener { snapshot, error ->
+        users.addSnapshotListener { snapshot, error ->
             if (error != null) return@addSnapshotListener
             usersFlow.value = snapshot?.documents?.mapNotNull { doc ->
                 doc.data?.let { userOf(doc.id, it) }
             } ?: emptyList()
         }
-        db.collection(TRIPS)
+        trips
             .orderBy("created_at", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) return@addSnapshotListener
@@ -111,8 +128,34 @@ class FirebaseAppDataRepository(
 
     override fun observeTrips(): Flow<List<Trip>> = tripsFlow
 
-    override suspend fun saveUser(user: User) {
-        db.collection(USERS).document(user.id).set(userToMap(user), SetOptions.merge()).await()
+    /**
+     * The transaction reads the document from the server and applies
+     * [transform] to that fresh copy; Firestore retries it when another
+     * device wrote in between, so no concurrent change is ever lost.
+     * A document that does not exist anymore fails the request, which
+     * makes the ViewModel revert its optimistic change and warn.
+     */
+    override suspend fun updateUser(id: String, transform: (User) -> User) {
+        db.runTransaction<User> { txn ->
+            val doc = txn.get(users.document(id))
+            val current = doc.data?.let { userOf(id, it) }
+                ?: throw IllegalStateException("User $id does not exist")
+            val updated = transform(current)
+            // merge keeps the fields this app does not model (realname...).
+            txn.set(users.document(id), userToMap(updated), SetOptions.merge())
+            updated
+        }.await()
+    }
+
+    override suspend fun updateTrip(id: String, transform: (Trip) -> Trip) {
+        db.runTransaction<Trip> { txn ->
+            val doc = txn.get(trips.document(id))
+            val current = doc.data?.let { tripOf(id, it) }
+                ?: throw IllegalStateException("Trip $id does not exist")
+            val updated = transform(current)
+            txn.set(trips.document(id), tripToMap(updated), SetOptions.merge())
+            updated
+        }.await()
     }
 
     override suspend fun saveTrip(trip: Trip) {
