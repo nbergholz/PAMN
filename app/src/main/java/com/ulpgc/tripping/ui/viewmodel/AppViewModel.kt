@@ -10,7 +10,9 @@ import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.data.remote.AppDataRepository
+import com.ulpgc.tripping.data.remote.AuthRepository
 import com.ulpgc.tripping.data.remote.FirebaseAppDataRepository
+import com.ulpgc.tripping.data.remote.FirebaseAuthRepository
 import com.ulpgc.tripping.data.remote.FirebasePhotoStore
 import com.ulpgc.tripping.data.remote.NominatimGeocoder
 import com.ulpgc.tripping.data.remote.PlaceGeocoder
@@ -41,7 +43,8 @@ class AppViewModel(
     private val repository: AppDataRepository = FirebaseAppDataRepository(),
     private val geocoder: PlaceGeocoder = NominatimGeocoder(),
     private val placeSearch: PlaceSearch = PhotonPlaceSearch(),
-    private val photoStore: PhotoStore = FirebasePhotoStore()
+    private val photoStore: PhotoStore = FirebasePhotoStore(),
+    private val authRepository: AuthRepository = FirebaseAuthRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -355,14 +358,25 @@ class AppViewModel(
     // --- Settings screen ---
 
     /**
-     * Saves username / e-mail of the logged-in user, or explains the failure.
+     * Saves the edited content of the profile form from Settings: username
+     * and e-mail in Firestore, and the e-mail also in Firebase Auth (the
+     * place login and the password reset e-mail really read from).
      *
      * Unlike the optimistic writes of the rest of the ViewModel, this one
-     * waits for Firestore before touching the state: Settings must only say
-     * "Profile updated" when the data really reached the database, and show
-     * [ProfileEditError.SAVE_FAILED] otherwise.
+     * waits before touching the state: Settings must only say "Profile
+     * updated" when the data really reached the database, and show
+     * [ProfileEditError.SAVE_FAILED] otherwise. When the e-mail changes,
+     * [currentPassword] re-authenticates the account first (Firebase
+     * requires it); if the Firestore write then fails, the Auth e-mail is
+     * rolled back so both sides never disagree.
+     *
+     * @return null on success or the error to show.
      */
-    suspend fun updateProfile(username: String, email: String): ProfileEditError? {
+    suspend fun updateProfile(
+        username: String,
+        email: String,
+        currentPassword: String
+    ): ProfileEditError? {
         val state = _uiState.value
         val name = username.trim()
         val mail = email.trim()
@@ -371,9 +385,31 @@ class AppViewModel(
         if (state.users.any { it.id != state.currentUserId && it.username.equals(name, true) }) {
             return ProfileEditError.USERNAME_TAKEN
         }
+        if (state.users.any { it.id != state.currentUserId && it.email.equals(mail, true) }) {
+            return ProfileEditError.EMAIL_TAKEN
+        }
         val me = state.users.find { it.id == state.currentUserId }
         if (me == null) return ProfileEditError.SAVE_FAILED
+
+        // The address Auth signs in with; it can differ from the profile
+        // document if an earlier change only reached Firestore.
+        val previousEmail = authRepository.currentEmail
+        val emailChanged = previousEmail != null && !mail.equals(previousEmail, true)
+        if (emailChanged && currentPassword.isEmpty()) return ProfileEditError.WRONG_PASSWORD
+        if (emailChanged) {
+            // Firebase Auth first: re-authenticate and update the address,
+            // so login by e-mail, login by username (which looks the
+            // e-mail up in Firestore) and the password reset e-mail all
+            // move to the new address together.
+            authRepository.updateEmail(mail, currentPassword)?.let { return it }
+        }
         if (!saveUserNow(me.copy(username = name, email = mail))) {
+            // The profile write failed after Auth already changed: put the
+            // e-mail back so both stay in sync (best effort, like the
+            // registration rollback in FirebaseAuthRepository).
+            if (emailChanged) {
+                runCatching { authRepository.updateEmail(previousEmail, currentPassword) }
+            }
             return ProfileEditError.SAVE_FAILED
         }
         _uiState.update { s ->

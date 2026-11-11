@@ -53,7 +53,8 @@ import kotlinx.coroutines.launch
  *
  * Three sections:
  * - **Edit profile**: profile photo from the gallery (saved at once, can
- *   be removed), username and e-mail, validated by the ViewModel.
+ *   be removed), username and e-mail, validated by the ViewModel. The
+ *   current password is required to apply a new e-mail to Firebase Auth.
  * - **Change password**: current / new / confirmation, validated by the
  *   ViewModel and applied to the real account through Firebase Auth.
  * - **Private / public profile**: when private, only your followers can
@@ -66,7 +67,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     user: User,
     onBack: () -> Unit,
-    onUpdateProfile: suspend (String, String) -> ProfileEditError?,
+    onUpdateProfile: suspend (String, String, String) -> ProfileEditError?,
     onChangePassword: suspend (String, String, String) -> PasswordChangeError?,
     onSetPrivate: (Boolean) -> Unit,
     onLogout: () -> Unit,
@@ -83,6 +84,8 @@ fun SettingsScreen(
 
     var username by rememberSaveable(user.username) { mutableStateOf(user.username) }
     var email by rememberSaveable(user.email) { mutableStateOf(user.email) }
+    // Needed only when the e-mail changes: Firebase Auth re-authenticates.
+    var profilePassword by rememberSaveable { mutableStateOf("") }
     var profileMessage by rememberSaveable { mutableStateOf("") }
     var profileOk by rememberSaveable { mutableStateOf(false) }
     // The profile is saved against Firestore: the result arrives async.
@@ -174,18 +177,41 @@ fun SettingsScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
                     )
+                    OutlinedTextField(
+                        value = profilePassword,
+                        onValueChange = { profilePassword = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Current password") },
+                        supportingText = { Text("Only needed to change the e-mail") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    )
                     Button(
                         onClick = {
-                            // Waits for the write: the success message only
-                            // appears when Firestore really took the data.
+                            // Waits for the writes (Firestore and, when the
+                            // e-mail changed, Firebase Auth): the success
+                            // message only appears when everything took it.
                             scope.launch {
-                                val error = onUpdateProfile(username, email)
+                                val error =
+                                    onUpdateProfile(username, email, profilePassword)
                                 profileOk = error == null
                                 profileMessage = when (error) {
-                                    null -> "Profile updated"
+                                    null -> {
+                                        profilePassword = ""
+                                        "Profile updated"
+                                    }
                                     ProfileEditError.EMPTY_USERNAME -> "The username cannot be empty"
                                     ProfileEditError.USERNAME_TAKEN -> "That username is already taken"
                                     ProfileEditError.INVALID_EMAIL -> "Enter a valid e-mail address"
+                                    ProfileEditError.EMAIL_TAKEN ->
+                                        "That e-mail is already in use by another account"
+                                    ProfileEditError.WRONG_PASSWORD ->
+                                        if (profilePassword.isBlank()) {
+                                            "Enter your current password to change the e-mail"
+                                        } else {
+                                            "The current password is not correct"
+                                        }
                                     ProfileEditError.SAVE_FAILED ->
                                         "Your changes couldn't be saved. Check your connection and try again."
                                 }
@@ -351,7 +377,7 @@ private fun SettingsScreenPreview() {
         SettingsScreen(
             user = PreviewData.users.first(),
             onBack = {},
-            onUpdateProfile = { _, _ -> null },
+            onUpdateProfile = { _, _, _ -> null },
             onChangePassword = { _, _, _ -> null },
             onSetPrivate = {},
             onLogout = {},

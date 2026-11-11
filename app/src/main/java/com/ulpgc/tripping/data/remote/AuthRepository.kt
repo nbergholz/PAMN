@@ -17,6 +17,7 @@ import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.firestore
 import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.PasswordChangeError
+import com.ulpgc.tripping.data.model.ProfileEditError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
@@ -27,6 +28,9 @@ import kotlinx.coroutines.tasks.await
  */
 interface AuthRepository {
     val isSignedIn: Boolean
+
+    /** E-mail the signed-in account can sign in with; null without a session. */
+    val currentEmail: String?
 
     /** [identifier] is either the e-mail or the username. */
     suspend fun signIn(identifier: String, password: String): AuthError?
@@ -45,6 +49,16 @@ interface AuthRepository {
      */
     suspend fun updatePassword(currentPassword: String, newPassword: String): PasswordChangeError?
 
+    /**
+     * Changes the e-mail of the signed-in account: the same
+     * re-authentication with [currentPassword] as the password change
+     * (Firebase requires it for sensitive changes), then `updateEmail`.
+     * Only after this succeeds the profile document in Firestore gets the
+     * new address, so login, username login and the password reset e-mail
+     * never disagree. Null on success or the error to show.
+     */
+    suspend fun updateEmail(newEmail: String, currentPassword: String): ProfileEditError?
+
     fun signOut()
 }
 
@@ -55,17 +69,26 @@ interface AuthRepository {
  * `db_plan.txt`.
  *
  * The password is only stored by Firebase Auth, never in Firestore.
+ *
+ * Firebase is touched lazily, so the unit tests can construct this class
+ * without a `FirebaseApp` as long as they never call it (they use fakes).
  */
 class FirebaseAuthRepository(
-    private val auth: FirebaseAuth = Firebase.auth,
-    private val db: FirebaseFirestore = Firebase.firestore
+    authInstance: FirebaseAuth? = null,
+    dbInstance: FirebaseFirestore? = null
 ) : AuthRepository {
+
+    private val auth: FirebaseAuth by lazy { authInstance ?: Firebase.auth }
+
+    private val db: FirebaseFirestore by lazy { dbInstance ?: Firebase.firestore }
 
     private val users get() = db.collection(USERS)
 
     private val usernames get() = db.collection(USERNAMES)
 
     override val isSignedIn: Boolean get() = auth.currentUser != null
+
+    override val currentEmail: String? get() = auth.currentUser?.email
 
     override suspend fun signIn(identifier: String, password: String): AuthError? = request {
         // Firebase Auth only knows e-mails, so a username is looked up first.
@@ -175,6 +198,43 @@ class FirebaseAuthRepository(
                 // Firebase also enforces a minimum length of 6 characters.
                 is FirebaseAuthWeakPasswordException -> PasswordChangeError.TOO_SHORT
                 else -> PasswordChangeError.FAILED
+            }
+        }
+    }
+
+    // updateEmail is deprecated in favour of verifyBeforeUpdateEmail,
+    // which only changes the address after the user clicks a link in the
+    // new mailbox. That would leave Firebase Auth and the Firestore
+    // profile disagreeing (and username login broken) until the link is
+    // clicked, so this app applies the change in one step instead.
+    @Suppress("DEPRECATION")
+    override suspend fun updateEmail(
+        newEmail: String,
+        currentPassword: String
+    ): ProfileEditError? {
+        val account = auth.currentUser ?: return ProfileEditError.SAVE_FAILED
+        // The credential always names the address the account has right
+        // now: a rollback (see AppViewModel.updateProfile) re-authenticates
+        // against the new address with the same, unchanged password.
+        val currentEmail = account.email ?: return ProfileEditError.SAVE_FAILED
+        if (newEmail == currentEmail) return null
+        return try {
+            // Same flow as the password change: prove the current password
+            // again (Firebase requires it for sensitive changes) and only
+            // then replace the address Auth signs in with.
+            val credential = EmailAuthProvider.getCredential(currentEmail, currentPassword)
+            account.reauthenticate(credential).await()
+            account.updateEmail(newEmail).await()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            when (e) {
+                // Wrong current password during the re-authentication.
+                is FirebaseAuthInvalidCredentialsException -> ProfileEditError.WRONG_PASSWORD
+                // Another Auth account already uses this address.
+                is FirebaseAuthUserCollisionException -> ProfileEditError.EMAIL_TAKEN
+                else -> ProfileEditError.SAVE_FAILED
             }
         }
     }
