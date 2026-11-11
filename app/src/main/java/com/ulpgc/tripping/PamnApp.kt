@@ -13,6 +13,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -132,8 +134,21 @@ fun PamnApp(
         }
     }
 
+    // One warning for every optimistic write that could not reach Firestore
+    // (like, follow, delete, privacy switch...): shown once, then cleared.
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(state.writeError) {
+        if (state.writeError) {
+            snackbarHostState.showSnackbar(
+                "Your last change couldn't be saved. Check your connection and try again."
+            )
+            viewModel.clearWriteError()
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (!isAuthScreen) {
                 PamnBottomBar(currentRoute = currentRoute) { route ->

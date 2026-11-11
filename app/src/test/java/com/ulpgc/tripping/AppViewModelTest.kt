@@ -125,7 +125,7 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `updateProfile saves valid data and rejects invalid input`() {
+    fun `updateProfile saves valid data and rejects invalid input`() = runBlocking {
         assertEquals(
             null,
             viewModel.updateProfile("daniela.m", "daniela.m@alu.ulpgc.es")
@@ -138,6 +138,42 @@ class AppViewModelTest {
         assertEquals(ProfileEditError.USERNAME_TAKEN, viewModel.updateProfile("nicolas", "a@b.es"))
         // Failed attempts keep the previous data.
         assertEquals("daniela.m", viewModel.currentUser()!!.username)
+        // Nothing failed for real, so no warning was raised.
+        assertFalse(viewModel.uiState.value.writeError)
+    }
+
+    @Test
+    fun `updateProfile reports SAVE_FAILED when Firestore rejects the write`() = runBlocking {
+        // Offline: the validation passes but the document never lands, so
+        // Settings must not claim "Profile updated".
+        val fake = FakeAppDataRepository(failWrites = true)
+        val vm = AppViewModel(repository = fake)
+        vm.load()
+
+        val error = vm.updateProfile("daniela.m", "daniela.m@alu.ulpgc.es")
+
+        assertEquals(ProfileEditError.SAVE_FAILED, error)
+        // The in-memory profile stays as it was: nothing was persisted.
+        assertEquals("daniela", vm.currentUser()!!.username)
+        assertFalse(vm.uiState.value.writeError)
+    }
+
+    @Test
+    fun `a failed background write flags writeError so the app can warn`() = runBlocking {
+        val fake = FakeAppDataRepository(failWrites = true)
+        val vm = AppViewModel(repository = fake)
+        vm.load()
+
+        vm.toggleLike("t_gran_canaria")
+
+        assertTrue(vm.uiState.value.writeError)
+        // Once the snackbar has been shown the flag is reset, and a later
+        // success must not raise it again.
+        vm.clearWriteError()
+        assertFalse(vm.uiState.value.writeError)
+        fake.failWrites = false
+        vm.toggleLike("t_gran_canaria")
+        assertFalse(vm.uiState.value.writeError)
     }
 
     @Test

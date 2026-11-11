@@ -146,7 +146,9 @@ class AppViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Best effort: the local state was already updated.
+                // The trip is gone locally but still in the database: warn
+                // the user instead of pretending the delete worked.
+                reportWriteError()
             }
         }
     }
@@ -292,8 +294,15 @@ class AppViewModel(
      */
     private var accountPassword: String = "123456"
 
-    /** Saves username / e-mail of the logged-in user, or explains the failure. */
-    fun updateProfile(username: String, email: String): ProfileEditError? {
+    /**
+     * Saves username / e-mail of the logged-in user, or explains the failure.
+     *
+     * Unlike the optimistic writes of the rest of the ViewModel, this one
+     * waits for Firestore before touching the state: Settings must only say
+     * "Profile updated" when the data really reached the database, and show
+     * [ProfileEditError.SAVE_FAILED] otherwise.
+     */
+    suspend fun updateProfile(username: String, email: String): ProfileEditError? {
         val state = _uiState.value
         val name = username.trim()
         val mail = email.trim()
@@ -303,8 +312,10 @@ class AppViewModel(
             return ProfileEditError.USERNAME_TAKEN
         }
         val me = state.users.find { it.id == state.currentUserId }
-        if (me == null) return null
-        persistUser(me.copy(username = name, email = mail))
+        if (me == null) return ProfileEditError.SAVE_FAILED
+        if (!saveUserNow(me.copy(username = name, email = mail))) {
+            return ProfileEditError.SAVE_FAILED
+        }
         _uiState.update { s ->
             s.copy(
                 users = s.users.map { user ->
@@ -331,8 +342,16 @@ class AppViewModel(
      */
     suspend fun setProfilePhoto(localUri: String) {
         val meId = _uiState.value.currentUserId
-        val url = photoStore.upload(meId, localUri)
-        updateUser(meId) { it.copy(avatarUrl = url) }
+        try {
+            val url = photoStore.upload(meId, localUri)
+            updateUser(meId) { it.copy(avatarUrl = url) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The upload failed: the avatar keeps its current photo and the
+            // user is warned instead of thinking the new one was saved.
+            reportWriteError()
+        }
     }
 
     /** Removes the profile photo; the avatar shows the initial again. */
@@ -545,7 +564,8 @@ class AppViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Best effort: the local state was already updated.
+                // The local state already changed: warn instead of failing silently.
+                reportWriteError()
             }
         }
     }
@@ -558,8 +578,32 @@ class AppViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Best effort: the local state was already updated.
+                // The local state already changed: warn instead of failing silently.
+                reportWriteError()
             }
         }
+    }
+
+    /** Writes one user document right now and reports whether Firestore took it. */
+    private suspend fun saveUserNow(user: User): Boolean = try {
+        repository.saveUser(user)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * Flags that a background save failed (no network, permissions...), so
+     * the app can show a warning instead of pretending it was stored.
+     */
+    private fun reportWriteError() {
+        _uiState.update { it.copy(writeError = true) }
+    }
+
+    /** Called once the warning about a failed save has been shown. */
+    fun clearWriteError() {
+        _uiState.update { it.copy(writeError = false) }
     }
 }
