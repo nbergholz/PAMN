@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -260,7 +261,11 @@ fun AddEntryScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    // SCROLL + IME: the form scrolls below the top bar and imePadding
+    // shrinks it when the keyboard opens, so the focused field and the
+    // Save button stay reachable (point 41). The Save button of the top
+    // bar is always visible above the keyboard.
+    Column(modifier = modifier.fillMaxSize().imePadding()) {
         // Top bar: discard on the left, save on the right.
         Row(
             modifier = Modifier

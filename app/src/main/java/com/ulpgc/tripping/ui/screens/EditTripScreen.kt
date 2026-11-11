@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -97,7 +98,10 @@ fun EditTripScreen(
         pendingPlaceIndex = -1
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    // SCROLL + IME: the editor scrolls on its own and imePadding shrinks
+    // it when the keyboard opens, so the focused field and the buttons
+    // below it (Save, Delete) stay reachable (point 41).
+    Column(modifier = modifier.fillMaxSize().imePadding()) {
         // Top bar with the back arrow.
         Row(
             modifier = Modifier
