@@ -56,8 +56,9 @@ of the plan:
 
 - Package is `com.ulpgc.tripping`; the current layout is in PLAN.md section 2.2.
 - No Hilt, no Room, no `domain` layer yet. Do not add new libraries or layers without asking.
-- App data is mocked: initial state comes from `data/SampleData.kt`, profile photos from
-  `MockProfilePhotoStore`. Firestore integration is in progress (branch `feature/db-connection`).
+- App data is mocked: initial state comes from `data/PreviewData.kt`. Photos (profile and trips) are
+  compressed and uploaded to Firebase Storage. Firestore integration is in progress (`feature/*`
+  branches).
 
 ## Architecture and code conventions
 

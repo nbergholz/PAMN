@@ -388,8 +388,8 @@ fun PamnApp(
                         currentUserId = state.currentUserId,
                         isLiked = viewModel.hasLiked(trip),
                         onLikeClick = { viewModel.toggleLike(trip.id) },
-                        onAddPhoto = { placeIndex, photoUrl ->
-                            viewModel.addTripPhoto(trip.id, placeIndex, photoUrl)
+                        onAddPhoto = { placeIndex, localUri ->
+                            viewModel.addTripPhoto(trip.id, placeIndex, localUri)
                         },
                         onBack = { navController.popBackStack() },
                         onAuthorClick = {

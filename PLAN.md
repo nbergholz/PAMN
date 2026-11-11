@@ -406,7 +406,7 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   [ ] Implement Location Search (Geocoding API) & Photo Picker with image compression. *(Text search incl. regions/countries, reverse geocoding and the multi-photo picker are done; image compression comes with the backend.)*
     *   [x] Implement single-tap (Trip highlight + overview sheet) and double-tap (Entry detail sheet) pin logic. *(Once a trip is highlighted, tapping any of its pins opens that stop.)*
 *   [ ] **Phase 4: Profile & Settings** *(UI and logic work on in-memory data; persistence comes with Firestore.)*
-    *   [x] Build Profile header (stats, avatar) and vertical Trip list[cite: 2]. *(Avatar upload uses `MockProfilePhotoStore` until Firebase Storage is connected.)*
+    *   [x] Build Profile header (stats, avatar) and vertical Trip list[cite: 2]. *(Avatar and trip photos are compressed and uploaded to Firebase Storage.)*
     *   [x] Build Followers / Following lists and follow/unfollow logic[cite: 2].
     *   [x] Build follow requests for private profiles (send, cancel, accept, decline).
     *   [ ] Build Settings screen (Private profile switch, Language selector & Logout). *(Done except the Language selector; also includes profile editing and password change.)*
