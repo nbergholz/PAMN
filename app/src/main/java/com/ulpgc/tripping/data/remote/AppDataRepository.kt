@@ -1,6 +1,7 @@
 package com.ulpgc.tripping.data.remote
 
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
@@ -13,6 +14,7 @@ import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.User
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.tasks.await
@@ -56,6 +58,16 @@ interface AppDataRepository {
     /** Deletes one trip document. */
     suspend fun deleteTrip(tripId: String)
 }
+
+/**
+ * Username used to rebuild the profile of an interrupted registration: the
+ * name kept as the Auth display name at sign-up, or the part before the '@'
+ * of the e-mail as a last resort. Null when neither gives a usable name (the
+ * Profile screen then keeps showing its not-found state with a retry).
+ */
+internal fun recoverableUsername(displayName: String?, email: String?): String? =
+    displayName?.takeIf { it.isNotBlank() }
+        ?: email?.substringBefore('@')?.takeIf { it.isNotBlank() }
 
 /**
  * [AppDataRepository] backed by Firebase Cloud Firestore.
@@ -113,7 +125,45 @@ class FirebaseAppDataRepository(
 
     override suspend fun loadUsers(): List<User> {
         val snapshot = db.collection(USERS).get().await()
-        return snapshot.documents.mapNotNull { doc -> doc.data?.let { userOf(doc.id, it) } }
+        val loaded = snapshot.documents.mapNotNull { doc -> doc.data?.let { userOf(doc.id, it) } }
+        return recoverProfile(loaded)
+    }
+
+    /**
+     * Registration creates the Firebase Auth account first and writes the
+     * profile document right after; if the app dies in between, the session
+     * survives but `users/{uid}` is missing and Profile would stay empty
+     * forever. When the signed-in user has no document, rebuild a minimal
+     * one from the Auth session (the username was kept in the display name)
+     * so the account is usable again instead of half registered.
+     */
+    private suspend fun recoverProfile(loaded: List<User>): List<User> {
+        val account = auth.currentUser ?: return loaded
+        if (loaded.any { it.id == account.uid }) return loaded
+        val username = recoverableUsername(account.displayName, account.email) ?: return loaded
+        val data: Map<String, Any?> = mapOf(
+            "realname" to username,
+            "username" to username,
+            "email" to (account.email ?: ""),
+            "is_private" to false,
+            "follower_ids" to emptyList<String>(),
+            "following_ids" to emptyList<String>(),
+            "pending_requests" to emptyList<String>(),
+            "created_at" to FieldValue.serverTimestamp()
+        )
+        return try {
+            db.collection(USERS).document(account.uid).set(data).await()
+            // The snapshot listener emits the same document right after;
+            // returning it here keeps this session's load consistent.
+            val healed = userOf(account.uid, data)
+            if (healed != null) loaded + healed else loaded
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Could not heal right now (offline): the Profile screen shows
+            // its not-found state with a retry instead of crashing.
+            loaded
+        }
     }
 
     override suspend fun loadTrips(): List<Trip> {

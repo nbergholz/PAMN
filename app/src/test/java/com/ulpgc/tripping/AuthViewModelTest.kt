@@ -157,6 +157,26 @@ class AuthViewModelTest {
     }
 
     @Test
+    fun `a failed registration can be retried with the same data`() {
+        // The repository undoes the half-made account when Firestore cannot
+        // write the profile, so the retry is not rejected for ever with
+        // "e-mail already registered" and no session is left behind.
+        repository.error = AuthError.NETWORK
+        viewModel.register("Ana Pérez", "ana", "ana@example.com", "password1", "password1")
+        assertEquals(AuthError.NETWORK, viewModel.uiState.value.error)
+        assertFalse(viewModel.uiState.value.isLoggedIn)
+
+        repository.error = null
+        val errors = viewModel.register(
+            "Ana Pérez", "ana", "ana@example.com", "password1", "password1"
+        )
+
+        assertTrue(errors.isValid)
+        assertNull(viewModel.uiState.value.error)
+        assertTrue(viewModel.uiState.value.isLoggedIn)
+    }
+
+    @Test
     fun `logout signs the user out`() {
         viewModel.login("nicolas", "secret")
         viewModel.logout()
