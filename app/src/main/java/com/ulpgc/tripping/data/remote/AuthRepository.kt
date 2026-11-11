@@ -19,6 +19,10 @@ import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -27,7 +31,21 @@ import kotlinx.coroutines.tasks.await
  * of Firebase.
  */
 interface AuthRepository {
+    /**
+     * Snapshot of the session at this moment; prefer [observeSignedIn]
+     * to follow it, because Firebase restores a persisted session
+     * asynchronously after process start (point 23).
+     */
     val isSignedIn: Boolean
+
+    /**
+     * The current session state, emitted right away and again on every
+     * change (point 23): a session restored a moment after startup, a
+     * sign-in, a sign-out or a session revoked from another device.
+     * Listening keeps the UI in step with Firebase Auth instead of
+     * deciding the login state once at construction.
+     */
+    fun observeSignedIn(): Flow<Boolean>
 
     /** E-mail the signed-in account can sign in with; null without a session. */
     val currentEmail: String?
@@ -89,6 +107,24 @@ class FirebaseAuthRepository(
     override val isSignedIn: Boolean get() = auth.currentUser != null
 
     override val currentEmail: String? get() = auth.currentUser?.email
+
+    /**
+     * Firebase Auth calls back on every session change (point 23). The
+     * state is sent once before the listener is registered as well, so a
+     * session restored between the first read and the registration is
+     * never missed; both run on the main thread without suspending in
+     * between, so nothing can slip through that window. Repeated equal
+     * states are dropped, and the listener is removed when the collector
+     * goes away.
+     */
+    override fun observeSignedIn(): Flow<Boolean> = callbackFlow {
+        trySend(auth.currentUser != null)
+        val listener = FirebaseAuth.AuthStateListener { firebase ->
+            trySend(firebase.currentUser != null)
+        }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }.distinctUntilChanged()
 
     override suspend fun signIn(identifier: String, password: String): AuthError? = request {
         // Firebase Auth only knows e-mails, so a username is looked up first.

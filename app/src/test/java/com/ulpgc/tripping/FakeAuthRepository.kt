@@ -4,6 +4,8 @@ import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.remote.AuthRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * In-memory [AuthRepository] for the unit tests: answers with [error] and
@@ -16,7 +18,21 @@ class FakeAuthRepository(
     override var currentEmail: String? = null
 ) : AuthRepository {
 
-    override var isSignedIn = false
+    /**
+     * Single source of truth of the session: the property below reads and
+     * writes it, so a test that flips [isSignedIn] reaches the collector
+     * of [observeSignedIn] exactly like a Firebase auth-state callback.
+     */
+    private val signedIn = MutableStateFlow(false)
+
+    override var isSignedIn: Boolean
+        get() = signedIn.value
+        set(value) {
+            signedIn.value = value
+        }
+
+    override fun observeSignedIn(): Flow<Boolean> = signedIn
+
     var signInCalls = 0
     var lastRegister: List<String>? = null
 

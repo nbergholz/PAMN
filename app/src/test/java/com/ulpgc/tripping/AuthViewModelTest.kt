@@ -52,6 +52,31 @@ class AuthViewModelTest {
     }
 
     @Test
+    fun `a session restored after start logs the user in without asking for the password`() {
+        // Firebase restores a persisted session asynchronously after
+        // process start: it can arrive a moment after the ViewModel was
+        // created (point 23), and the UI must follow it instead of
+        // staying on Login with the state read only once at startup.
+        assertFalse(viewModel.uiState.value.isLoggedIn)
+
+        repository.isSignedIn = true // the auth-state listener fires
+
+        assertTrue(viewModel.uiState.value.isLoggedIn)
+    }
+
+    @Test
+    fun `losing the session while the app is open logs the user out`() {
+        viewModel.login("nicolas", "secret")
+        assertTrue(viewModel.uiState.value.isLoggedIn)
+
+        // The session disappears without any local tap, e.g. a sign-out
+        // from another device: the UI must log out on its own (point 23).
+        repository.signOut()
+
+        assertFalse(viewModel.uiState.value.isLoggedIn)
+    }
+
+    @Test
     fun `login with empty fields reports required and sends nothing`() {
         val errors = viewModel.login(" ", "")
         assertEquals(LoginErrors(AuthFieldError.REQUIRED, AuthFieldError.REQUIRED), errors)

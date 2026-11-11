@@ -115,13 +115,20 @@ fun PamnApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    // Decided once: afterwards login and logout navigate explicitly.
+    // Decided once at startup; every later change of the session (login,
+    // logout, a session restored late or dropped from another device) is
+    // handled by the LaunchedEffect below.
     val startDestination = remember { if (authState.isLoggedIn) Routes.MAP else Routes.AUTH }
     val isAuthScreen = currentRoute == Routes.LOGIN || currentRoute == Routes.REGISTER
 
     // Login / Register finish asynchronously: once Firebase signed the user
     // in, leave the auth graph for the Map, so Back cannot return to Login.
     // The data of the session is loaded from Firestore once somebody is in.
+    // The session can also disappear while the app is open (logout, or a
+    // sign-out on another device — point 23): the data is then dropped and
+    // the whole back stack is replaced by the auth graph, so Back cannot
+    // return into the app. Logout relies on this same path, keeping the
+    // navigation in exactly one place.
     LaunchedEffect(authState.isLoggedIn) {
         if (authState.isLoggedIn) {
             viewModel.load()
@@ -132,6 +139,13 @@ fun PamnApp(
             }
         } else {
             viewModel.onSignOut()
+            // Only after the graph exists (never on the first frame) and
+            // only when not already inside the auth graph.
+            if (!isAuthScreen && currentRoute != null) {
+                navController.navigate(Routes.AUTH) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                }
+            }
         }
     }
 
@@ -477,12 +491,11 @@ fun PamnApp(
                         onPickPhoto = { uri -> scope.launch { viewModel.setProfilePhoto(uri) } },
                         onRemovePhoto = viewModel::removeProfilePhoto,
                         onLogout = {
+                            // The LaunchedEffect above sees isLoggedIn turn
+                            // false and clears the whole back stack (incl.
+                            // saved tab states) on its own, so Back cannot
+                            // return into the app.
                             authViewModel.logout()
-                            // Clears the whole back stack (incl. saved tab
-                            // states), so Back cannot return into the app.
-                            navController.navigate(Routes.AUTH) {
-                                popUpTo(navController.graph.id) { inclusive = true }
-                            }
                         }
                     )
                 }

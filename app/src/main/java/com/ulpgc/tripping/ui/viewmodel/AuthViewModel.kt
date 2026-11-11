@@ -22,6 +22,12 @@ import kotlinx.coroutines.launch
  * The forms are validated on the client side first; only valid forms are
  * sent to [repository] (Firebase Auth + Firestore). Its answer arrives
  * later through [uiState]: [AuthUiState.isLoggedIn] or [AuthUiState.error].
+ *
+ * [AuthUiState.isLoggedIn] also follows the session itself (point 23):
+ * Firebase restores a persisted session asynchronously after process
+ * start, so deciding it once at construction could leave the app on
+ * Login although there is a session, and a session dropped elsewhere
+ * (sign-out on another device) must log the UI out as well.
  */
 class AuthViewModel(
     private val repository: AuthRepository = FirebaseAuthRepository()
@@ -29,6 +35,16 @@ class AuthViewModel(
 
     private val _uiState = MutableStateFlow(AuthUiState(isLoggedIn = repository.isSignedIn))
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    init {
+        // Every state of the Firebase session reaches the UI, including
+        // one that appears or disappears after startup.
+        viewModelScope.launch {
+            repository.observeSignedIn().collect { signedIn ->
+                _uiState.update { it.copy(isLoggedIn = signedIn) }
+            }
+        }
+    }
 
     /** Validates the Login form and, when valid, signs the user in. */
     fun login(identifier: String, password: String): LoginErrors {
