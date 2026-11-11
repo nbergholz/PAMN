@@ -15,9 +15,10 @@ import java.io.IOException
  *
  * @param failLoads when true, the reads throw like Firestore does when the
  * database cannot be reached (used to test the error handling of `load()`).
+ * Flip it back to false to simulate a retry once the connection is back.
  */
 class FakeAppDataRepository(
-    private val failLoads: Boolean = false
+    var failLoads: Boolean = false
 ) : AppDataRepository {
 
     override val currentUserId: String? = "u_daniela"

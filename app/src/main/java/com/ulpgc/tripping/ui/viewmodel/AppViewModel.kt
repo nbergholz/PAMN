@@ -507,18 +507,26 @@ class AppViewModel(
     fun load() {
         viewModelScope.launch {
             val userId = repository.currentUserId ?: ""
+            // Flag the start of the load, so a retry shows the spinner again.
+            _uiState.update { it.copy(currentUserId = userId, isLoading = true, loadError = false) }
             try {
                 val users = repository.loadUsers()
                 val trips = repository.loadTrips()
                 _uiState.update { state ->
-                    state.copy(currentUserId = userId, users = users, trips = trips, loadError = false)
+                    state.copy(
+                        currentUserId = userId,
+                        users = users,
+                        trips = trips,
+                        isLoading = false,
+                        loadError = false
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // The database could not be read: keep the session alive and
                 // flag the failure instead of letting the app close.
-                _uiState.update { it.copy(currentUserId = userId, loadError = true) }
+                _uiState.update { it.copy(currentUserId = userId, isLoading = false, loadError = true) }
             }
         }
     }
