@@ -4,22 +4,36 @@ import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.data.remote.AppDataRepository
+import com.ulpgc.tripping.data.remote.Page
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.io.IOException
+
+/** Page size of the live feed query, like the `limit(20)` of Firestore. */
+private const val LIVE_PAGE_SIZE = 20
 
 /**
  * Fake of [AppDataRepository] for the unit tests: it serves the
  * [PreviewData] fixtures and records the writes.
  *
- * @param failLoads when true, the reads throw like Firestore does when the
- * database cannot be reached (used to test the error handling of `load()`).
- * Flip it back to false to simulate a retry once the connection is back.
- * @param failWrites when true, the writes throw like Firestore does offline,
- * so the tests can check that a failed save is reported instead of ignored.
- * @param emitSnapshots when false, [observeUsers] and [observeTrips] never
+ * The reads emulate the **server-side queries** the app now uses (point
+ * 17): ordered pages whose integer cursor stands for the `startAfter`
+ * document, prefix searches that only match the beginning of a value
+ * (case-sensitive, like Firestore), exact-match uniqueness checks and a
+ * count aggregation. [extraUsers] / [extraTrips] grow the collections
+ * beyond one page to test the pagination (point 14).
+ *
+ * @param failLoads when true, every read throws like Firestore does when
+ * the database cannot be reached (used to test the error handling of
+ * `load()`). Flip it back to false to simulate a retry once the
+ * connection is back.
+ * @param failWrites when true, the writes throw like Firestore does
+ * offline, so the tests can check that a failed save is reported instead
+ * of ignored.
+ * @param emitSnapshots when false, [observeUser] and [observeFeed] never
  * emit, like a device whose snapshot listener has not delivered anything
  * yet: the ViewModel keeps a **stale** copy while the store already moved
  * on, which is what the transactional writes must survive.
@@ -27,34 +41,142 @@ import java.io.IOException
 class FakeAppDataRepository(
     var failLoads: Boolean = false,
     var failWrites: Boolean = false,
-    var emitSnapshots: Boolean = true
+    var emitSnapshots: Boolean = true,
+    extraUsers: List<User> = emptyList(),
+    extraTrips: List<Trip> = emptyList()
 ) : AppDataRepository {
 
     override val currentUserId: String? = "u_daniela"
 
-    private val users = MutableStateFlow(PreviewData.users)
-    private val trips = MutableStateFlow(PreviewData.trips)
+    private val users = MutableStateFlow(PreviewData.users + extraUsers)
+    private val trips = MutableStateFlow(PreviewData.trips + extraTrips)
 
     private val changedUsers = mutableListOf<User>()
     private val changedTrips = mutableListOf<Trip>()
     private val deletedTrips = mutableListOf<String>()
     private val batches = mutableListOf<List<String>>()
 
-    override fun observeUsers(): Flow<List<User>> =
-        if (emitSnapshots) users else emptyFlow()
+    /**
+     * Names of the read queries issued, in order. The tests use it to
+     * prove that no whole collection is ever downloaded (point 17): the
+     * session load must only run the session query and the first feed
+     * page, never `loadTripsOf`, `loadTrip` or `countTripsOf`.
+     */
+    val reads = mutableListOf<String>()
 
-    override fun observeTrips(): Flow<List<Trip>> =
-        if (emitSnapshots) trips else emptyFlow()
+    // --- Server-side reads (points 7, 14 and 17) ---
 
-    override suspend fun loadUsers(): List<User> {
-        if (failLoads) throw IOException("network unreachable")
-        return users.value
+    /** Feed query: only my network, newest first, like `whereIn + orderBy`. */
+    private fun networkTrips(networkIds: List<String>): List<Trip> =
+        trips.value
+            .filter { it.authorId in networkIds }
+            .sortedByDescending { it.createdAt }
+
+    /** Profile query: the trips of one author, newest first. */
+    private fun tripsOfAuthor(authorId: String): List<Trip> =
+        trips.value
+            .filter { it.authorId == authorId }
+            .sortedByDescending { it.createdAt }
+
+    /** Slices [sorted] at the integer cursor that stands for `startAfter`. */
+    private fun pageOf(sorted: List<Trip>, pageSize: Int, after: Any?): Page<Trip> {
+        val start = (after as? Int) ?: 0
+        val items = sorted.drop(start).take(pageSize)
+        val next = start + items.size
+        return Page(items, if (next < sorted.size) next else null)
     }
 
-    override suspend fun loadTrips(): List<Trip> {
+    override suspend fun loadSessionUser(): User? {
+        reads += "loadSessionUser"
+        if (failLoads) throw IOException("network unreachable")
+        return users.value.find { it.id == currentUserId }
+    }
+
+    override suspend fun loadUser(id: String): User? {
+        reads += "loadUser"
+        if (failLoads) throw IOException("network unreachable")
+        return users.value.find { it.id == id }
+    }
+
+    override suspend fun loadUsers(ids: List<String>): List<User> {
+        // Like the real `in` query: nothing to ask for, nothing recorded.
+        if (ids.isEmpty()) return emptyList()
+        reads += "loadUsers"
+        if (failLoads) throw IOException("network unreachable")
+        return ids.mapNotNull { id -> users.value.find { it.id == id } }
+    }
+
+    override suspend fun loadTrip(id: String): Trip? {
+        reads += "loadTrip"
+        if (failLoads) throw IOException("network unreachable")
+        return trips.value.find { it.id == id }
+    }
+
+    override suspend fun loadFeedPage(networkIds: List<String>, pageSize: Int, after: Any?): Page<Trip> {
+        reads += "loadFeedPage"
+        if (failLoads) throw IOException("network unreachable")
+        return pageOf(networkTrips(networkIds), pageSize, after)
+    }
+
+    override suspend fun loadTripsOf(authorId: String, pageSize: Int, after: Any?): Page<Trip> {
+        reads += "loadTripsOf"
+        if (failLoads) throw IOException("network unreachable")
+        return pageOf(tripsOfAuthor(authorId), pageSize, after)
+    }
+
+    override suspend fun countTripsOf(authorId: String): Int {
+        reads += "countTripsOf"
+        if (failLoads) throw IOException("network unreachable")
+        return trips.value.count { it.authorId == authorId }
+    }
+
+    override suspend fun searchUsers(prefix: String, limit: Int): List<User> {
+        reads += "searchUsers"
+        if (failLoads) throw IOException("network unreachable")
+        // Case-sensitive prefix, exactly what the range query of Firestore
+        // does over the stored value.
+        return users.value
+            .filter { it.username.startsWith(prefix) }
+            .sortedBy { it.username }
+            .take(limit)
+    }
+
+    override suspend fun searchTrips(prefix: String, limit: Int): List<Trip> {
+        reads += "searchTrips"
         if (failLoads) throw IOException("network unreachable")
         return trips.value
+            .filter { it.name.startsWith(prefix) }
+            .sortedBy { it.name }
+            .take(limit)
     }
+
+    override suspend fun usernameTaken(username: String, exceptUserId: String): Boolean {
+        if (failLoads) throw IOException("network unreachable")
+        return users.value.any { it.username == username && it.id != exceptUserId }
+    }
+
+    override suspend fun emailTaken(email: String, exceptUserId: String): Boolean {
+        if (failLoads) throw IOException("network unreachable")
+        return users.value.any { it.email == email && it.id != exceptUserId }
+    }
+
+    // --- Live queries (point 27) ---
+
+    override fun observeUser(id: String): Flow<User?> =
+        if (emitSnapshots) users.map { list -> list.find { it.id == id } } else emptyFlow()
+
+    override fun observeFeed(networkIds: List<String>): Flow<List<Trip>> =
+        if (emitSnapshots) {
+            trips.map { list ->
+                list.filter { it.authorId in networkIds }
+                    .sortedByDescending { it.createdAt }
+                    .take(LIVE_PAGE_SIZE)
+            }
+        } else {
+            emptyFlow()
+        }
+
+    // --- Writes ---
 
     override suspend fun updateUser(id: String, transform: (User) -> User) {
         if (failWrites) throw IOException("network unreachable")
@@ -93,7 +215,7 @@ class FakeAppDataRepository(
         trips.update { list ->
             val rest = list.filterNot { it.id == id }
             // The real query orders by created_at descending: a write that
-            // bumps the activity time moves the trip to the top, any other
+            // bumps the creation time moves the trip to the top, any other
             // write (a like...) keeps it where it was.
             if (updated.createdAt != stored.createdAt) listOf(updated) + rest
             else list.map { if (it.id == id) updated else it }

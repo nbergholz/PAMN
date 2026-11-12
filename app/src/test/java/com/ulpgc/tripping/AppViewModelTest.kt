@@ -5,6 +5,7 @@ import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.MapSelection
 import com.ulpgc.tripping.data.model.PlaceKind
 import com.ulpgc.tripping.data.model.ProfileEditError
+import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.startDate
@@ -67,64 +68,231 @@ class AppViewModelTest {
         Dispatchers.resetMain()
     }
 
+    // --- Search: server-side prefix queries (points 5 and 17) ---
+
     @Test
-    fun `searchUsers matches the beginning of the username ignoring case`() {
+    fun `the people search is a server-side prefix query over usernames`() {
+        viewModel.onSearchQuery("nic")
         assertEquals(
             listOf("nicolas"),
-            viewModel.searchUsers("nic").map { it.username }
+            viewModel.uiState.value.peopleResults.map { it.username }
         )
-        assertTrue(viewModel.searchUsers("  ").isEmpty())
-        assertTrue(viewModel.searchUsers("zzz").isEmpty())
+        assertFalse(viewModel.uiState.value.searchLoading)
+
+        // Prefix only: "ela" is inside "daniela" but does not start it.
+        viewModel.onSearchQuery("ela")
+        assertTrue(viewModel.uiState.value.peopleResults.isEmpty())
+
+        // The Firestore prefix range is case-sensitive (documented
+        // limitation), like every other exact match of the app.
+        viewModel.onSearchQuery("NIC")
+        assertTrue(viewModel.uiState.value.peopleResults.isEmpty())
+
+        // The typed query lives in the state, so the search bar keeps it.
+        viewModel.onSearchQuery("nic")
+        assertEquals("nic", viewModel.uiState.value.query)
     }
 
     @Test
-    fun `searchUsers only matches prefixes so one letter lists them all`() {
-        // Every profile whose username starts with "d".
+    fun `the people search never lists the logged-in user`() {
+        // "d" only matches "daniela", who is the logged-in user (point 5).
+        viewModel.onSearchQuery("d")
+        assertTrue(viewModel.uiState.value.peopleResults.isEmpty())
+
+        viewModel.onSearchQuery("l")
         assertEquals(
-            listOf("daniela"),
-            viewModel.searchUsers("d").map { it.username }
+            listOf("lucia.travels"),
+            viewModel.uiState.value.peopleResults.map { it.username }
         )
-        assertEquals(
-            listOf("daniela"),
-            viewModel.searchUsers("D").map { it.username }
+        assertTrue(
+            viewModel.uiState.value.peopleResults
+                .none { it.id == viewModel.uiState.value.currentUserId }
         )
-        // "ela" appears inside "daniela" but does not start it.
-        assertTrue(viewModel.searchUsers("ela").isEmpty())
     }
 
     @Test
-    fun `searchTrips matches name place and author`() {
-        assertEquals(listOf("Greece"), viewModel.searchTrips("greece").map { it.name })
-        assertEquals(
-            listOf("Gran Canaria"),
-            viewModel.searchTrips("las palmas").map { it.name }
-        )
-        // Without query every visible trip is returned; the private trip of
-        // mark does not appear because the current user does not follow him.
-        val visible = viewModel.searchTrips("")
-        assertEquals(viewModel.uiState.value.trips.size - 1, visible.size)
-        assertTrue(visible.none { it.authorId == "u_mark" })
+    fun `the trip search matches only the beginning of the trip name`() {
+        viewModel.onSearchQuery("Gre")
+        assertEquals(listOf("Greece"), viewModel.uiState.value.tripResults.map { it.name })
+
+        // Prefix only: "ece" is inside "Greece" but does not start it.
+        viewModel.onSearchQuery("ece")
+        assertTrue(viewModel.uiState.value.tripResults.isEmpty())
+
+        // Places and authors are not searched (option A: trip name only)...
+        viewModel.onSearchQuery("ath") // a stop of the trip "Greece"
+        assertTrue(viewModel.uiState.value.tripResults.isEmpty())
+        viewModel.onSearchQuery("d") // the author daniela
+        assertTrue(viewModel.uiState.value.tripResults.isEmpty())
+
+        // ...and the prefix range is case-sensitive, like Firestore.
+        viewModel.onSearchQuery("greece")
+        assertTrue(viewModel.uiState.value.tripResults.isEmpty())
     }
 
     @Test
-    fun `searchTrips also matches prefixes of name place or author`() {
-        // "ath" starts the place "Athens".
-        assertEquals(listOf("Greece"), viewModel.searchTrips("ath").map { it.name })
-        // "d" starts the author "daniela".
-        assertEquals(
-            listOf("Gran Canaria", "Tenerife"),
-            viewModel.searchTrips("d").map { it.name }
-        )
-        // Inside-only matches are rejected.
-        assertTrue(viewModel.searchTrips("ecia").isEmpty())
+    fun `trip results behind a locked profile are filtered out`() {
+        // "Rome" belongs to mark, whose profile is private and not followed.
+        viewModel.onSearchQuery("Rom")
+
+        assertTrue(viewModel.uiState.value.tripResults.isEmpty())
+        assertFalse(viewModel.uiState.value.searchLoading)
+        // The hidden trip is not downloaded either (point 17).
+        assertEquals(null, viewModel.tripById("t_rome"))
     }
 
     @Test
-    fun `searchTrips looks into every place of a multi-stop trip`() {
-        // The second and third stops of a trip are also searchable.
-        assertEquals(listOf("Gran Canaria"), viewModel.searchTrips("tejeda").map { it.name })
-        assertEquals(listOf("Greece"), viewModel.searchTrips("mykonos").map { it.name })
-        assertEquals(listOf("Gran Canaria"), viewModel.searchTrips("maspalomas").map { it.name })
+    fun `clearing the query empties the results`() {
+        viewModel.onSearchQuery("Gre")
+        assertTrue(viewModel.uiState.value.tripResults.isNotEmpty())
+
+        viewModel.onSearchQuery("")
+
+        assertTrue(viewModel.uiState.value.peopleResults.isEmpty())
+        assertTrue(viewModel.uiState.value.tripResults.isEmpty())
+        assertFalse(viewModel.uiState.value.searchLoading)
+    }
+
+    // --- On-demand loading (points 7, 14 and 17) ---
+
+    /** Extra trips of one author, older than every sample trip. */
+    private fun extraTrips(authorId: String, count: Int): List<Trip> =
+        (1..count).map { i ->
+            Trip(
+                id = "t_extra_$i",
+                name = "Extra $i",
+                places = emptyList(),
+                authorId = authorId,
+                createdAt = 1_000L + i
+            )
+        }
+
+    @Test
+    fun `the feed only shows trips of the network`() {
+        val feed = viewModel.uiState.value.feed
+        // Network of the fixtures: daniela plus the profiles she follows.
+        val network = setOf("u_daniela", "u_nicolas", "u_sofia")
+
+        assertTrue(feed.isNotEmpty())
+        assertTrue(feed.all { it.authorId in network })
+        // Trips of anybody else never enter the feed...
+        assertTrue(feed.none { it.authorId == "u_lucia" })
+        assertTrue(feed.none { it.authorId == "u_mark" })
+        assertTrue(feed.none { it.authorId == "u_pablo" })
+        // ...because they are never even downloaded (point 17).
+        assertEquals(null, viewModel.tripById("t_paris"))
+        assertEquals(null, viewModel.tripById("t_rome"))
+        assertEquals(null, viewModel.tripById("t_kyoto"))
+    }
+
+    @Test
+    fun `following a new profile moves its trips into the feed`() {
+        assertFalse(viewModel.uiState.value.feed.any { it.authorId == "u_lucia" })
+
+        viewModel.toggleFollow("u_lucia")
+
+        // The network changed, so the feed page and its live query were
+        // restarted with the new one (point 7).
+        assertTrue(viewModel.uiState.value.feed.any { it.id == "t_paris" })
+        assertTrue(viewModel.uiState.value.feed.any { it.id == "t_amsterdam" })
+        assertFalse(viewModel.uiState.value.feedLoading)
+
+        // Unfollowing takes them out again.
+        viewModel.toggleFollow("u_lucia")
+        assertFalse(viewModel.uiState.value.feed.any { it.authorId == "u_lucia" })
+    }
+
+    @Test
+    fun `the feed loads page by page and never the whole collection`() {
+        // 35 trips in the database (10 samples + 25 extra of sofia)...
+        val fake = FakeAppDataRepository(extraTrips = extraTrips("u_sofia", 25))
+        val vm = AppViewModel(repository = fake)
+        vm.load()
+
+        // ...but only the first page of 20 is downloaded (point 14)...
+        assertEquals(20, vm.uiState.value.feed.size)
+        assertEquals(20, vm.uiState.value.trips.size)
+        assertFalse(vm.uiState.value.feedEnd)
+
+        // ...and the session load only ran the two queries a first page
+        // needs: the profile and the feed page, never a whole collection.
+        assertEquals(listOf("loadSessionUser", "loadFeedPage"), fake.reads.take(2))
+        assertTrue(fake.reads.none { it == "loadTrip" || it == "loadTripsOf" || it == "countTripsOf" })
+
+        vm.loadMoreFeed()
+
+        // The rest of the network arrives with the cursor, and the end of
+        // the list is flagged so the footer stops offering more.
+        assertEquals(31, vm.uiState.value.feed.size)
+        assertTrue(vm.uiState.value.feedEnd)
+
+        // Asking again at the end does nothing.
+        vm.loadMoreFeed()
+        assertEquals(31, vm.uiState.value.feed.size)
+    }
+
+    @Test
+    fun `the profile loads its trips page by page with an exact post count`() {
+        // Daniela has 27 trips in the database (2 samples + 25 extra).
+        val vm = AppViewModel(repository = FakeAppDataRepository(extraTrips = extraTrips("u_daniela", 25)))
+        vm.load()
+        vm.ensureProfile("u_daniela")
+
+        // The "posts" stat is counted on the server, so it tells the
+        // truth even while only the first page of trips is loaded.
+        assertEquals(27, vm.uiState.value.postCounts["u_daniela"])
+        assertEquals(20, vm.tripsOf("u_daniela").size)
+        assertFalse(vm.uiState.value.profileTripsEnd)
+        assertFalse(vm.uiState.value.profileTripsLoading)
+
+        vm.loadMoreProfileTrips()
+
+        assertEquals(27, vm.tripsOf("u_daniela").size)
+        assertTrue(vm.uiState.value.profileTripsEnd)
+        assertFalse(vm.uiState.value.profileTripsError)
+    }
+
+    @Test
+    fun `a trip outside the network is fetched on demand`() {
+        // Nothing of mark was downloaded with the session (point 17)...
+        assertEquals(null, viewModel.tripById("t_rome"))
+
+        viewModel.ensureTrip("t_rome")
+
+        // ...so the route fetches the document and its author itself.
+        assertEquals("Rome", viewModel.tripById("t_rome")?.name)
+        assertEquals("markwanderer", viewModel.userById("u_mark")?.username)
+        assertFalse(viewModel.uiState.value.loadingIds.contains("t_rome"))
+        assertFalse(viewModel.uiState.value.failedIds.contains("t_rome"))
+    }
+
+    @Test
+    fun `a profile opened on demand loads its document first page and count`() {
+        assertEquals(null, viewModel.userById("u_lucia"))
+
+        viewModel.ensureProfile("u_lucia")
+
+        assertEquals("lucia.travels", viewModel.userById("u_lucia")?.username)
+        assertEquals(2, viewModel.uiState.value.postCounts["u_lucia"])
+        assertEquals(2, viewModel.tripsOf("u_lucia").size)
+        // Both trips fit in the first page, so there is nothing left.
+        assertTrue(viewModel.uiState.value.profileTripsEnd)
+        assertFalse(viewModel.uiState.value.profileTripsLoading)
+        assertFalse(viewModel.uiState.value.failedIds.contains("u_lucia"))
+    }
+
+    @Test
+    fun `a locked profile only fetches its document`() {
+        viewModel.ensureProfile("u_mark")
+
+        assertFalse(viewModel.canSeeProfileContent("u_mark"))
+        // No trips, no count, no relations behind a lock (point 17)...
+        assertTrue(viewModel.tripsOf("u_mark").isEmpty())
+        assertEquals(null, viewModel.uiState.value.postCounts["u_mark"])
+        assertEquals(null, viewModel.tripById("t_rome"))
+        // ...and nothing left to paginate, so no "Load more" footer.
+        assertTrue(viewModel.uiState.value.profileTripsEnd)
+        assertFalse(viewModel.uiState.value.profileTripsLoading)
     }
 
     @Test
@@ -299,6 +467,7 @@ class AppViewModelTest {
         val fake = FakeAppDataRepository(failWrites = true)
         val vm = AppViewModel(repository = fake)
         vm.load()
+        vm.ensureTrip("t_rome")
         val before = vm.tripById("t_rome")!!
 
         vm.toggleLike("t_rome")
@@ -325,12 +494,13 @@ class AppViewModelTest {
     @Test
     fun `a like from another device reaches the state without reloading`() {
         // The snapshot listeners started with load(): a change made
-        // elsewhere shows up on its own, no restart needed.
-        val trip = viewModel.tripById("t_rome")!!
+        // elsewhere shows up on its own, no restart needed. The trip
+        // belongs to the network, so the live feed query watches it.
+        val trip = viewModel.tripById("t_greece")!!
 
-        repository.remoteTrip(trip.copy(likedBy = trip.likedBy + "u_lucia"))
+        repository.remoteTrip(trip.copy(likedBy = trip.likedBy + "u_pablo"))
 
-        assertTrue(viewModel.tripById("t_rome")!!.likedBy.contains("u_lucia"))
+        assertTrue(viewModel.tripById("t_greece")!!.likedBy.contains("u_pablo"))
     }
 
     @Test
@@ -469,9 +639,13 @@ class AppViewModelTest {
 
     @Test
     fun `private profiles only open after an accepted follow request`() {
-        // mark is private and the current user does not follow him.
+        // mark's profile was never downloaded with the session: opening
+        // it fetches the document on demand (point 17), and it stays
+        // locked because the logged-in user does not follow him.
+        viewModel.ensureProfile("u_mark")
         assertFalse(viewModel.canSeeProfileContent("u_mark"))
-        assertTrue(viewModel.searchTrips("").none { it.authorId == "u_mark" })
+        assertTrue(viewModel.uiState.value.feed.none { it.authorId == "u_mark" })
+        assertTrue(viewModel.tripsOf("u_mark").isEmpty())
 
         // Following a private profile sends a request instead of following.
         viewModel.toggleFollow("u_mark")
@@ -597,6 +771,10 @@ class AppViewModelTest {
 
     @Test
     fun `toggleLike likes and unlikes a trip`() {
+        // Rome and Paris are outside the network, so they are fetched
+        // on demand first (point 17)...
+        viewModel.ensureTrip("t_rome")
+        viewModel.ensureTrip("t_paris")
         // Rome arrives with no likes at all.
         val rome = viewModel.tripById("t_rome")!!
         assertTrue(rome.likedBy.isEmpty())
@@ -687,7 +865,7 @@ class AppViewModelTest {
 
         assertEquals(null, viewModel.tripById("t_gran_canaria"))
         assertTrue(viewModel.tripsOf("u_daniela").none { it.id == "t_gran_canaria" })
-        assertTrue(viewModel.searchTrips("").none { it.id == "t_gran_canaria" })
+        assertTrue(viewModel.uiState.value.feed.none { it.id == "t_gran_canaria" })
     }
 
     @Test
@@ -813,16 +991,21 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `createTrip puts the trip first and selects its pin`() {
+    fun `createTrip stores the trip in the feed and selects its pin`() {
         val tripId = viewModel.createTrip("  Norte  ", "#2C7F86", newPlace)
 
-        val trip = viewModel.uiState.value.trips.first()
-        assertEquals(tripId, trip.id)
+        val trip = viewModel.tripById(tripId)!!
         assertEquals("Norte", trip.name)
         assertEquals("u_daniela", trip.authorId)
         assertEquals("#2C7F86", trip.pinColorHex)
         assertEquals(listOf(newPlace), trip.places)
         assertEquals(MapSelection.EntrySelected(tripId, 0), selection)
+        // The new trip belongs to the feed and to the profile list from
+        // the start (both read the same cache). Its exact position follows
+        // the created_at order of the query, so only membership is
+        // asserted: the sample trips carry fixed hours of today, which
+        // can be later than the moment this test runs.
+        assertTrue(viewModel.uiState.value.feed.any { it.id == tripId })
         assertEquals(3, viewModel.tripsOf("u_daniela").size)
     }
 
