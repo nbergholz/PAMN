@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -81,6 +82,25 @@ object Routes {
             name?.let { "name=${Uri.encode(it)}" }
         )
         return if (params.isEmpty()) "add" else "add?" + params.joinToString("&")
+    }
+}
+
+/**
+ * Navigates to [route] without ever leaving two copies of the same screen on
+ * the back stack (point 36): when a screen with this exact route (same
+ * filled-in arguments) is already somewhere below, it is brought back to the
+ * top instead of pushing a duplicate, so Back never walks through two copies
+ * of the same screen. A route that is not on the stack yet is pushed
+ * normally.
+ *
+ * Every call site navigates away from the screen it is on, so the route is
+ * never the current top when this is called.
+ */
+private fun NavController.navigateSingle(route: String) {
+    // popBackStack matches the filled-in route against the arguments of each
+    // entry and returns false when there is no copy to reuse.
+    if (!popBackStack(route, inclusive = false)) {
+        navigate(route)
     }
 }
 
@@ -230,10 +250,10 @@ fun PamnApp(
                     users = state.users,
                     currentUserId = state.currentUserId,
                     onUserClick = { userId ->
-                        navController.navigate(Routes.user(userId))
+                        navController.navigateSingle(Routes.user(userId))
                     },
                     onTripClick = { tripId ->
-                        navController.navigate(Routes.trip(tripId))
+                        navController.navigateSingle(Routes.trip(tripId))
                     },
                     onTripLikeClick = { tripId ->
                         viewModel.toggleLike(tripId)
@@ -258,7 +278,7 @@ fun PamnApp(
                     onMapLongPress = viewModel::onMapLongPress,
                     onBackToTrip = viewModel::selectTripOnMap,
                     onOpenTrip = { tripId ->
-                        navController.navigate(Routes.trip(tripId))
+                        navController.navigateSingle(Routes.trip(tripId))
                     },
                     onAddEntry = { tripId, lat, lon, name ->
                         navController.navigate(Routes.add(tripId, lat, lon, name))
@@ -346,10 +366,10 @@ fun PamnApp(
                         isContentLocked = false,
                         onBack = { navController.popBackStack() },
                         onUserClick = { userId ->
-                            navController.navigate(Routes.user(userId))
+                            navController.navigateSingle(Routes.user(userId))
                         },
                         onTripClick = { tripId ->
-                            navController.navigate(Routes.trip(tripId))
+                            navController.navigateSingle(Routes.trip(tripId))
                         },
                         onEditTripClick = { tripId ->
                             navController.navigate(Routes.tripEdit(tripId))
@@ -411,11 +431,11 @@ fun PamnApp(
                         onBack = { navController.popBackStack() },
                         onUserClick = { otherId ->
                             if (otherId != user.id) {
-                                navController.navigate(Routes.user(otherId))
+                                navController.navigateSingle(Routes.user(otherId))
                             }
                         },
                         onTripClick = { tripId ->
-                            navController.navigate(Routes.trip(tripId))
+                            navController.navigateSingle(Routes.trip(tripId))
                         },
                         onToggleFollow = { viewModel.toggleFollow(user.id) },
                         onSettingsClick = { navController.navigate(Routes.SETTINGS) },
@@ -473,11 +493,16 @@ fun PamnApp(
                         },
                         onBack = { navController.popBackStack() },
                         onAuthorClick = {
-                            if (trip.authorId != state.currentUserId) {
-                                navController.navigate(Routes.user(trip.authorId))
+                            // The author link reuses the profile already on
+                            // the stack instead of pushing a second copy
+                            // (point 36), so Back never loops between two
+                            // copies of the same screen.
+                            val route = if (trip.authorId == state.currentUserId) {
+                                Routes.PROFILE
                             } else {
-                                navController.navigate(Routes.PROFILE)
+                                Routes.user(trip.authorId)
                             }
+                            navController.navigateSingle(route)
                         }
                     )
                 }
