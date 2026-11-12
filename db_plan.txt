@@ -20,8 +20,9 @@ users/{uid}
 
 The password is **never** stored here: Firebase Auth owns credentials only (see `AuthRepository`).
 Uniqueness is checked against this collection before saving (`username` in a Firestore transaction
-at register, `email` in `AppViewModel.updateProfile`); Auth itself also rejects an e-mail that
-another account already uses.
+at register; `username` and `email` from Settings with **server-side exact-match queries**
+`usernameTaken` / `emailTaken`, never against the local cache); Auth itself also rejects an e-mail
+that another account already uses.
 
 ### `usernames` — one document per username (atomic uniqueness claim)
 
@@ -47,11 +48,13 @@ read through `author_id`.
 
 ### Live sync between devices
 
-`FirebaseAppDataRepository` starts one snapshot listener per collection at construction; the
-ViewModel collects both flows for the whole session (`AppViewModel.watchData()`), so a like, a
-follow or an accepted request made on another device reaches the screens without restarting the
-app. The collectors start after a successful one-shot read (a failed load keeps the error screen
-empty) and stop at sign-out.
+`FirebaseAppDataRepository` starts **scoped** snapshot listeners, never one per collection: one on
+the own user document (`observeUser`) and one per 30-id chunk of the feed network (`observeFeed`,
+merged with `combine`). The ViewModel collects them for the whole session
+(`AppViewModel.watchData()` / `startFeedWatch()`), so a like or an accepted request made on
+another device reaches the screens without restarting the app. They start after a successful
+session load and stop at sign-out; the feed listener is restarted as soon as the network of the
+feed changes (follow / unfollow, on this or on another device).
 
 Every change to an existing document goes through a **Firestore transaction** (`updateUser` /
 `updateTrip`): the transaction reads the latest stored copy, applies the change to it and writes
@@ -98,9 +101,69 @@ to Firestore, so a local `content://` picker URI — which dies when the phone r
 unreadable on other devices — never reaches the database. Sample data and previews still point at
 external URLs (picsum).
 
+## Server-side queries, pagination and indexes (points 7, 14 and 17)
+
+The app never downloads a whole collection: `AppDataRepository` only exposes filtered, ordered
+and limited queries, and `AppUiState.users` / `AppUiState.trips` are a **cache of loaded
+documents**, not a copy of the database. `load()` pulls only the session profile and the first
+feed page; every screen then fetches what it still needs on demand.
+
+| Purpose | Query | Page size |
+|---|---|---|
+| Session profile | `users/{uid}` (healed from the Auth session when missing) | 1 |
+| Feed page | `trips where author_id in [me, …following] order by created_at desc, limit 20, startAfter <cursor>` | 20 |
+| Live feed page | same query with one snapshot listener per 30-id chunk, merged with `combine` | 20 |
+| Profile trips page | `trips where author_id = X order by created_at desc, limit 20, startAfter <cursor>` | 20 |
+| "posts" stat | `trips where author_id = X` with the **count aggregation** (no download) | — |
+| People search | `users where username ≥ prefix and username < prefix + "\uf8ff", order by username, limit 20` | 20 |
+| Trip search | `trips where name ≥ prefix and name < prefix + "\uf8ff", order by name, limit 20` (name only) | 20 |
+| Batch user docs | `users where document_id in [...]`, in chunks of 30 (the `in` limit) | — |
+| Uniqueness (Settings) | `users where username = X limit 1` / `where email = X limit 1` (exact match, server-side) | 1 |
+| Own trips (map) | `trips where author_id = me order by created_at desc, limit 100` | 100 |
+
+- **Pagination (point 14):** each list grows through an explicit "Load more trips" footer
+  (`LoadMoreFooter`) with its own spinner, error and retry. The cursor is the last
+  `DocumentSnapshot` of the page (`startAfter`) and only moves when a page really arrived, so a
+  retry fetches the same page again; when the cursor is null the footer disappears (`feedEnd` /
+  `profileTripsEnd`).
+- **On demand (point 17):** routes fetch their own documents (`ensureProfile`, `ensureTrip`,
+  `ensureMyTrips`) and the search runs as a query per keystroke (`onSearchQuery`, previous
+  keystroke cancelled), never over a preloaded cache. A locked profile (private, not followed)
+  fetches only its document: no trips, no count, no relations.
+- **Visibility (points 5 and 7):** the feed only queries the network (me + `following_ids`);
+  trip-search results are re-checked against the visibility rule of their author and hidden trips
+  never enter the cache; people-search results never include the logged-in user.
+- **Uniqueness (Settings):** server-side exact-match queries (`usernameTaken` / `emailTaken`),
+  skipping the query when the value did not change.
+
+### Required composite index (create it manually in the Firebase console)
+
+```
+Collection: trips
+Fields:     author_id  Ascending
+            created_at Descending
+```
+
+Firestore cannot serve `whereIn(author_id) + orderBy(created_at, DESC) + limit` without it; the
+first feed load without the index fails and the screens show their load-error state with a retry.
+The same index also covers `whereEqualTo(author_id) + orderBy(created_at, DESC)` (profile trip
+lists), which Firestore reuses automatically. Searches need no extra index: each uses a single
+range on one field.
+
 ## Current limitations
 
 - Firestore and Storage rules are open for now (decision pending before release).
 - Photos added before Firebase Storage was connected still hold local picker URIs; add them again
   to get a cloud copy.
 - EXIF rotation is not applied to uploaded photos yet, so some camera shots may appear sideways.
+- The server-side searches (people and trips) are **case-sensitive prefix** queries: Firestore
+  compares the stored value byte by byte, so "nic" finds "nicolas" but "NIC" finds nothing. Only
+  the beginning of the `username` / trip `name` is matched (places and authors are not searched).
+- The map only loads the first **100** trips of the logged-in user (`limit 100`); users with more
+  trips see only the most recent ones there.
+- `follower_ids` / `following_ids` / `pending_requests` are stored as id arrays and resolved with
+  `whereIn(documentId, …)` in chunks of 30: networks larger than 30 need several queries (the
+  feed already merges them), and Firestore caps an `in` filter at 30 values.
+- The composite index `trips (author_id ASC, created_at DESC)` has to be created **manually** in
+  the Firebase console (see the section above); until it exists, the feed query fails and the
+  screens show their load-error state with a retry.
