@@ -29,11 +29,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavType
+import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.get
 import androidx.navigation.navArgument
 import com.ulpgc.tripping.ui.components.ErrorState
 import com.ulpgc.tripping.ui.components.LoadingState
@@ -154,6 +156,18 @@ fun PamnApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    // The bottom bar highlights the tab the current screen belongs to: a tab
+    // highlights itself and every detail screen (trip, profile, add,
+    // settings) the tab it was opened from, i.e. the topmost tab still on
+    // the back stack. One single criterion for every screen (point 35).
+    // The ComposeNavigator back stack is the public way to read it: its
+    // entries are the composable screens, navigation graphs are not mixed in.
+    val composeBackStack by remember(navController) {
+        navController.navigatorProvider[ComposeNavigator::class].backStack
+    }.collectAsState()
+    val selectedTabRoute = composeBackStack
+        .lastOrNull { entry -> bottomTabs.any { it.route == entry.destination.route } }
+        ?.destination?.route
     // Decided once at startup; every later change of the session (login,
     // logout, a session restored late or dropped from another device) is
     // handled by the LaunchedEffect below.
@@ -205,7 +219,7 @@ fun PamnApp(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (!isAuthScreen) {
-                PamnBottomBar(currentRoute = currentRoute) { route ->
+                PamnBottomBar(selectedRoute = selectedTabRoute) { route ->
                     navController.navigate(route) {
                         // Map is the root of the main section, also when
                         // the app started on the auth graph.
@@ -617,22 +631,11 @@ fun PamnApp(
 
 @Composable
 private fun PamnBottomBar(
-    currentRoute: String?,
+    selectedRoute: String?,
     onNavigate: (String) -> Unit
 ) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
         bottomTabs.forEach { tab ->
-            // The trip detail keeps no tab highlighted; Settings belongs
-            // to the Profile tab.
-            val selectedRoute = when {
-                currentRoute == Routes.EXPLORE -> Routes.EXPLORE
-                currentRoute == Routes.MAP ||
-                    currentRoute?.startsWith("add") == true -> Routes.MAP
-                currentRoute == Routes.PROFILE ||
-                    currentRoute == Routes.SETTINGS ||
-                    currentRoute?.startsWith("user/") == true -> Routes.PROFILE
-                else -> null
-            }
             NavigationBarItem(
                 selected = selectedRoute == tab.route,
                 onClick = { onNavigate(tab.route) },
