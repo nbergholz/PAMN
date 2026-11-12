@@ -219,11 +219,14 @@ fun PamnApp(
             }
 
             composable(Routes.EXPLORE) {
+                // The feed is paginated and the search runs on the server:
+                // the results live in the state, not computed per frame.
+                val searching = state.query.isNotBlank()
                 ExploreScreen(
                     query = state.query,
                     onQueryChange = viewModel::onSearchQuery,
-                    people = viewModel.searchUsers(state.query),
-                    trips = viewModel.searchTrips(state.query),
+                    people = state.peopleResults,
+                    trips = if (searching) state.tripResults else state.feed,
                     users = state.users,
                     currentUserId = state.currentUserId,
                     onUserClick = { userId ->
@@ -234,14 +237,21 @@ fun PamnApp(
                     },
                     onTripLikeClick = { tripId ->
                         viewModel.toggleLike(tripId)
-                    }
+                    },
+                    searchLoading = state.searchLoading,
+                    feedLoading = state.feedLoading || state.isLoading,
+                    feedEnd = state.feedEnd,
+                    feedPageError = state.feedPageError,
+                    onLoadMoreFeed = viewModel::loadMoreFeed
                 )
             }
 
             composable(Routes.MAP) {
-                // Only the logged-in user's own trips are drawn on the map.
+                // Only the logged-in user's own trips are drawn on the map;
+                // they are fetched on demand (up to a cap, see ensureMyTrips).
+                LaunchedEffect(Unit) { viewModel.ensureMyTrips() }
                 MapScreen(
-                    trips = state.trips.filter { it.authorId == state.currentUserId },
+                    trips = viewModel.tripsOf(state.currentUserId),
                     selection = state.mapSelection,
                     onPinClick = viewModel::onPinClick,
                     onMapClick = viewModel::clearMapSelection,
@@ -269,9 +279,10 @@ fun PamnApp(
             ) { entry ->
                 // Add Trip / Entry menu. Saving goes back to the map, where
                 // the new pin is selected.
+                LaunchedEffect(Unit) { viewModel.ensureMyTrips() }
                 val args = entry.arguments
                 AddEntryScreen(
-                    trips = state.trips.filter { it.authorId == state.currentUserId },
+                    trips = viewModel.tripsOf(state.currentUserId),
                     initialTripId = args?.getString("tripId"),
                     initialLatitude = args?.getString("lat")?.toDoubleOrNull(),
                     initialLongitude = args?.getString("lon")?.toDoubleOrNull(),
@@ -293,6 +304,10 @@ fun PamnApp(
             composable(Routes.PROFILE) {
                 // Reading state.users here subscribes this destination to the
                 // StateFlow, so the screen refreshes whenever it changes.
+                val meId = state.currentUserId
+                // The profile document and its trips are fetched on demand
+                // (nothing downloads whole collections anymore, point 17).
+                LaunchedEffect(meId) { viewModel.ensureProfile(meId) }
                 val me = state.users.find { it.id == state.currentUserId }
                 // While loading, after a failed load, or if the user document
                 // is gone: a state instead of a blank page.
@@ -304,6 +319,13 @@ fun PamnApp(
                         icon = Icons.Outlined.CloudOff,
                         onRetry = viewModel::load
                     )
+                    me == null && meId in state.loadingIds -> LoadingState()
+                    me == null && meId in state.failedIds -> ErrorState(
+                        title = "Couldn't load your profile",
+                        message = "Your profile couldn't be loaded. Check your connection and try again.",
+                        icon = Icons.Outlined.CloudOff,
+                        onRetry = { viewModel.ensureProfile(meId) }
+                    )
                     me == null -> ErrorState(
                         title = "Profile not found",
                         message = "Your user data isn't available. It may have been deleted or never created.",
@@ -312,6 +334,11 @@ fun PamnApp(
                     else -> ProfileScreen(
                         user = me,
                         trips = viewModel.tripsOf(me.id),
+                        postCount = state.postCounts[me.id] ?: viewModel.tripsOf(me.id).size,
+                        tripsLoading = state.profileTripsLoading,
+                        tripsEnd = state.profileTripsEnd,
+                        tripsError = state.profileTripsError,
+                        onLoadMoreTrips = viewModel::loadMoreProfileTrips,
                         followers = viewModel.usersByIds(me.followerIds),
                         following = viewModel.usersByIds(me.followingIds),
                         isOwnProfile = true,
@@ -338,6 +365,10 @@ fun PamnApp(
 
             composable(Routes.USER) { entry ->
                 val userId = entry.arguments?.getString("userId") ?: state.currentUserId
+                // On-demand fetch of the profile document (and its content
+                // only when it is visible), so the route also works for a
+                // profile that was never loaded anywhere else.
+                LaunchedEffect(userId) { viewModel.ensureProfile(userId) }
                 // Derived from the collected state on purpose: this is what
                 // makes Follow / Unfollow and the private lock re-compose.
                 val user = state.users.find { it.id == userId }
@@ -350,6 +381,14 @@ fun PamnApp(
                         onRetry = viewModel::load,
                         onBack = { navController.popBackStack() }
                     )
+                    user == null && userId in state.loadingIds -> LoadingState()
+                    user == null && userId in state.failedIds -> ErrorState(
+                        title = "Couldn't load this profile",
+                        message = "This profile couldn't be loaded. Check your connection and try again.",
+                        icon = Icons.Outlined.CloudOff,
+                        onRetry = { viewModel.ensureProfile(userId) },
+                        onBack = { navController.popBackStack() }
+                    )
                     user == null -> ErrorState(
                         title = "Profile not found",
                         message = "This profile doesn't exist anymore. It may have been deleted.",
@@ -358,6 +397,11 @@ fun PamnApp(
                     else -> ProfileScreen(
                         user = user,
                         trips = viewModel.tripsOf(user.id),
+                        postCount = state.postCounts[user.id] ?: viewModel.tripsOf(user.id).size,
+                        tripsLoading = state.profileTripsLoading,
+                        tripsEnd = state.profileTripsEnd,
+                        tripsError = state.profileTripsError,
+                        onLoadMoreTrips = viewModel::loadMoreProfileTrips,
                         followers = viewModel.usersByIds(user.followerIds),
                         following = viewModel.usersByIds(user.followingIds),
                         isOwnProfile = false,
@@ -382,6 +426,9 @@ fun PamnApp(
 
             composable(Routes.TRIP) { entry ->
                 val tripId = entry.arguments?.getString("tripId")
+                // The trip document (and its author) is fetched on demand,
+                // so this route no longer needs the whole trips collection.
+                LaunchedEffect(tripId) { viewModel.ensureTrip(tripId ?: "") }
                 val trip = state.trips.find { it.id == tripId }
                 when {
                     state.isLoading -> LoadingState()
@@ -390,6 +437,14 @@ fun PamnApp(
                         message = "Your trips and profiles couldn't be loaded. Check your connection and try again.",
                         icon = Icons.Outlined.CloudOff,
                         onRetry = viewModel::load,
+                        onBack = { navController.popBackStack() }
+                    )
+                    trip == null && tripId != null && tripId in state.loadingIds -> LoadingState()
+                    trip == null && tripId != null && tripId in state.failedIds -> ErrorState(
+                        title = "Couldn't load this trip",
+                        message = "The trip couldn't be loaded. Check your connection and try again.",
+                        icon = Icons.Outlined.CloudOff,
+                        onRetry = { viewModel.ensureTrip(tripId) },
                         onBack = { navController.popBackStack() }
                     )
                     trip == null -> ErrorState(
@@ -432,6 +487,7 @@ fun PamnApp(
                 // Editor of a trip: reached from the pencil icon next to
                 // each trip of your own profile.
                 val tripId = entry.arguments?.getString("tripId")
+                LaunchedEffect(tripId) { viewModel.ensureTrip(tripId ?: "") }
                 val trip = state.trips.find { it.id == tripId }
                 when {
                     state.isLoading -> LoadingState()
@@ -440,6 +496,14 @@ fun PamnApp(
                         message = "Your trips and profiles couldn't be loaded. Check your connection and try again.",
                         icon = Icons.Outlined.CloudOff,
                         onRetry = viewModel::load,
+                        onBack = { navController.popBackStack() }
+                    )
+                    trip == null && tripId != null && tripId in state.loadingIds -> LoadingState()
+                    trip == null && tripId != null && tripId in state.failedIds -> ErrorState(
+                        title = "Couldn't load this trip",
+                        message = "The trip couldn't be loaded. Check your connection and try again.",
+                        icon = Icons.Outlined.CloudOff,
+                        onRetry = { viewModel.ensureTrip(tripId) },
                         onBack = { navController.popBackStack() }
                     )
                     trip == null -> ErrorState(
@@ -465,6 +529,8 @@ fun PamnApp(
             composable(Routes.SETTINGS) {
                 // Read from the collected state (not uiState.value) so the
                 // private/public switch recomposes as soon as it is tapped.
+                val meId = state.currentUserId
+                LaunchedEffect(meId) { viewModel.ensureProfile(meId) }
                 val me = state.users.find { it.id == state.currentUserId }
                 val scope = rememberCoroutineScope()
                 when {
@@ -474,6 +540,14 @@ fun PamnApp(
                         message = "Your trips and profiles couldn't be loaded. Check your connection and try again.",
                         icon = Icons.Outlined.CloudOff,
                         onRetry = viewModel::load,
+                        onBack = { navController.popBackStack() }
+                    )
+                    me == null && meId in state.loadingIds -> LoadingState()
+                    me == null && meId in state.failedIds -> ErrorState(
+                        title = "Couldn't load your profile",
+                        message = "Your profile couldn't be loaded. Check your connection and try again.",
+                        icon = Icons.Outlined.CloudOff,
+                        onRetry = { viewModel.ensureProfile(meId) },
                         onBack = { navController.popBackStack() }
                     )
                     me == null -> ErrorState(

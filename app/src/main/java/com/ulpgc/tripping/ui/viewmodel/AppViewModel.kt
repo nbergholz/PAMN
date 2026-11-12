@@ -22,8 +22,6 @@ import com.ulpgc.tripping.data.remote.PhotonPlaceSearch
 import com.ulpgc.tripping.data.remote.PhotoStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,9 +33,15 @@ import kotlinx.coroutines.launch
  *
  * It holds the whole UI state in a single [StateFlow] and exposes
  * intent-style actions so the composables stay stateless and previewable.
- * The users and trips behind that state come from the [AppDataRepository]
- * (Firestore in the app, a fake in the unit tests) and are loaded with
- * [load].
+ *
+ * All reads go through server-side queries (audit point 17): [load] pulls
+ * only the session profile and the **first page of the feed** (me + the
+ * profiles I follow, point 7), and every screen fetches what it still
+ * needs on demand ([ensureProfile], [ensureTrip], [ensureMyTrips]) in
+ * pages of a fixed size ([loadMoreFeed], [loadMoreProfileTrips], point
+ * 14). The lists in the state are a **cache of loaded documents**, never
+ * a copy of the whole database. Searches are prefix queries against
+ * Firestore ([onSearchQuery], points 17 and 5).
  */
 class AppViewModel(
     private val repository: AppDataRepository = FirebaseAppDataRepository(),
@@ -52,14 +56,68 @@ class AppViewModel(
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
-    // --- Lookups ---
+    private companion object {
+        /** Trips fetched per feed page (point 14). */
+        const val FEED_PAGE_SIZE = 20
+
+        /** Trips fetched per profile page (point 14). */
+        const val PROFILE_PAGE_SIZE = 20
+
+        /** Maximum results of a server-side search (points 17 and 5). */
+        const val SEARCH_LIMIT = 20
+
+        /**
+         * Own trips the map loads at once: every pin of the map at once
+         * would defeat a paginated list, so the map caps itself instead.
+         */
+        const val MY_TRIPS_LIMIT = 100
+    }
+
+    // --- Session bookkeeping ---
+
+    /** Collectors of the live queries; stopped again on sign-out. */
+    private var watchJobs: List<Job> = emptyList()
+
+    /** Collector of the live feed page; restarted when the network changes. */
+    private var feedWatchJob: Job? = null
+
+    /** In-flight search; cancelled as soon as a new keystroke arrives. */
+    private var searchJob: Job? = null
+
+    /**
+     * Incremented on every sign-in and sign-out: work started for a
+     * previous session notices the change and never writes into the state
+     * of the next one.
+     */
+    private var sessionGen = 0
+
+    /** Cursor (last document) of the next feed page; null means "start". */
+    private var feedCursor: Any? = null
+
+    /** Author whose trips the profile pagination currently walks through. */
+    private var profileAuthorId: String? = null
+
+    /** Cursor of the next page of that profile's trip list. */
+    private var profileCursor: Any? = null
+
+    /** True once the own-trip list of the map has been fetched. */
+    private var myTripsLoaded = false
+    private var myTripsLoading = false
+
+    /** Ids a [cacheMissingUsers] call is already fetching (deduplication). */
+    private val pendingUserLoads = mutableSetOf<String>()
+
+    // --- Lookups (over the cache of loaded documents) ---
 
     fun userById(id: String): User? = _uiState.value.users.find { it.id == id }
 
     fun usernameOf(userId: String): String = userById(userId)?.username ?: ""
 
+    /** Trips of one author that are already loaded, newest first. */
     fun tripsOf(userId: String): List<Trip> =
-        _uiState.value.trips.filter { it.authorId == userId }
+        _uiState.value.trips
+            .filter { it.authorId == userId }
+            .sortedByDescending { it.createdAt }
 
     fun usersByIds(ids: List<String>): List<User> =
         ids.mapNotNull { id -> userById(id) }
@@ -68,9 +126,73 @@ class AppViewModel(
 
     fun tripById(id: String): Trip? = _uiState.value.trips.find { it.id == id }
 
-    // --- Search (Explore tab) ---
+    // --- Search (Explore tab, server-side: points 17 and 5) ---
 
-    fun onSearchQuery(query: String) = _uiState.update { it.copy(query = query) }
+    /**
+     * Runs the search of the Explore tab against Firestore: one prefix
+     * query per keystroke over usernames and one over trip names, both
+     * capped at [SEARCH_LIMIT]. The previous keystroke is cancelled, so
+     * slow responses of an old query can never overwrite newer results.
+     *
+     * People results never include the logged-in user (point 5); trip
+     * results are filtered by the visibility rule of their authors.
+     */
+    fun onSearchQuery(query: String) {
+        _uiState.update { it.copy(query = query) }
+        searchJob?.cancel()
+        val q = query.trim()
+        if (q.isEmpty()) {
+            _uiState.update {
+                it.copy(peopleResults = emptyList(), tripResults = emptyList(), searchLoading = false)
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(peopleResults = emptyList(), tripResults = emptyList(), searchLoading = true)
+        }
+        val gen = sessionGen
+        searchJob = viewModelScope.launch {
+            try {
+                val meId = _uiState.value.currentUserId
+                val people = repository.searchUsers(q, SEARCH_LIMIT)
+                    .filterNot { it.id == meId }
+                val trips = repository.searchTrips(q, SEARCH_LIMIT)
+                // The visibility of a trip depends on its author's
+                // document, so fetch the ones the cache does not know yet
+                // before deciding what may be shown.
+                val authors = repository.loadUsers(
+                    trips.map { it.authorId }.distinct().filter { userById(it) == null }
+                )
+                if (gen != sessionGen) return@launch
+                _uiState.update { s ->
+                    val users = s.users.withAllUsers(authors + people)
+                    val visible = trips.filter { trip ->
+                        users.find { it.id == trip.authorId }?.let { owner ->
+                            canSee(owner, s.currentUserId, users)
+                        } ?: true
+                    }
+                    s.copy(
+                        peopleResults = people,
+                        tripResults = visible,
+                        // Cached so a tap on a result opens the screen
+                        // instantly; trips behind a locked profile are
+                        // left out of the cache as well.
+                        trips = s.trips.withAllTrips(visible),
+                        users = users,
+                        searchLoading = false
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen == sessionGen) {
+                    _uiState.update { it.copy(searchLoading = false) }
+                }
+            }
+        }
+    }
+
+    // --- Photos of trips ---
 
     /**
      * URL under which a photo can be loaded from any device: http(s)
@@ -171,12 +293,19 @@ class AppViewModel(
         }
     }
 
-    /** Removes a trip from the feed and from the profile of its author. */
+    /**
+     * Removes a trip from the feed, from the search results and from the
+     * profile of its author (all of them read the same cache).
+     */
     fun deleteTrip(tripId: String) {
         val before = _uiState.value.trips.find { it.id == tripId }
         _uiState.update { state ->
             state.copy(
                 trips = state.trips.filterNot { it.id == tripId },
+                feed = state.feed.filterNot { it.id == tripId },
+                tripResults = state.tripResults.filterNot { it.id == tripId },
+                postCounts = before?.let { trip -> state.postCounts.minusPost(trip) }
+                    ?: state.postCounts,
                 mapSelection = if (state.mapSelection.tripId == tripId) {
                     MapSelection.None
                 } else {
@@ -197,7 +326,10 @@ class AppViewModel(
                     _uiState.update { s ->
                         if (s.trips.any { it.id == tripId }) s
                         else s.copy(
-                            trips = (s.trips + before).sortedByDescending { it.createdAt }
+                            trips = (s.trips + before).sortedByDescending { it.createdAt },
+                            feed = if (s.feed.any { it.id == tripId }) s.feed
+                            else (s.feed + before).sortedByDescending { it.createdAt },
+                            postCounts = s.postCounts.plusPost(before)
                         )
                     }
                 }
@@ -269,7 +401,11 @@ class AppViewModel(
             )
             _uiState.update { state ->
                 state.copy(
+                    // The own trip belongs in the feed and in the profile
+                    // list (both read the same cache) from the start.
                     trips = listOf(trip) + state.trips,
+                    feed = listOf(trip) + state.feed,
+                    postCounts = state.postCounts.plusPost(trip),
                     mapSelection = MapSelection.EntrySelected(tripId, 0)
                 )
             }
@@ -285,6 +421,8 @@ class AppViewModel(
                     if (s.trips.find { it.id == tripId } != trip) s
                     else s.copy(
                         trips = s.trips.filterNot { it.id == tripId },
+                        feed = s.feed.filterNot { it.id == tripId },
+                        postCounts = s.postCounts.minusPost(trip),
                         mapSelection = if (s.mapSelection.tripId == tripId) {
                             MapSelection.None
                         } else {
@@ -339,29 +477,6 @@ class AppViewModel(
         }
     }
 
-    /**
-     * Users whose username *starts with* [query], ignoring case.
-     * Runs on every keystroke, so the results update reactively while typing.
-     */
-    fun searchUsers(query: String): List<User> {
-        val q = query.trim()
-        if (q.isEmpty()) return emptyList()
-        return _uiState.value.users.filter { it.username.startsWith(q, ignoreCase = true) }
-    }
-
-    /** Trips the current user is allowed to see, optionally prefix-filtered. */
-    fun searchTrips(query: String): List<Trip> {
-        val state = _uiState.value
-        val visible = state.trips.filter { trip -> canSeeProfileContent(trip.authorId) }
-        val q = query.trim()
-        if (q.isEmpty()) return visible
-        return visible.filter { trip ->
-            trip.name.startsWith(q, ignoreCase = true) ||
-                trip.places.any { it.name.startsWith(q, ignoreCase = true) } ||
-                usernameOf(trip.authorId).startsWith(q, ignoreCase = true)
-        }
-    }
-
     // --- Settings screen ---
 
     /**
@@ -369,13 +484,16 @@ class AppViewModel(
      * and e-mail in Firestore, and the e-mail also in Firebase Auth (the
      * place login and the password reset e-mail really read from).
      *
-     * Unlike the optimistic writes of the rest of the ViewModel, this one
-     * waits before touching the state: Settings must only say "Profile
-     * updated" when the data really reached the database, and show
-     * [ProfileEditError.SAVE_FAILED] otherwise. When the e-mail changes,
-     * [currentPassword] re-authenticates the account first (Firebase
-     * requires it); if the Firestore write then fails, the Auth e-mail is
-     * rolled back so both sides never disagree.
+     * Uniqueness is checked with **server-side queries**
+     * ([AppDataRepository.usernameTaken], [AppDataRepository.emailTaken]),
+     * not against the cache: a taken name of an account that was never
+     * loaded here must be rejected too (point 17). Like the rest of the
+     * ViewModel, this one waits before touching the state: Settings must
+     * only say "Profile updated" when the data really reached the
+     * database, and show [ProfileEditError.SAVE_FAILED] otherwise. When
+     * the e-mail changes, [currentPassword] re-authenticates the account
+     * first (Firebase requires it); if the Firestore write then fails,
+     * the Auth e-mail is rolled back so both sides never disagree.
      *
      * @return null on success or the error to show.
      */
@@ -384,19 +502,28 @@ class AppViewModel(
         email: String,
         currentPassword: String
     ): ProfileEditError? {
-        val state = _uiState.value
         val name = username.trim()
         val mail = email.trim()
         if (name.isEmpty()) return ProfileEditError.EMPTY_USERNAME
         if (!mail.contains("@") || !mail.contains(".")) return ProfileEditError.INVALID_EMAIL
-        if (state.users.any { it.id != state.currentUserId && it.username.equals(name, true) }) {
-            return ProfileEditError.USERNAME_TAKEN
-        }
-        if (state.users.any { it.id != state.currentUserId && it.email.equals(mail, true) }) {
-            return ProfileEditError.EMAIL_TAKEN
-        }
-        val me = state.users.find { it.id == state.currentUserId }
+        val meId = _uiState.value.currentUserId
+        val me = currentUser() ?: repository.loadUser(meId)
         if (me == null) return ProfileEditError.SAVE_FAILED
+        // Unchanged values are taken by definition: skip their queries.
+        try {
+            if (!name.equals(me.username) && repository.usernameTaken(name, meId)) {
+                return ProfileEditError.USERNAME_TAKEN
+            }
+            if (!mail.equals(me.email) && repository.emailTaken(mail, meId)) {
+                return ProfileEditError.EMAIL_TAKEN
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Unverifiable right now: better refuse than overwrite a
+            // name somebody else is using.
+            return ProfileEditError.SAVE_FAILED
+        }
 
         // The address Auth signs in with; it can differ from the profile
         // document if an earlier change only reached Firestore.
@@ -410,7 +537,7 @@ class AppViewModel(
             // move to the new address together.
             authRepository.updateEmail(mail, currentPassword)?.let { return it }
         }
-        if (!updateUserNow(me.id) { it.copy(username = name, email = mail) }) {
+        if (!updateUserNow(meId) { it.copy(username = name, email = mail) }) {
             // The profile write failed after Auth already changed: put the
             // e-mail back so both stay in sync (best effort, like the
             // registration rollback in FirebaseAuthRepository).
@@ -419,13 +546,7 @@ class AppViewModel(
             }
             return ProfileEditError.SAVE_FAILED
         }
-        _uiState.update { s ->
-            s.copy(
-                users = s.users.map { user ->
-                    if (user.id == s.currentUserId) user.copy(username = name, email = mail) else user
-                }
-            )
-        }
+        _uiState.update { s -> s.replaceUser(me.copy(username = name, email = mail)) }
         return null
     }
 
@@ -499,15 +620,18 @@ class AppViewModel(
     /**
      * Visibility rule: your own profile and public profiles are always
      * visible; a private profile is only visible to its followers.
+     *
+     * An author the cache does not know yet counts as visible (the
+     * callers fetch the document first and re-check).
      */
-    fun canSeeProfileContent(ownerId: String): Boolean {
-        val state = _uiState.value
-        val owner = state.users.find { it.id == ownerId } ?: return true
+    fun canSeeProfileContent(ownerId: String): Boolean =
+        _uiState.value.let { s -> canSee(s.users.find { it.id == ownerId }, s.currentUserId, s.users) }
+
+    private fun canSee(owner: User?, meId: String, users: List<User>): Boolean {
+        owner ?: return true
         if (!owner.isPrivate) return true
-        if (owner.id == state.currentUserId) return true
-        return state.users.find { it.id == state.currentUserId }
-            ?.followingIds
-            ?.contains(ownerId) == true
+        if (owner.id == meId) return true
+        return users.find { it.id == meId }?.followingIds?.contains(owner.id) == true
     }
 
     // --- Follow / unfollow / follow requests ---
@@ -523,13 +647,22 @@ class AppViewModel(
      * - public profiles are followed immediately;
      * - private profiles receive a follow *request* that their owner must
      *   accept before you become a follower.
+     *
+     * When the target document is not in the cache yet, it is fetched
+     * first and the action runs once it arrived.
+     *
+     * Following or unfollowing changes the network of the feed (me +
+     * followed profiles, point 7), so the feed page and its live query
+     * are restarted as soon as the write succeeds.
      */
     fun toggleFollow(targetId: String) {
-        val state = _uiState.value
-        val meId = state.currentUserId
+        val meId = _uiState.value.currentUserId
         if (targetId == meId) return
-        val me = state.users.find { it.id == meId } ?: return
-        val target = state.users.find { it.id == targetId } ?: return
+        val me = userById(meId) ?: return
+        val target = userById(targetId) ?: run {
+            fetchUserThen(targetId) { toggleFollow(targetId) }
+            return
+        }
 
         if (me.followingIds.contains(targetId)) {
             // Unfollow: the two sides go in one atomic batch. The `-`
@@ -539,7 +672,8 @@ class AppViewModel(
                 mapOf(
                     meId to { u: User -> u.copy(followingIds = u.followingIds - targetId) },
                     targetId to { u: User -> u.copy(followerIds = u.followerIds - meId) }
-                )
+                ),
+                onSaved = ::refreshFeed
             )
             return
         }
@@ -560,7 +694,8 @@ class AppViewModel(
             mapOf(
                 meId to { u: User -> u.copy(followingIds = (u.followingIds + targetId).distinct()) },
                 targetId to { u: User -> u.copy(followerIds = (u.followerIds + meId).distinct()) }
-            )
+            ),
+            onSaved = ::refreshFeed
         )
     }
 
@@ -625,89 +760,495 @@ class AppViewModel(
         }
     }
 
-    // --- Data loading and persistence ---
+    // --- Data loading: session, feed pages and live queries (points 7, 14, 17) ---
 
     /**
-     * Loads the users and trips from the data repository. Called when the
-     * app enters the main graph, so the screens show the real content of
-     * the database instead of provisional fixtures.
+     * Reads the session profile and the first page of the feed when the
+     * app enters the main graph. Nothing else is downloaded: every other
+     * screen fetches what it needs on demand ([ensureProfile],
+     * [ensureTrip], [ensureMyTrips], [onSearchQuery]).
      *
      * A failing read (no network, missing permissions, deleted project...)
      * never crashes the app: the session is kept and the state flags
      * [AppUiState.loadError] so the screens can show an error instead of
      * dying with an unhandled Firestore exception.
      *
-     * From then on the snapshot listeners keep the state up to date: a
-     * like, a follow or an accepted request from another device reaches
-     * the screens without restarting the app (see [watchData]).
+     * From then on the live queries keep the state up to date: a like, a
+     * follow or an accepted request from another device reaches the
+     * screens without restarting the app (see [watchData]).
      */
     fun load() {
+        sessionGen++
+        val gen = sessionGen
+        val userId = repository.currentUserId ?: ""
+        // A retry or a new session starts from a clean slate.
+        _uiState.update { AppUiState(currentUserId = userId, users = emptyList(), trips = emptyList()) }
+        feedCursor = null
+        profileAuthorId = null
+        profileCursor = null
+        myTripsLoaded = false
+        myTripsLoading = false
+        pendingUserLoads.clear()
+        searchJob?.cancel()
+        searchJob = null
         viewModelScope.launch {
-            val userId = repository.currentUserId ?: ""
-            // Flag the start of the load, so a retry shows the spinner again.
-            _uiState.update { it.copy(currentUserId = userId, isLoading = true, loadError = false) }
             try {
-                val users = repository.loadUsers()
-                val trips = repository.loadTrips()
-                _uiState.update { state ->
-                    state.copy(
+                val me = repository.loadSessionUser()
+                if (me == null && userId.isNotEmpty()) {
+                    // Signed in but the profile document could not be
+                    // rebuilt: the session is unusable, flag it like any
+                    // other failed read so the screens offer a retry.
+                    throw IllegalStateException("session profile missing")
+                }
+                _uiState.update { s ->
+                    s.copy(
                         currentUserId = userId,
-                        users = users,
-                        trips = trips,
+                        users = listOfNotNull(me),
                         isLoading = false,
                         loadError = false
                     )
                 }
-                // The one-shot read succeeded: from now on the snapshot
-                // listeners keep the state up to date. Starting them here
-                // (and not before) keeps a failed load empty, so the error
-                // screen never sits on top of half of the database.
-                watchData()
+                if (me != null) {
+                    fetchFirstFeedPage()
+                    // The banner of follow requests resolves these ids.
+                    cacheMissingUsers(me.pendingFollowerRequestIds)
+                } else {
+                    // Signed out: there is no network to paginate.
+                    _uiState.update { it.copy(feedEnd = true) }
+                }
+                if (gen == sessionGen) {
+                    _uiState.update { it.copy(isLoading = false, loadError = false) }
+                    watchData()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // The database could not be read: keep the session alive and
                 // flag the failure instead of letting the app close.
-                _uiState.update { it.copy(currentUserId = userId, isLoading = false, loadError = true) }
+                if (gen == sessionGen) {
+                    _uiState.update { it.copy(currentUserId = userId, isLoading = false, loadError = true) }
+                }
             }
         }
     }
 
-    /** Collectors of the snapshot streams; stopped again on sign-out. */
-    private var watchJobs: List<Job> = emptyList()
+    /**
+     * Fetches the newest feed page (me + followed profiles, point 7) into
+     * the state and moves the cursor to its end. The caller handles the
+     * error: [load] flags [AppUiState.loadError], a refresh after a
+     * follow flags [AppUiState.feedPageError].
+     */
+    private suspend fun fetchFirstFeedPage() {
+        val network = networkIdsOf()
+        val page = repository.loadFeedPage(network, FEED_PAGE_SIZE, null)
+        feedCursor = page.cursor
+        _uiState.update { s ->
+            s.copy(
+                feed = page.items,
+                feedEnd = page.cursor == null,
+                feedLoading = false,
+                feedPageError = false,
+                trips = s.trips.withAllTrips(page.items)
+            )
+        }
+        cacheMissingUsers(page.items.map { it.authorId })
+    }
+
+    /** Ids whose trips belong to my feed: me and everyone I follow. */
+    private fun networkIdsOf(): List<String> {
+        val me = currentUser() ?: return emptyList()
+        return (listOf(me.id) + me.followingIds).distinct()
+    }
 
     /**
-     * Collects the snapshot streams of the repository: every change made
-     * by another device (a like on your trip, a follow, an answered
-     * request...) replaces the local copy as soon as Firestore knows it,
-     * so the screens update live instead of only at the next start. The
-     * collectors run once for the whole session, however often [load]
-     * is called (initial load, retry).
+     * Loads the next feed page after the cursor and appends it (point 14).
+     * Doubles as the retry of a page that failed ([AppUiState.feedPageError]),
+     * because the cursor only moves when a page really arrived.
      */
-    private fun watchData() {
-        if (watchJobs.isNotEmpty()) return
-        watchJobs = listOf(
-            viewModelScope.launch {
-                repository.observeUsers().collect { users ->
-                    _uiState.update { it.copy(users = users) }
+    fun loadMoreFeed() {
+        val state = _uiState.value
+        if (state.isLoading || state.feedLoading || state.feedEnd) return
+        val gen = sessionGen
+        _uiState.update { it.copy(feedLoading = true, feedPageError = false) }
+        viewModelScope.launch {
+            try {
+                val network = networkIdsOf()
+                if (network.isEmpty()) {
+                    if (gen == sessionGen) {
+                        _uiState.update { it.copy(feedLoading = false, feedEnd = true) }
+                    }
+                    return@launch
                 }
-            },
-            viewModelScope.launch {
-                repository.observeTrips().collect { trips ->
-                    _uiState.update { it.copy(trips = trips) }
+                val page = repository.loadFeedPage(network, FEED_PAGE_SIZE, feedCursor)
+                if (gen != sessionGen) return@launch
+                feedCursor = page.cursor
+                _uiState.update { s ->
+                    s.copy(
+                        feed = s.feed.withAllTrips(page.items),
+                        trips = s.trips.withAllTrips(page.items),
+                        feedLoading = false,
+                        feedEnd = page.cursor == null
+                    )
+                }
+                cacheMissingUsers(page.items.map { it.authorId })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen == sessionGen) {
+                    _uiState.update { it.copy(feedLoading = false, feedPageError = true) }
                 }
             }
-        )
+        }
+    }
+
+    /**
+     * Loads the profile document of [userId] when the cache does not know
+     * it yet and continues with the content of that profile (trips page 1,
+     * the "posts" count and the follower/following documents).
+     *
+     * A locked profile (private and not followed) only loads its document:
+     * its trips and relations are never fetched (point 17). The fetch
+     * states live in [AppUiState.loadingIds] and [AppUiState.failedIds],
+     * so the screen shows a spinner, an error with retry, or "not found"
+     * instead of flashing the wrong state.
+     */
+    fun ensureProfile(userId: String) {
+        if (userId.isEmpty()) return
+        val cached = userById(userId)
+        if (cached != null) {
+            // The document arrived by another path (feed, search): a
+            // stale fetch error no longer applies.
+            if (userId in _uiState.value.failedIds) {
+                _uiState.update { it.copy(failedIds = it.failedIds - userId) }
+            }
+            loadProfileContent(userId)
+            return
+        }
+        if (userId in _uiState.value.loadingIds) return
+        val gen = sessionGen
+        _uiState.update { it.copy(loadingIds = it.loadingIds + userId, failedIds = it.failedIds - userId) }
+        viewModelScope.launch {
+            try {
+                val user = repository.loadUser(userId)
+                if (gen != sessionGen) return@launch
+                _uiState.update { s ->
+                    s.copy(
+                        loadingIds = s.loadingIds - userId,
+                        users = if (user == null) s.users else s.users.withAllUsers(listOf(user))
+                    )
+                }
+                if (user != null) loadProfileContent(userId)
+            } catch (e: CancellationException) {
+                if (gen == sessionGen) {
+                    _uiState.update { it.copy(loadingIds = it.loadingIds - userId) }
+                }
+                throw e
+            } catch (e: Exception) {
+                if (gen == sessionGen) {
+                    _uiState.update { s ->
+                        s.copy(loadingIds = s.loadingIds - userId, failedIds = s.failedIds + userId)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Loads the first page of the trip list of [userId], the exact number
+     * of its posts (counted on the server, without downloading them) and
+     * its follower/following documents — once per profile and only when
+     * the profile is visible.
+     */
+    private fun loadProfileContent(userId: String) {
+        val owner = userById(userId) ?: return
+        if (profileAuthorId == userId) return
+        profileAuthorId = userId
+        profileCursor = null
+        if (!canSeeProfileContent(userId)) {
+            // Locked: no trips, no count, no relations. The screen shows
+            // the private notice and there is nothing left to paginate.
+            _uiState.update {
+                it.copy(profileTripsLoading = false, profileTripsEnd = true, profileTripsError = false)
+            }
+            return
+        }
+        val gen = sessionGen
+        _uiState.update { it.copy(profileTripsLoading = true, profileTripsEnd = false, profileTripsError = false) }
+        viewModelScope.launch {
+            try {
+                val page = repository.loadTripsOf(userId, PROFILE_PAGE_SIZE, null)
+                val count = repository.countTripsOf(userId)
+                // Followers, following and (on my own profile) the people
+                // waiting for an answer; only the ids the cache lacks.
+                val relationIds = (
+                    owner.followerIds + owner.followingIds +
+                        if (userId == _uiState.value.currentUserId) owner.pendingFollowerRequestIds
+                        else emptyList()
+                    ).distinct().filter { userById(it) == null }
+                val relations = repository.loadUsers(relationIds)
+                if (gen != sessionGen) return@launch
+                profileCursor = page.cursor
+                _uiState.update { s ->
+                    s.copy(
+                        trips = s.trips.withAllTrips(page.items),
+                        profileTripsLoading = false,
+                        profileTripsEnd = page.cursor == null,
+                        postCounts = s.postCounts + (userId to count),
+                        users = s.users.withAllUsers(relations)
+                    )
+                }
+            } catch (e: CancellationException) {
+                if (gen == sessionGen) {
+                    _uiState.update { it.copy(profileTripsLoading = false) }
+                }
+                throw e
+            } catch (e: Exception) {
+                if (gen == sessionGen) {
+                    _uiState.update { it.copy(profileTripsLoading = false, profileTripsError = true) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Loads the next page of trips of the profile being opened (point 14)
+     * and appends it to the cache. Also the retry of a failed page: the
+     * cursor only moves when a page really arrived, so after a failure it
+     * fetches the same page again.
+     */
+    fun loadMoreProfileTrips() {
+        val authorId = profileAuthorId ?: return
+        val state = _uiState.value
+        if (state.isLoading || state.profileTripsLoading || state.profileTripsEnd) return
+        val gen = sessionGen
+        _uiState.update { it.copy(profileTripsLoading = true, profileTripsError = false) }
+        viewModelScope.launch {
+            try {
+                val page = repository.loadTripsOf(authorId, PROFILE_PAGE_SIZE, profileCursor)
+                if (gen != sessionGen) return@launch
+                profileCursor = page.cursor
+                _uiState.update { s ->
+                    s.copy(
+                        trips = s.trips.withAllTrips(page.items),
+                        profileTripsLoading = false,
+                        profileTripsEnd = page.cursor == null
+                    )
+                }
+            } catch (e: CancellationException) {
+                if (gen == sessionGen) {
+                    _uiState.update { it.copy(profileTripsLoading = false) }
+                }
+                throw e
+            } catch (e: Exception) {
+                if (gen == sessionGen) {
+                    _uiState.update { it.copy(profileTripsLoading = false, profileTripsError = true) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Fetches one trip document (and its author) when a route opens a
+     * trip the cache does not hold — deep links and cold starts used to
+     * depend on the whole collection being downloaded (point 17).
+     */
+    fun ensureTrip(tripId: String) {
+        if (tripId.isEmpty()) return
+        val cached = tripById(tripId)
+        if (cached != null) {
+            if (tripId in _uiState.value.failedIds) {
+                _uiState.update { it.copy(failedIds = it.failedIds - tripId) }
+            }
+            cacheMissingUsers(listOf(cached.authorId))
+            return
+        }
+        if (tripId in _uiState.value.loadingIds) return
+        val gen = sessionGen
+        _uiState.update { it.copy(loadingIds = it.loadingIds + tripId, failedIds = it.failedIds - tripId) }
+        viewModelScope.launch {
+            try {
+                val trip = repository.loadTrip(tripId)
+                if (gen != sessionGen) return@launch
+                _uiState.update { s ->
+                    s.copy(
+                        loadingIds = s.loadingIds - tripId,
+                        trips = if (trip == null) s.trips else s.trips.withAllTrips(listOf(trip))
+                    )
+                }
+                if (trip != null) cacheMissingUsers(listOf(trip.authorId))
+            } catch (e: CancellationException) {
+                if (gen == sessionGen) {
+                    _uiState.update { it.copy(loadingIds = it.loadingIds - tripId) }
+                }
+                throw e
+            } catch (e: Exception) {
+                if (gen == sessionGen) {
+                    _uiState.update { s ->
+                        s.copy(loadingIds = s.loadingIds - tripId, failedIds = s.failedIds + tripId)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Loads the trips of the logged-in user for the map and the Add Entry
+     * menu (up to [MY_TRIPS_LIMIT]; the map draws all of its pins at once,
+     * so it caps itself instead of paginating).
+     */
+    fun ensureMyTrips() {
+        val meId = _uiState.value.currentUserId
+        if (meId.isEmpty() || myTripsLoaded || myTripsLoading) return
+        myTripsLoading = true
+        val gen = sessionGen
+        viewModelScope.launch {
+            try {
+                val page = repository.loadTripsOf(meId, MY_TRIPS_LIMIT, null)
+                myTripsLoaded = true
+                if (gen == sessionGen) {
+                    _uiState.update { s -> s.copy(trips = s.trips.withAllTrips(page.items)) }
+                }
+            } catch (e: CancellationException) {
+                myTripsLoading = false
+                throw e
+            } catch (e: Exception) {
+                // No map-wide error state: revisiting the tab retries.
+            }
+            myTripsLoading = false
+        }
+    }
+
+    /** Collectors of the live queries; stopped again on sign-out. */
+    private fun watchData() {
+        if (watchJobs.isEmpty()) {
+            val meId = _uiState.value.currentUserId
+            if (meId.isNotEmpty()) {
+                watchJobs = listOf(
+                    viewModelScope.launch {
+                        // The own document carries the follow lists, the
+                        // privacy switch and the profile data: a change
+                        // made on another device reaches this one live.
+                        repository.observeUser(meId).collect { user ->
+                            if (user == null) return@collect
+                            val previous = userById(meId)?.followingIds
+                            _uiState.update { s ->
+                                s.copy(
+                                    users = s.users.withAllUsers(listOf(user)),
+                                    peopleResults = s.peopleResults.withAllUsers(listOf(user))
+                                )
+                            }
+                            // Following somebody on another device changes
+                            // my network: the feed has to watch the new one.
+                            if (previous != null && previous != user.followingIds) {
+                                refreshFeed()
+                            }
+                        }
+                    }
+                )
+            }
+        }
+        startFeedWatch(networkIdsOf())
+    }
+
+    /**
+     * Watches the first page of the feed: a like, a new trip or a delete
+     * reaches the Explore tab without restarting the app (point 27). The
+     * **first** emission of a fresh watcher replaces the page (it is the
+     * newest state of the network); later emissions merge, so pages the
+     * user already scrolled to are never dropped.
+     */
+    private fun startFeedWatch(networkIds: List<String>) {
+        feedWatchJob?.cancel()
+        feedWatchJob = null
+        if (networkIds.isEmpty()) return
+        var firstEmission = true
+        feedWatchJob = viewModelScope.launch {
+            repository.observeFeed(networkIds).collect { page ->
+                _uiState.update { s ->
+                    val feed = if (firstEmission) page else s.feed.withAllTrips(page)
+                    firstEmission = false
+                    s.copy(feed = feed, trips = s.trips.withAllTrips(page))
+                }
+                cacheMissingUsers(page.map { it.authorId })
+            }
+        }
+    }
+
+    /**
+     * Reloads the first feed page and restarts its live query after the
+     * network of the feed changed (follow/unfollow here or on another
+     * device). Failures flag [AppUiState.feedPageError], whose footer
+     * offers a retry.
+     */
+    private fun refreshFeed() {
+        _uiState.update { it.copy(feedLoading = true, feedPageError = false) }
+        startFeedWatch(networkIdsOf())
+        val gen = sessionGen
+        viewModelScope.launch {
+            try {
+                fetchFirstFeedPage()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen == sessionGen) {
+                    _uiState.update { it.copy(feedLoading = false, feedPageError = true) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Fetches the user documents of [ids] that are not in the cache yet,
+     * in one chunked query (the `in` limit of Firestore is 30, handled by
+     * the repository). Feed cards and relation lists need the author of
+     * every trip they show; the ids already being fetched are skipped so
+     * concurrent emissions cannot queue the same query twice.
+     */
+    private fun cacheMissingUsers(ids: List<String>) {
+        val missing = ids.distinct().filter {
+            it.isNotEmpty() && userById(it) == null && it !in pendingUserLoads
+        }
+        if (missing.isEmpty()) return
+        pendingUserLoads += missing
+        val gen = sessionGen
+        viewModelScope.launch {
+            try {
+                val users = repository.loadUsers(missing)
+                if (gen == sessionGen) {
+                    _uiState.update { s -> s.copy(users = s.users.withAllUsers(users)) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Cards fall back to an empty author; the next emission
+                // or ensure tries again (the ids are not pending anymore).
+            } finally {
+                pendingUserLoads -= missing
+            }
+        }
     }
 
     /** Clears the loaded data; the next sign-in loads it again. */
     fun onSignOut() {
-        // Stop the snapshot collectors first, so a late snapshot cannot
+        sessionGen++
+        // Stop the live collectors first, so a late emission cannot
         // repopulate the state of the next session with this session's data.
         watchJobs.forEach { it.cancel() }
         watchJobs = emptyList()
+        feedWatchJob?.cancel()
+        feedWatchJob = null
+        searchJob?.cancel()
+        searchJob = null
+        feedCursor = null
+        profileAuthorId = null
+        profileCursor = null
+        myTripsLoaded = false
+        myTripsLoading = false
+        pendingUserLoads.clear()
         _uiState.update { AppUiState(currentUserId = "", users = emptyList(), trips = emptyList()) }
     }
+
+    // --- Optimistic writes ---
 
     /**
      * Optimistically applies [transform] to trip [tripId] and sends the
@@ -717,13 +1258,14 @@ class AppViewModel(
      * write fails, the optimistic change is put back only if the
      * screens still show it (a snapshot may have already replaced it)
      * and the user is warned through [AppUiState.writeError].
+     *
+     * The trip lives in the feed, in the cache and in the search results
+     * at the same time, so the change is applied to all three.
      */
     private fun mutateTrip(tripId: String, transform: (Trip) -> Trip) {
         val before = _uiState.value.trips.find { it.id == tripId } ?: return
         val after = transform(before)
-        _uiState.update { s ->
-            s.copy(trips = s.trips.map { if (it.id == tripId) after else it })
-        }
+        _uiState.update { s -> s.replaceTrip(after) }
         viewModelScope.launch {
             try {
                 repository.updateTrip(tripId, transform)
@@ -732,7 +1274,7 @@ class AppViewModel(
             } catch (e: Exception) {
                 _uiState.update { s ->
                     if (s.trips.find { it.id == tripId } != after) s
-                    else s.copy(trips = s.trips.map { if (it.id == tripId) before else it })
+                    else s.replaceTrip(before)
                 }
                 reportWriteError()
             }
@@ -750,9 +1292,7 @@ class AppViewModel(
     private fun updateUser(id: String, transform: (User) -> User) {
         val before = _uiState.value.users.find { it.id == id } ?: return
         val after = transform(before)
-        _uiState.update { s ->
-            s.copy(users = s.users.map { if (it.id == id) after else it })
-        }
+        _uiState.update { s -> s.replaceUser(after) }
         viewModelScope.launch {
             try {
                 repository.updateUser(id, transform)
@@ -761,7 +1301,7 @@ class AppViewModel(
             } catch (e: Exception) {
                 _uiState.update { s ->
                     if (s.users.find { it.id == id } != after) s
-                    else s.copy(users = s.users.map { if (it.id == id) before else it })
+                    else s.replaceUser(before)
                 }
                 reportWriteError()
             }
@@ -776,8 +1316,11 @@ class AppViewModel(
      * write fails in between (point 29). Like [updateUser], every
      * optimistic change is put back when the write fails and the
      * screens still show it, and the user is warned.
+     *
+     * @param onSaved runs after the batch really reached Firestore (used
+     * to refresh the feed of a new network); it never runs on failure.
      */
-    private fun updateUsers(transforms: Map<String, (User) -> User>) {
+    private fun updateUsers(transforms: Map<String, (User) -> User>, onSaved: (() -> Unit)? = null) {
         if (transforms.isEmpty()) return
         // Only users the state knows take part optimistically: an id
         // that is not there is a stale reference (e.g. a deleted
@@ -792,24 +1335,35 @@ class AppViewModel(
         // is no write to send at all.
         if (afters == befores) return
         _uiState.update { s ->
-            s.copy(users = s.users.map { u -> afters[u.id] ?: u })
+            s.copy(
+                users = s.users.map { u -> afters[u.id] ?: u },
+                peopleResults = s.peopleResults.map { u -> afters[u.id] ?: u }
+            )
         }
+        val gen = sessionGen
         viewModelScope.launch {
             try {
                 repository.updateUserBatch(stored)
+                if (gen == sessionGen) onSaved?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { s ->
-                    s.copy(
-                        users = s.users.map { u ->
-                            val after = afters[u.id] ?: return@map u
-                            // A snapshot may already hold a fresher value: keep it.
-                            if (u != after) u else befores.getValue(u.id)
-                        }
-                    )
+                if (gen == sessionGen) {
+                    _uiState.update { s ->
+                        s.copy(
+                            users = s.users.map { u ->
+                                val after = afters[u.id] ?: return@map u
+                                // A snapshot may already hold a fresher value: keep it.
+                                if (u != after) u else befores.getValue(u.id)
+                            },
+                            peopleResults = s.peopleResults.map { u ->
+                                val after = afters[u.id] ?: return@map u
+                                if (u != after) u else befores.getValue(u.id)
+                            }
+                        )
+                    }
+                    reportWriteError()
                 }
-                reportWriteError()
             }
         }
     }
@@ -825,6 +1379,26 @@ class AppViewModel(
     }
 
     /**
+     * Loads [userId] once and runs [then] with the fresh document; gives
+     * up silently when it does not exist or the session changed meanwhile.
+     */
+    private fun fetchUserThen(userId: String, then: (User) -> Unit) {
+        val gen = sessionGen
+        viewModelScope.launch {
+            val user = try {
+                repository.loadUser(userId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (gen != sessionGen || user == null) return@launch
+            _uiState.update { s -> s.copy(users = s.users.withAllUsers(listOf(user))) }
+            then(user)
+        }
+    }
+
+    /**
      * Flags that a background save failed (no network, permissions...), so
      * the app can show a warning instead of pretending it was stored.
      */
@@ -836,4 +1410,41 @@ class AppViewModel(
     fun clearWriteError() {
         _uiState.update { it.copy(writeError = false) }
     }
+
+    // --- Cache helpers (document lists keyed by id, newest trips first) ---
+
+    /** Replaces [item] by id or appends it, keeping trips newest first. */
+    private fun List<Trip>.withAllTrips(items: List<Trip>): List<Trip> {
+        if (items.isEmpty()) return this
+        val newIds = items.map { it.id }.toSet()
+        return (filterNot { it.id in newIds } + items).sortedByDescending { it.createdAt }
+    }
+
+    /** Same for user documents (their order carries no meaning). */
+    private fun List<User>.withAllUsers(items: List<User>): List<User> {
+        if (items.isEmpty()) return this
+        val newIds = items.map { it.id }.toSet()
+        return filterNot { it.id in newIds } + items
+    }
+
+    /** Applies [trip] to the cache, the feed and the search results. */
+    private fun AppUiState.replaceTrip(trip: Trip): AppUiState = copy(
+        trips = trips.map { if (it.id == trip.id) trip else it },
+        feed = feed.map { if (it.id == trip.id) trip else it },
+        tripResults = tripResults.map { if (it.id == trip.id) trip else it }
+    )
+
+    /** Applies [user] to the cache and to the people search results. */
+    private fun AppUiState.replaceUser(user: User): AppUiState = copy(
+        users = users.map { if (it.id == user.id) user else it },
+        peopleResults = peopleResults.map { if (it.id == user.id) user else it }
+    )
+
+    /** +1 on the "posts" stat of the author, when that stat is loaded. */
+    private fun Map<String, Int>.plusPost(trip: Trip): Map<String, Int> =
+        this[trip.authorId]?.let { this + (trip.authorId to (it + 1)) } ?: this
+
+    /** -1 on the "posts" stat of the author, when that stat is loaded. */
+    private fun Map<String, Int>.minusPost(trip: Trip): Map<String, Int> =
+        this[trip.authorId]?.let { this + (trip.authorId to (it - 1)) } ?: this
 }
