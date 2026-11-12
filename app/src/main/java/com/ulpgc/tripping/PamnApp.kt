@@ -93,15 +93,34 @@ object Routes {
  * of the same screen. A route that is not on the stack yet is pushed
  * normally.
  *
- * Every call site navigates away from the screen it is on, so the route is
- * never the current top when this is called.
+ * Call sites always navigate away from the screen they are on, except for
+ * argument-less routes (the Profile tab), which are compared by pattern
+ * against the destination on top below.
  */
 private fun NavController.navigateSingle(route: String) {
+    // Already the screen on top: popBackStack would return false without
+    // popping anything (its inclusive = false keeps the top entry) and
+    // navigate would push a duplicate, so there is nothing to do.
+    if (currentBackStackEntry?.destination?.route == route) return
     // popBackStack matches the filled-in route against the arguments of each
     // entry and returns false when there is no copy to reuse.
     if (!popBackStack(route, inclusive = false)) {
         navigate(route)
     }
+}
+
+/**
+ * Navigates to the profile of [userId]. Your own profile is the Profile tab
+ * (point 36): tapping your own id anywhere (a followers list, the search
+ * results, an author link of yours) reuses that tab instead of stacking
+ * user/{id} for the same person, so Back never walks through two views of
+ * the same profile. Other profiles are opened with [navigateSingle].
+ */
+private fun NavController.navigateToProfile(userId: String, currentUserId: String) {
+    val route =
+        if (userId == currentUserId) Routes.PROFILE
+        else Routes.user(userId)
+    navigateSingle(route)
 }
 
 private data class BottomTab(
@@ -250,7 +269,7 @@ fun PamnApp(
                     users = state.users,
                     currentUserId = state.currentUserId,
                     onUserClick = { userId ->
-                        navController.navigateSingle(Routes.user(userId))
+                        navController.navigateToProfile(userId, state.currentUserId)
                     },
                     onTripClick = { tripId ->
                         navController.navigateSingle(Routes.trip(tripId))
@@ -366,7 +385,7 @@ fun PamnApp(
                         isContentLocked = false,
                         onBack = { navController.popBackStack() },
                         onUserClick = { userId ->
-                            navController.navigateSingle(Routes.user(userId))
+                            navController.navigateToProfile(userId, state.currentUserId)
                         },
                         onTripClick = { tripId ->
                             navController.navigateSingle(Routes.trip(tripId))
@@ -430,8 +449,10 @@ fun PamnApp(
                         isRequestPending = viewModel.hasPendingRequest(user.id),
                         onBack = { navController.popBackStack() },
                         onUserClick = { otherId ->
+                            // Tapping the owner of this screen is a no-op;
+                            // your own id reuses the Profile tab (point 36).
                             if (otherId != user.id) {
-                                navController.navigateSingle(Routes.user(otherId))
+                                navController.navigateToProfile(otherId, state.currentUserId)
                             }
                         },
                         onTripClick = { tripId ->
@@ -493,16 +514,7 @@ fun PamnApp(
                         },
                         onBack = { navController.popBackStack() },
                         onAuthorClick = {
-                            // The author link reuses the profile already on
-                            // the stack instead of pushing a second copy
-                            // (point 36), so Back never loops between two
-                            // copies of the same screen.
-                            val route = if (trip.authorId == state.currentUserId) {
-                                Routes.PROFILE
-                            } else {
-                                Routes.user(trip.authorId)
-                            }
-                            navController.navigateSingle(route)
+                            navController.navigateToProfile(trip.authorId, state.currentUserId)
                         }
                     )
                 }
