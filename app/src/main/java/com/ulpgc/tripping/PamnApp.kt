@@ -262,7 +262,7 @@ fun PamnApp(
                     LoginScreen(
                         onLogin = authViewModel::login,
                         isLoading = authState.isLoading,
-                        error = authState.error,
+                        error = authState.loginError,
                         onRegisterClick = {
                             authViewModel.clearError()
                             navController.navigate(Routes.REGISTER) {
@@ -278,7 +278,7 @@ fun PamnApp(
                     RegisterScreen(
                         onRegister = authViewModel::register,
                         isLoading = authState.isLoading,
-                        error = authState.error,
+                        error = authState.registerError,
                         onLoginClick = {
                             authViewModel.clearError()
                             // Login is always below Register on the stack.

@@ -21,7 +21,9 @@ import kotlinx.coroutines.launch
  *
  * The forms are validated on the client side first; only valid forms are
  * sent to [repository] (Firebase Auth + Firestore). Its answer arrives
- * later through [uiState]: [AuthUiState.isLoggedIn] or [AuthUiState.error].
+ * later through [uiState]: [AuthUiState.isLoggedIn] or the error of the
+ * form that sent the request ([AuthUiState.loginError] /
+ * [AuthUiState.registerError]).
  *
  * [AuthUiState.isLoggedIn] also follows the session itself (point 23):
  * Firebase restores a persisted session asynchronously after process
@@ -52,7 +54,9 @@ class AuthViewModel(
             identifier = if (identifier.isBlank()) AuthFieldError.REQUIRED else null,
             password = if (password.isEmpty()) AuthFieldError.REQUIRED else null
         )
-        if (errors.isValid) send { repository.signIn(identifier.trim(), password) }
+        if (errors.isValid) send({ repository.signIn(identifier.trim(), password) }) {
+            copy(loginError = it)
+        }
         return errors
     }
 
@@ -89,7 +93,9 @@ class AuthViewModel(
                 else -> null
             }
         )
-        if (errors.isValid) send { repository.register(fullName.trim(), name, mail, password) }
+        if (errors.isValid) send({ repository.register(fullName.trim(), name, mail, password) }) {
+            copy(registerError = it)
+        }
         return errors
     }
 
@@ -124,16 +130,25 @@ class AuthViewModel(
         return repository.updatePassword(current, newPassword)
     }
 
-    /** Hides the error of the last request (e.g. when switching screens). */
-    fun clearError() = _uiState.update { it.copy(error = null) }
+    /** Hides the errors of both forms (e.g. when switching screens). */
+    fun clearError() = _uiState.update { it.copy(loginError = null, registerError = null) }
 
-    /** Runs a sign in / sign up request, ignoring taps while one is running. */
-    private fun send(request: suspend () -> AuthError?) {
+    /**
+     * Runs a sign in / sign up request, ignoring taps while one is running.
+     * [store] writes the answer into the field of the form that sent it, so
+     * the rejection of one form can never reach the other screen (point 28).
+     */
+    private fun send(
+        request: suspend () -> AuthError?,
+        store: AuthUiState.(AuthError?) -> AuthUiState
+    ) {
         if (_uiState.value.isLoading) return
-        _uiState.update { it.copy(isLoading = true, error = null) }
+        _uiState.update { it.copy(isLoading = true).store(null) }
         viewModelScope.launch {
             val error = request()
-            _uiState.update { it.copy(isLoading = false, isLoggedIn = error == null, error = error) }
+            _uiState.update {
+                it.copy(isLoading = false, isLoggedIn = error == null).store(error)
+            }
         }
     }
 
