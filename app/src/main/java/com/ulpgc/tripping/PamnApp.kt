@@ -230,12 +230,15 @@ fun PamnApp(
                 PamnBottomBar(selectedRoute = selectedTabRoute) { route ->
                     navController.navigate(route) {
                         // Map is the root of the main section, also when
-                        // the app started on the auth graph.
-                        popUpTo(Routes.MAP) {
-                            saveState = true
-                        }
+                        // the app started on the auth graph. The stack is
+                        // deliberately not saved and restored: restoring
+                        // would bring back the screens stacked above a tab
+                        // (a profile opened from the Friends search, your
+                        // own profile from a followers list), so tapping
+                        // Friends could reopen a profile instead of the
+                        // feed and leave the user with no way back.
+                        popUpTo(Routes.MAP)
                         launchSingleTop = true
-                        restoreState = true
                     }
                 }
             }
