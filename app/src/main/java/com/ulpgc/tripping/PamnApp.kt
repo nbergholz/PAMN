@@ -228,6 +228,12 @@ fun PamnApp(
         bottomBar = {
             if (!isAuthScreen) {
                 PamnBottomBar(selectedRoute = selectedTabRoute) { route ->
+                    // Opening the Friends tab from another screen starts the
+                    // tab over: the previous search is dropped so the tab
+                    // shows the feed again instead of stale results.
+                    if (route == Routes.EXPLORE && currentTab != Routes.EXPLORE) {
+                        viewModel.onSearchQuery("")
+                    }
                     navController.navigate(route) {
                         // Map is the root of the main section, also when
                         // the app started on the auth graph. The stack is
