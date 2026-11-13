@@ -22,20 +22,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavType
-import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.get
 import androidx.navigation.navArgument
 import com.ulpgc.tripping.ui.components.ErrorState
 import com.ulpgc.tripping.ui.components.LoadingState
@@ -138,6 +139,13 @@ private val bottomTabs = listOf(
     BottomTab(Routes.PROFILE, "Profile", Icons.Filled.Person, "My profile")
 )
 
+/** The tab that owns [route], or null when the route is a detail screen. */
+private fun tabRouteOf(route: String?): String? =
+    when (route) {
+        Routes.EXPLORE, Routes.MAP, Routes.PROFILE -> route
+        else -> null
+    }
+
 /**
  * Root of the UI: bottom navigation with the three main tabs (Friends,
  * Map as the start destination, and Profile) plus the detail routes used to open
@@ -158,16 +166,16 @@ fun PamnApp(
     val currentRoute = backStackEntry?.destination?.route
     // The bottom bar highlights the tab the current screen belongs to: a tab
     // highlights itself and every detail screen (trip, profile, add,
-    // settings) the tab it was opened from, i.e. the topmost tab still on
-    // the back stack. One single criterion for every screen (point 35).
-    // The ComposeNavigator back stack is the public way to read it: its
-    // entries are the composable screens, navigation graphs are not mixed in.
-    val composeBackStack by remember(navController) {
-        navController.navigatorProvider[ComposeNavigator::class].backStack
-    }.collectAsState()
-    val selectedTabRoute = composeBackStack
-        .lastOrNull { entry -> bottomTabs.any { it.route == entry.destination.route } }
-        ?.destination?.route
+    // settings) the tab it was opened from (point 35). The origin tab is
+    // remembered here instead of read from the ComposeNavigator back stack:
+    // that state cannot be read on the first frame, because the navigator is
+    // attached only once the NavHost sets the graph.
+    val currentTab = tabRouteOf(currentRoute)
+    var lastTabRoute by rememberSaveable { mutableStateOf(Routes.MAP) }
+    LaunchedEffect(currentTab) {
+        if (currentTab != null) lastTabRoute = currentTab
+    }
+    val selectedTabRoute = currentTab ?: lastTabRoute
     // Decided once at startup; every later change of the session (login,
     // logout, a session restored late or dropped from another device) is
     // handled by the LaunchedEffect below.
