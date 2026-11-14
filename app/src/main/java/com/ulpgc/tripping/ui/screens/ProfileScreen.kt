@@ -47,6 +47,7 @@ import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.EmptyState
+import com.ulpgc.tripping.ui.components.LoadMoreFooter
 import com.ulpgc.tripping.ui.components.ProfilePhotoDialog
 import com.ulpgc.tripping.ui.components.TripRow
 import com.ulpgc.tripping.ui.components.UserRow
@@ -61,8 +62,10 @@ import com.ulpgc.tripping.ui.theme.PAMNTheme
  *   on a profile photo shows it enlarged.
  * - Everything below the top bar lives in a single [LazyColumn], so the
  *   whole profile scrolls when there are many trips.
- * - Stats: posts / followers / following. Followers and following open a
- *   dialog listing the users; tapping one opens that user's profile.
+ * - Stats: posts / followers / following. The posts come from an exact
+ *   server-side count ([postCount]), not from the length of the visible
+ *   page of trips. Followers and following open a dialog listing the
+ *   users; tapping one opens that user's profile.
  * - Follow requests ([pendingRequests]): a banner on your own profile to
  *   accept or decline who can see your posts.
  * - On other people's profiles the button shows Follow, Unfollow or
@@ -70,7 +73,9 @@ import com.ulpgc.tripping.ui.theme.PAMNTheme
  * - When the profile is private and the visitor does not follow it, the
  *   stats and the trips are replaced by a lock notice ([isContentLocked]).
  * - List of trips with a photo thumbnail on the right; tapping a trip
- *   opens its full detail.
+ *   opens its full detail. The list is paginated (point 14): it grows
+ *   through the [LoadMoreFooter] button, which also retries a page that
+ *   failed ([tripsLoading] / [tripsEnd] / [tripsError]).
  */
 @Composable
 fun ProfileScreen(
@@ -87,6 +92,11 @@ fun ProfileScreen(
     onToggleFollow: () -> Unit,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    postCount: Int = trips.size,
+    tripsLoading: Boolean = false,
+    tripsEnd: Boolean = true,
+    tripsError: Boolean = false,
+    onLoadMoreTrips: () -> Unit = {},
     onEditTripClick: ((String) -> Unit)? = null,
     pendingRequests: List<User> = emptyList(),
     isRequestPending: Boolean = false,
@@ -203,6 +213,8 @@ fun ProfileScreen(
 
             // Stats: posts / followers / following.
             // A locked (private, not followed) profile only shows the notice.
+            // The posts stat is the exact count of the server, so it does
+            // not lie while only the first page of trips is loaded.
             item(key = "stats") {
                 if (isContentLocked) {
                     PrivateProfileNotice()
@@ -213,7 +225,7 @@ fun ProfileScreen(
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        StatItem(count = trips.size, label = "posts")
+                        StatItem(count = postCount, label = "posts")
                         StatItem(
                             count = followers.size,
                             label = "followers",
@@ -263,14 +275,18 @@ fun ProfileScreen(
                 }
             }
 
-            // Trips (hidden on locked profiles)
+            // Trips (hidden on locked profiles), page by page (point 14)
             if (!isContentLocked) {
                 item(key = "divider") {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 }
                 if (trips.isEmpty()) {
-                    item(key = "empty") {
-                        EmptyState(message = "No trips yet")
+                    // While the first page is still being fetched the
+                    // footer spinner speaks; "No trips yet" only after.
+                    if (!tripsLoading) {
+                        item(key = "empty") {
+                            EmptyState(message = "No trips yet")
+                        }
                     }
                 } else {
                     items(trips, key = { it.id }) { trip ->
@@ -286,6 +302,15 @@ fun ProfileScreen(
                             }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    }
+                }
+                if (tripsLoading || tripsError || !tripsEnd) {
+                    item(key = "trips-footer") {
+                        LoadMoreFooter(
+                            loading = tripsLoading,
+                            error = tripsError,
+                            onLoadMore = onLoadMoreTrips
+                        )
                     }
                 }
             }

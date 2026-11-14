@@ -1,0 +1,65 @@
+package com.ulpgc.tripping.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+/**
+ * Footer of a paginated list (audit point 14): a spinner while the next
+ * page is fetched, a retry when loading it failed and an explicit
+ * "Load more trips" button while there are pages left — never a silent
+ * dead end and never an automatic fetch the user cannot control.
+ *
+ * Stateless: the paging flags and the retry/load-more event come from
+ * the ViewModel.
+ */
+@Composable
+fun LoadMoreFooter(
+    loading: Boolean,
+    error: Boolean,
+    onLoadMore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        when {
+            loading -> {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Loading more trips…",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            error -> {
+                Text(
+                    text = "Couldn't load more trips",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                TextButton(onClick = onLoadMore) { Text("Retry") }
+            }
+            else -> TextButton(onClick = onLoadMore) { Text("Load more trips") }
+        }
+    }
+}

@@ -180,7 +180,29 @@ enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH, FAILED }
 /**
  * Global UI state exposed by [com.ulpgc.tripping.ui.viewmodel.AppViewModel].
  *
+ * The users and trips in it are a **cache of loaded documents**, never a
+ * copy of the database (point 17): lists arrive as server-side pages and
+ * lookups fetch the document they need.
+ *
  * @param query current text of the search bar in the Explore tab.
+ * @param feed trips of the feed (me + followed profiles), newest first,
+ * already paginated: it grows with `loadMoreFeed`.
+ * @param feedLoading true while the next page of the feed is fetched.
+ * @param feedEnd true when the feed has no more pages.
+ * @param feedPageError true when fetching a feed page failed, so the
+ * footer can offer a retry instead of failing silently.
+ * @param peopleResults people found by the current search (server-side
+ * prefix query, without the logged-in user, point 5).
+ * @param tripResults trips found by the current search (server-side
+ * prefix query over trip names).
+ * @param searchLoading true while a search is in flight.
+ * @param profileTripsLoading / profileTripsEnd / profileTripsError
+ * pagination of the trip list of the profile being opened.
+ * @param postCounts exact number of trips of a profile (the "posts"
+ * stat), counted on the server without downloading the trips.
+ * @param loadingIds ids of the users/trips a screen is still fetching.
+ * @param failedIds ids whose fetch failed: the screen shows an error
+ * with retry instead of "not found".
  * @param mapSelection pin selection of the Map tab.
  * @param isLoading true while the session data is being read; the screens
  * show a spinner instead of a blank page until it turns false.
@@ -196,6 +218,19 @@ data class AppUiState(
     val users: List<User>,
     val trips: List<Trip>,
     val query: String = "",
+    val feed: List<Trip> = emptyList(),
+    val feedLoading: Boolean = false,
+    val feedEnd: Boolean = false,
+    val feedPageError: Boolean = false,
+    val peopleResults: List<User> = emptyList(),
+    val tripResults: List<Trip> = emptyList(),
+    val searchLoading: Boolean = false,
+    val profileTripsLoading: Boolean = false,
+    val profileTripsEnd: Boolean = false,
+    val profileTripsError: Boolean = false,
+    val postCounts: Map<String, Int> = emptyMap(),
+    val loadingIds: Set<String> = emptySet(),
+    val failedIds: Set<String> = emptySet(),
     val mapSelection: MapSelection = MapSelection.None,
     val isLoading: Boolean = true,
     val loadError: Boolean = false,

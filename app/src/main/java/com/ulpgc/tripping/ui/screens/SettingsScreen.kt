@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -87,16 +88,20 @@ fun SettingsScreen(
     var email by rememberSaveable(user.email) { mutableStateOf(user.email) }
     // Needed only when the e-mail changes: Firebase Auth re-authenticates.
     var profilePassword by rememberSaveable { mutableStateOf("") }
-    var profileMessage by rememberSaveable { mutableStateOf("") }
-    var profileOk by rememberSaveable { mutableStateOf(false) }
+    // The result of a save is one-shot feedback: it must not outlive this
+    // visit of the screen (a new visit, a rotation), or "Profile updated"
+    // would come back on its own without any new action (point 37).
+    var profileMessage by remember { mutableStateOf("") }
+    var profileOk by remember { mutableStateOf(false) }
     // The profile is saved against Firestore: the result arrives async.
     val scope = rememberCoroutineScope()
 
     var currentPassword by rememberSaveable { mutableStateOf("") }
     var newPassword by rememberSaveable { mutableStateOf("") }
     var confirmPassword by rememberSaveable { mutableStateOf("") }
-    var passwordMessage by rememberSaveable { mutableStateOf("") }
-    var passwordOk by rememberSaveable { mutableStateOf(false) }
+    // One-shot feedback, same rule as the profile result (point 37).
+    var passwordMessage by remember { mutableStateOf("") }
+    var passwordOk by remember { mutableStateOf(false) }
 
     // IME: shrinks the screen (top bar + list) when the keyboard opens,
     // so the focused field and the Save buttons of the LazyColumn below

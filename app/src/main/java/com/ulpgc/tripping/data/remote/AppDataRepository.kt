@@ -1,11 +1,16 @@
 package com.ulpgc.tripping.data.remote
 
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.AggregateSource
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QueryDocumentSnapshot
+import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.Timestamp
 import java.util.Date
 import com.ulpgc.tripping.data.model.GeoBounds
@@ -15,8 +20,11 @@ import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.User
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
 
 /** Name of the users collection in Firestore. */
@@ -26,28 +34,99 @@ private const val USERS = "users"
 private const val TRIPS = "trips"
 
 /**
+ * Firestore allows at most 30 comparison values per `in` clause, so the
+ * ids of a feed (me + everyone I follow) are queried in chunks of 30
+ * and the pages are merged afterwards (PLAN.md, feed query).
+ */
+private const val IN_QUERY_LIMIT = 30
+
+/**
+ * Upper bound of a prefix search (`whereGreaterThanOrEqualTo` …
+ * `whereLessThan`): `\uf8ff` sorts after every practical character, so
+ * the range covers every value that starts with the typed prefix.
+ */
+private const val PREFIX_TOP = "\uf8ff"
+
+/**
+ * One page of a paginated query (points 14 and 17).
+ *
+ * @param cursor opaque handle of the last item of the page; pass it back
+ * to fetch the next page, or null when the query has no more results.
+ */
+data class Page<T>(val items: List<T>, val cursor: Any?)
+
+/**
  * Reads and writes the app data (users and trips) of the database.
  *
  * Firestore is the implementation used by the app; the unit tests use a
  * [FakeAppDataRepository] instead, so the ViewModel never depends on the
  * backend.
+ *
+ * Reads are **server-side queries** (point 17): nothing downloads a whole
+ * collection anymore. Lists arrive in pages of a fixed size with a
+ * [Page.cursor] to fetch the next one (point 14), searches are prefix
+ * queries against Firestore, and the lookups by id fetch only the
+ * document that is needed.
  */
 interface AppDataRepository {
 
     /** Firebase uid of the signed-in user; null when nobody is signed in. */
     val currentUserId: String?
 
-    /** Emits the users of the database, e.g. for the Explore and Profile. */
-    fun observeUsers(): Flow<List<User>>
+    /**
+     * Profile document of the signed-in user. When it is missing (the app
+     * died between the Auth account and the profile write of a
+     * registration), it is rebuilt from the Auth session, so the next
+     * start never shows an empty Profile (point 12).
+     */
+    suspend fun loadSessionUser(): User?
 
-    /** Emits the trips of the database, newest trip first (by created_at). */
-    fun observeTrips(): Flow<List<Trip>>
+    /** One user document by id; null when it does not exist. */
+    suspend fun loadUser(id: String): User?
 
-    /** One-shot read of all users; used once when a session is loaded. */
-    suspend fun loadUsers(): List<User>
+    /** The user documents of [ids] that exist, in chunks of 30 (the `in` limit). */
+    suspend fun loadUsers(ids: List<String>): List<User>
 
-    /** One-shot read of all trips, newest trip first (by created_at). */
-    suspend fun loadTrips(): List<Trip>
+    /** One trip document by id; null when it does not exist. */
+    suspend fun loadTrip(id: String): Trip?
+
+    /**
+     * Next page of the feed: trips of [networkIds] (me + the profiles I
+     * follow), newest first, at most [pageSize] of them, starting after
+     * [after] (null for the first page).
+     */
+    suspend fun loadFeedPage(networkIds: List<String>, pageSize: Int, after: Any?): Page<Trip>
+
+    /**
+     * Next page of the trips of one author (the list of a profile),
+     * newest first, at most [pageSize] of them, starting after [after].
+     */
+    suspend fun loadTripsOf(authorId: String, pageSize: Int, after: Any?): Page<Trip>
+
+    /** Total number of trips of an author, without downloading them (the "posts" stat). */
+    suspend fun countTripsOf(authorId: String): Int
+
+    /** Users whose username starts with [prefix], ordered, at most [limit] of them. */
+    suspend fun searchUsers(prefix: String, limit: Int): List<User>
+
+    /** Trips whose name starts with [prefix], ordered, at most [limit] of them. */
+    suspend fun searchTrips(prefix: String, limit: Int): List<Trip>
+
+    /** True when another account already uses [username] (the uniqueness check of Settings). */
+    suspend fun usernameTaken(username: String, exceptUserId: String): Boolean
+
+    /** True when another account already uses [email] (the uniqueness check of Settings). */
+    suspend fun emailTaken(email: String, exceptUserId: String): Boolean
+
+    /** Emits the document of one user (null while it does not exist), live. */
+    fun observeUser(id: String): Flow<User?>
+
+    /**
+     * Emits the first page of the feed of [networkIds] (newest first),
+     * live: a like, a new trip or a follow reaches the screens without
+     * restarting the app (point 27).
+     */
+    fun observeFeed(networkIds: List<String>): Flow<List<Trip>>
 
     /** Stores a brand-new trip document (creation of a trip). */
     suspend fun saveTrip(trip: Trip)
@@ -97,6 +176,10 @@ internal fun recoverableUsername(displayName: String?, email: String?): String? 
  * Users are stored as one document per Firebase Auth uid; trips as one
  * document per trip with the stops embedded in an ordered array (the map
  * selects stops by index, see PLAN.md).
+ *
+ * Every read is a filtered query (`where` + `orderBy` + `limit` with a
+ * `startAfter` cursor), never a download of a whole collection (point
+ * 17). The composite index the feed needs is documented in `db_plan.txt`.
  */
 class FirebaseAppDataRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
@@ -106,36 +189,210 @@ class FirebaseAppDataRepository(
     override val currentUserId: String?
         get() = auth.currentUser?.uid
 
-    /** Users of the database; updated by the snapshot listener below. */
-    private val usersFlow = MutableStateFlow<List<User>>(emptyList())
-
-    /** Trips of the database, newest trip first; updated by the listener. */
-    private val tripsFlow = MutableStateFlow<List<Trip>>(emptyList())
-
     private val users get() = db.collection(USERS)
 
     private val trips get() = db.collection(TRIPS)
 
-    init {
-        users.addSnapshotListener { snapshot, error ->
-            if (error != null) return@addSnapshotListener
-            usersFlow.value = snapshot?.documents?.mapNotNull { doc ->
-                doc.data?.let { userOf(doc.id, it) }
-            } ?: emptyList()
-        }
-        trips
-            .orderBy("created_at", Query.Direction.DESCENDING)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) return@addSnapshotListener
-                tripsFlow.value = snapshot?.documents?.mapNotNull { doc ->
-                    doc.data?.let { tripOf(doc.id, it) }
-                } ?: emptyList()
-            }
+    // --- Server-side queries (point 17) ---
+
+    override suspend fun loadSessionUser(): User? {
+        val account = auth.currentUser ?: return null
+        val stored = users.document(account.uid).get().await().data
+        stored?.let { return userOf(account.uid, it) }
+        // Registration creates the Firebase Auth account first and writes
+        // the profile document right after; if the app dies in between,
+        // the session survives but `users/{uid}` is missing. Rebuild a
+        // minimal profile from the Auth session so the account is usable
+        // again instead of half registered.
+        return healMissingProfile(account)
     }
 
-    override fun observeUsers(): Flow<List<User>> = usersFlow
+    private suspend fun healMissingProfile(account: FirebaseUser): User? {
+        val username = recoverableUsername(account.displayName, account.email) ?: return null
+        val data: Map<String, Any?> = mapOf(
+            "realname" to username,
+            "username" to username,
+            "email" to (account.email ?: ""),
+            "is_private" to false,
+            "follower_ids" to emptyList<String>(),
+            "following_ids" to emptyList<String>(),
+            "pending_requests" to emptyList<String>(),
+            "created_at" to FieldValue.serverTimestamp()
+        )
+        return try {
+            users.document(account.uid).set(data).await()
+            userOf(account.uid, data)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Could not heal right now (offline): the Profile screen shows
+            // its not-found state with a retry instead of crashing.
+            null
+        }
+    }
 
-    override fun observeTrips(): Flow<List<Trip>> = tripsFlow
+    override suspend fun loadUser(id: String): User? =
+        users.document(id).get().await().data?.let { userOf(id, it) }
+
+    override suspend fun loadUsers(ids: List<String>): List<User> {
+        if (ids.isEmpty()) return emptyList()
+        return ids.distinct().chunked(IN_QUERY_LIMIT).flatMap { chunk ->
+            users.whereIn(FieldPath.documentId(), chunk)
+                .get()
+                .await()
+                .documents
+                .mapNotNull { doc -> doc.data?.let { userOf(doc.id, it) } }
+        }
+    }
+
+    override suspend fun loadTrip(id: String): Trip? =
+        trips.document(id).get().await().data?.let { tripOf(id, it) }
+
+    override suspend fun loadFeedPage(
+        networkIds: List<String>,
+        pageSize: Int,
+        after: Any?
+    ): Page<Trip> {
+        val ids = networkIds.distinct()
+        if (ids.isEmpty()) return Page(emptyList(), null)
+        val cursor = after as? DocumentSnapshot
+        // The network is queried in chunks of 30 (the `in` limit); every
+        // chunk runs the same ordered, limited query, so the newest
+        // [pageSize] trips of the whole network are always inside the
+        // union of the chunk pages and merging them is lossless.
+        val pages = ids.chunked(IN_QUERY_LIMIT).map { chunk ->
+            var query: Query = trips
+                .whereIn("author_id", chunk)
+                .orderBy("created_at", Query.Direction.DESCENDING)
+                .limit(pageSize.toLong())
+            if (cursor != null) query = query.startAfter(cursor)
+            query.get().await()
+        }
+        return pageOf(pages, pageSize)
+    }
+
+    /**
+     * Merges the pages of the chunked feed query into the newest
+     * [pageSize] trips: sorted by creation date (newest first) and
+     * without duplicates, because one trip can only belong to one chunk.
+     * The cursor of the page is its last document, ready to be fed back
+     * to `startAfter`.
+     */
+    private fun pageOf(pages: List<QuerySnapshot>, pageSize: Int): Page<Trip> {
+        val documents = pages.flatten()
+            .distinctBy { it.id }
+            .sortedWith(
+                compareByDescending<QueryDocumentSnapshot> {
+                    (it.get("created_at") as? Timestamp)?.toDate()?.time ?: 0L
+                }.thenByDescending { it.id }
+            )
+            .take(pageSize)
+        return Page(
+            items = documents.mapNotNull { doc -> doc.data?.let { tripOf(doc.id, it) } },
+            cursor = documents.lastOrNull()
+        )
+    }
+
+    override suspend fun loadTripsOf(
+        authorId: String,
+        pageSize: Int,
+        after: Any?
+    ): Page<Trip> {
+        var query: Query = trips
+            .whereEqualTo("author_id", authorId)
+            .orderBy("created_at", Query.Direction.DESCENDING)
+            .limit(pageSize.toLong())
+        val cursor = after as? DocumentSnapshot
+        if (cursor != null) query = query.startAfter(cursor)
+        val snapshot = query.get().await()
+        return Page(
+            items = snapshot.documents.mapNotNull { doc -> doc.data?.let { tripOf(doc.id, it) } },
+            cursor = snapshot.documents.lastOrNull()
+        )
+    }
+
+    override suspend fun countTripsOf(authorId: String): Int =
+        trips.whereEqualTo("author_id", authorId)
+            .count()
+            .get(AggregateSource.SERVER)
+            .await()
+            .count
+            .toInt()
+
+    override suspend fun searchUsers(prefix: String, limit: Int): List<User> =
+        users
+            .whereGreaterThanOrEqualTo("username", prefix)
+            .whereLessThan("username", prefix + PREFIX_TOP)
+            .orderBy("username")
+            .limit(limit.toLong())
+            .get()
+            .await()
+            .documents
+            .mapNotNull { doc -> doc.data?.let { userOf(doc.id, it) } }
+
+    override suspend fun searchTrips(prefix: String, limit: Int): List<Trip> =
+        trips
+            .whereGreaterThanOrEqualTo("name", prefix)
+            .whereLessThan("name", prefix + PREFIX_TOP)
+            .orderBy("name")
+            .limit(limit.toLong())
+            .get()
+            .await()
+            .documents
+            .mapNotNull { doc -> doc.data?.let { tripOf(doc.id, it) } }
+
+    override suspend fun usernameTaken(username: String, exceptUserId: String): Boolean =
+        users.whereEqualTo("username", username).limit(1).get().await()
+            .documents.any { it.id != exceptUserId }
+
+    override suspend fun emailTaken(email: String, exceptUserId: String): Boolean =
+        users.whereEqualTo("email", email).limit(1).get().await()
+            .documents.any { it.id != exceptUserId }
+
+    // --- Live queries (point 27) ---
+
+    override fun observeUser(id: String): Flow<User?> = callbackFlow {
+        val listener = users.document(id).addSnapshotListener { snapshot, error ->
+            if (error != null) return@addSnapshotListener
+            trySend(snapshot?.data?.let { userOf(id, it) })
+        }
+        awaitClose { listener.remove() }
+    }
+
+    override fun observeFeed(networkIds: List<String>): Flow<List<Trip>> {
+        val ids = networkIds.distinct()
+        if (ids.isEmpty()) return flowOf(emptyList())
+        val chunks = ids.chunked(IN_QUERY_LIMIT)
+        val firstPage = chunks.map { chunk ->
+            trips
+                .whereIn("author_id", chunk)
+                .orderBy("created_at", Query.Direction.DESCENDING)
+                .limit(FEED_LISTEN_SIZE.toLong())
+                .asTripFlow()
+        }
+        // One listener per 30 followed profiles; the newest trips of the
+        // whole network are always inside the union of the chunk pages,
+        // so merging them keeps the live page correct.
+        return if (firstPage.size == 1) {
+            firstPage.first()
+        } else {
+            combine(firstPage) { pages -> pages.toList().mergeTrips(FEED_LISTEN_SIZE) }
+        }
+    }
+
+    /** A snapshot listener over one query, mapped to its trips. */
+    private fun Query.asTripFlow(): Flow<List<Trip>> = callbackFlow {
+        val listener = addSnapshotListener { snapshot, error ->
+            if (error != null) return@addSnapshotListener
+            val trips = snapshot?.documents
+                ?.mapNotNull { doc -> doc.data?.let { tripOf(doc.id, it) } }
+                ?: emptyList()
+            trySend(trips)
+        }
+        awaitClose { listener.remove() }
+    }
+
+    // --- Writes: transactions over the latest stored copy ---
 
     /**
      * The transaction reads the document from the server and applies
@@ -193,61 +450,11 @@ class FirebaseAppDataRepository(
     }
 
     override suspend fun saveTrip(trip: Trip) {
-        db.collection(TRIPS).document(trip.id).set(tripToMap(trip)).await()
+        trips.document(trip.id).set(tripToMap(trip)).await()
     }
 
     override suspend fun deleteTrip(tripId: String) {
-        db.collection(TRIPS).document(tripId).delete().await()
-    }
-
-    override suspend fun loadUsers(): List<User> {
-        val snapshot = db.collection(USERS).get().await()
-        val loaded = snapshot.documents.mapNotNull { doc -> doc.data?.let { userOf(doc.id, it) } }
-        return recoverProfile(loaded)
-    }
-
-    /**
-     * Registration creates the Firebase Auth account first and writes the
-     * profile document right after; if the app dies in between, the session
-     * survives but `users/{uid}` is missing and Profile would stay empty
-     * forever. When the signed-in user has no document, rebuild a minimal
-     * one from the Auth session (the username was kept in the display name)
-     * so the account is usable again instead of half registered.
-     */
-    private suspend fun recoverProfile(loaded: List<User>): List<User> {
-        val account = auth.currentUser ?: return loaded
-        if (loaded.any { it.id == account.uid }) return loaded
-        val username = recoverableUsername(account.displayName, account.email) ?: return loaded
-        val data: Map<String, Any?> = mapOf(
-            "realname" to username,
-            "username" to username,
-            "email" to (account.email ?: ""),
-            "is_private" to false,
-            "follower_ids" to emptyList<String>(),
-            "following_ids" to emptyList<String>(),
-            "pending_requests" to emptyList<String>(),
-            "created_at" to FieldValue.serverTimestamp()
-        )
-        return try {
-            db.collection(USERS).document(account.uid).set(data).await()
-            // The snapshot listener emits the same document right after;
-            // returning it here keeps this session's load consistent.
-            val healed = userOf(account.uid, data)
-            if (healed != null) loaded + healed else loaded
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Could not heal right now (offline): the Profile screen shows
-            // its not-found state with a retry instead of crashing.
-            loaded
-        }
-    }
-
-    override suspend fun loadTrips(): List<Trip> {
-        val snapshot = db.collection(TRIPS)
-            .orderBy("created_at", Query.Direction.DESCENDING)
-            .get().await()
-        return snapshot.documents.mapNotNull { doc -> doc.data?.let { tripOf(doc.id, it) } }
+        trips.document(tripId).delete().await()
     }
 
     // --- Mappers: Firestore document maps <-> Kotlin models ---
@@ -359,3 +566,17 @@ class FirebaseAppDataRepository(
         "description" to photo.description
     )
 }
+
+/** Size of the live first page of the feed (the one the listener keeps fresh). */
+private const val FEED_LISTEN_SIZE = 20
+
+/**
+ * Merges the pages of the chunked feed query into the newest [pageSize]
+ * trips: sorted by creation date (newest first) and without duplicates,
+ * because one trip can only belong to one chunk.
+ */
+private fun List<List<Trip>>.mergeTrips(pageSize: Int): List<Trip> =
+    flatten()
+        .distinctBy { it.id }
+        .sortedWith(compareByDescending<Trip> { it.createdAt }.thenByDescending { it.id })
+        .take(pageSize)

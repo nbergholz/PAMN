@@ -90,7 +90,8 @@ class AuthViewModelTest {
         val state = viewModel.uiState.value
         assertTrue(state.isLoggedIn)
         assertFalse(state.isLoading)
-        assertNull(state.error)
+        assertNull(state.loginError)
+        assertNull(state.registerError)
     }
 
     @Test
@@ -100,15 +101,18 @@ class AuthViewModelTest {
         val state = viewModel.uiState.value
         assertFalse(state.isLoggedIn)
         assertFalse(state.isLoading)
-        assertEquals(AuthError.WRONG_CREDENTIALS, state.error)
+        assertEquals(AuthError.WRONG_CREDENTIALS, state.loginError)
+        assertNull(state.registerError)
     }
 
     @Test
-    fun `clearError hides the error`() {
+    fun `clearError hides the errors of both forms`() {
         repository.error = AuthError.NETWORK
         viewModel.login("nicolas", "secret")
         viewModel.clearError()
-        assertNull(viewModel.uiState.value.error)
+        val state = viewModel.uiState.value
+        assertNull(state.loginError)
+        assertNull(state.registerError)
     }
 
     @Test
@@ -142,8 +146,28 @@ class AuthViewModelTest {
     fun `register with a taken username shows the error`() {
         repository.error = AuthError.USERNAME_TAKEN
         viewModel.register("Ana Pérez", "ana", "ana@example.com", "password1", "password1")
-        assertEquals(AuthError.USERNAME_TAKEN, viewModel.uiState.value.error)
+        assertEquals(AuthError.USERNAME_TAKEN, viewModel.uiState.value.registerError)
         assertFalse(viewModel.uiState.value.isLoggedIn)
+    }
+
+    @Test
+    fun `the error of a rejected registration never reaches the login form`() {
+        // Point 28: after a failed sign up, going back to Login with the
+        // system must not show the register error ("username taken") there.
+        repository.error = AuthError.USERNAME_TAKEN
+        viewModel.register("Ana Pérez", "ana", "ana@example.com", "password1", "password1")
+        val state = viewModel.uiState.value
+        assertEquals(AuthError.USERNAME_TAKEN, state.registerError)
+        assertNull(state.loginError)
+    }
+
+    @Test
+    fun `the error of a rejected login never reaches the register form`() {
+        repository.error = AuthError.WRONG_CREDENTIALS
+        viewModel.login("nicolas", "wrong")
+        val state = viewModel.uiState.value
+        assertEquals(AuthError.WRONG_CREDENTIALS, state.loginError)
+        assertNull(state.registerError)
     }
 
     @Test
@@ -153,7 +177,7 @@ class AuthViewModelTest {
         // "e-mail already registered" and no session is left behind.
         repository.error = AuthError.NETWORK
         viewModel.register("Ana Pérez", "ana", "ana@example.com", "password1", "password1")
-        assertEquals(AuthError.NETWORK, viewModel.uiState.value.error)
+        assertEquals(AuthError.NETWORK, viewModel.uiState.value.registerError)
         assertFalse(viewModel.uiState.value.isLoggedIn)
 
         repository.error = null
@@ -162,7 +186,7 @@ class AuthViewModelTest {
         )
 
         assertTrue(errors.isValid)
-        assertNull(viewModel.uiState.value.error)
+        assertNull(viewModel.uiState.value.registerError)
         assertTrue(viewModel.uiState.value.isLoggedIn)
     }
 
