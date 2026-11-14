@@ -3,6 +3,7 @@ package com.ulpgc.tripping
 import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.AuthFieldError
 import com.ulpgc.tripping.data.model.LoginErrors
+import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.RegisterErrors
 import com.ulpgc.tripping.data.remote.AuthRepository
 import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
@@ -56,6 +57,17 @@ class AuthViewModelTest {
         override suspend fun sendPasswordResetEmail(identifier: String): AuthError? {
             resetCalls++
             return error
+        }
+
+        var passwordError: PasswordChangeError? = null
+        var lastPasswordChange: List<String>? = null
+
+        override suspend fun updatePassword(
+            currentPassword: String,
+            newPassword: String
+        ): PasswordChangeError? {
+            lastPasswordChange = listOf(currentPassword, newPassword)
+            return passwordError
         }
     }
 
@@ -188,5 +200,30 @@ class AuthViewModelTest {
     fun `sendPasswordResetEmail sends the identifier`() = runTest {
         assertNull(viewModel.sendPasswordResetEmail("ana@example.com"))
         assertEquals(1, repository.resetCalls)
+    }
+
+    // --- Change password (Settings) ---
+
+    @Test
+    fun `changePassword rejects a short or mismatched new password without asking Firebase`() = runTest {
+        assertEquals(PasswordChangeError.TOO_SHORT, viewModel.changePassword("old123", "abc", "abc"))
+        assertEquals(PasswordChangeError.MISMATCH, viewModel.changePassword("old123", "new1234", "other123"))
+        // Firebase Auth is never reached with an invalid form.
+        assertNull(repository.lastPasswordChange)
+    }
+
+    @Test
+    fun `changePassword sends both passwords to Firebase Auth`() = runTest {
+        assertNull(viewModel.changePassword("old123", "new1234", "new1234"))
+        assertEquals(listOf("old123", "new1234"), repository.lastPasswordChange)
+    }
+
+    @Test
+    fun `changePassword shows the reason Firebase Auth rejected it`() = runTest {
+        repository.passwordError = PasswordChangeError.WRONG_CURRENT
+        assertEquals(PasswordChangeError.WRONG_CURRENT, viewModel.changePassword("wrong", "new1234", "new1234"))
+
+        repository.passwordError = PasswordChangeError.FAILED
+        assertEquals(PasswordChangeError.FAILED, viewModel.changePassword("old123", "new1234", "new1234"))
     }
 }

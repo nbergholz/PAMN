@@ -461,7 +461,7 @@ fun PamnApp(
                         user = me,
                         onBack = { navController.popBackStack() },
                         onUpdateProfile = viewModel::updateProfile,
-                        onChangePassword = viewModel::changePassword,
+                        onChangePassword = authViewModel::changePassword,
                         onSetPrivate = viewModel::setProfilePrivate,
                         onPickPhoto = { uri -> scope.launch { viewModel.setProfilePhoto(uri) } },
                         onRemovePhoto = viewModel::removeProfilePhoto,

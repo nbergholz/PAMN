@@ -2,10 +2,12 @@ package com.ulpgc.tripping.data.remote
 
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
@@ -14,6 +16,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.firestore
 import com.ulpgc.tripping.data.model.AuthError
+import com.ulpgc.tripping.data.model.PasswordChangeError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
@@ -32,6 +35,15 @@ interface AuthRepository {
 
     /** Sends the password reset e-mail of [identifier] (e-mail or username); null on success. */
     suspend fun sendPasswordResetEmail(identifier: String): AuthError?
+
+    /**
+     * Changes the password of the signed-in account. Firebase Auth only
+     * allows it after re-authenticating with [currentPassword], so a
+     * wrong current password is reported as
+     * [PasswordChangeError.WRONG_CURRENT]. Null on success or the error
+     * to show in Settings.
+     */
+    suspend fun updatePassword(currentPassword: String, newPassword: String): PasswordChangeError?
 
     fun signOut()
 }
@@ -137,6 +149,34 @@ class FirebaseAuthRepository(
         if (email == null) return@request AuthError.WRONG_CREDENTIALS
         auth.sendPasswordResetEmail(email).await()
         null
+    }
+
+    override suspend fun updatePassword(
+        currentPassword: String,
+        newPassword: String
+    ): PasswordChangeError? {
+        val account = auth.currentUser ?: return PasswordChangeError.FAILED
+        val email = account.email ?: return PasswordChangeError.FAILED
+        return try {
+            // Security rule of Firebase Auth: proving the current
+            // password again (reauthenticate) before the new one is
+            // accepted (updatePassword). The password really changes in
+            // Firebase; nothing is kept in memory by the app.
+            val credential = EmailAuthProvider.getCredential(email, currentPassword)
+            account.reauthenticate(credential).await()
+            account.updatePassword(newPassword).await()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            when (e) {
+                // Wrong current password during the re-authentication.
+                is FirebaseAuthInvalidCredentialsException -> PasswordChangeError.WRONG_CURRENT
+                // Firebase also enforces a minimum length of 6 characters.
+                is FirebaseAuthWeakPasswordException -> PasswordChangeError.TOO_SHORT
+                else -> PasswordChangeError.FAILED
+            }
+        }
     }
 
     // Source.SERVER: offline, the cache would answer "no such user" instead

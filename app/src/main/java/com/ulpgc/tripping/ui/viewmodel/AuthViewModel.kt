@@ -6,6 +6,7 @@ import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.AuthFieldError
 import com.ulpgc.tripping.data.model.AuthUiState
 import com.ulpgc.tripping.data.model.LoginErrors
+import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.RegisterErrors
 import com.ulpgc.tripping.data.remote.AuthRepository
 import com.ulpgc.tripping.data.remote.FirebaseAuthRepository
@@ -89,6 +90,24 @@ class AuthViewModel(
     suspend fun sendPasswordResetEmail(identifier: String): AuthError? =
         repository.sendPasswordResetEmail(identifier.trim())
 
+    /**
+     * Validates the change-password form of Settings and, when valid,
+     * really changes the password of the signed-in account through
+     * Firebase Auth (re-authenticate + updatePassword). Returns null on
+     * success or the error to show.
+     */
+    suspend fun changePassword(
+        current: String,
+        newPassword: String,
+        confirm: String
+    ): PasswordChangeError? {
+        // Checked here first: no round trip to Firebase for a form the
+        // user can already see is wrong (Firebase enforces 6 too).
+        if (newPassword.length < MIN_CHANGED_PASSWORD_LENGTH) return PasswordChangeError.TOO_SHORT
+        if (newPassword != confirm) return PasswordChangeError.MISMATCH
+        return repository.updatePassword(current, newPassword)
+    }
+
     /** Hides the error of the last request (e.g. when switching screens). */
     fun clearError() = _uiState.update { it.copy(error = null) }
 
@@ -104,6 +123,10 @@ class AuthViewModel(
 
     companion object {
         const val MIN_PASSWORD_LENGTH = 8
+
+        // Minimum length of a new password: the same one Firebase Auth
+        // enforces, and the number Settings shows in its error message.
+        const val MIN_CHANGED_PASSWORD_LENGTH = 6
 
         // Simple shape check (something@something.tld); Firebase Auth
         // does the real validation.

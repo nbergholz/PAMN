@@ -3,7 +3,6 @@ package com.ulpgc.tripping
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.MapSelection
 import com.ulpgc.tripping.data.model.PlaceKind
-import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.TripPhoto
@@ -306,18 +305,6 @@ class AppViewModelTest {
         assertFalse(vm.uiState.value.loadError)
         assertFalse(vm.uiState.value.isLoading)
         assertTrue(vm.uiState.value.trips.isNotEmpty())
-    }
-
-    @Test
-    fun `changePassword validates current password length and confirmation`() {
-        assertEquals(PasswordChangeError.WRONG_CURRENT, viewModel.changePassword("000000", "nueva123", "nueva123"))
-        assertEquals(PasswordChangeError.TOO_SHORT, viewModel.changePassword("123456", "abc", "abc"))
-        assertEquals(PasswordChangeError.MISMATCH, viewModel.changePassword("123456", "nueva123", "nueva321"))
-
-        assertEquals(null, viewModel.changePassword("123456", "nueva123", "nueva123"))
-        // The old password stops working once it has been changed.
-        assertEquals(PasswordChangeError.WRONG_CURRENT, viewModel.changePassword("123456", "otra123", "otra123"))
-        assertEquals(null, viewModel.changePassword("nueva123", "otra123", "otra123"))
     }
 
     @Test
