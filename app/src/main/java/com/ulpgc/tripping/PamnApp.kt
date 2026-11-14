@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -380,6 +381,16 @@ fun PamnApp(
                     trip == null -> ErrorState(
                         title = "Trip not found",
                         message = "This trip doesn't exist anymore. It may have been deleted.",
+                        onBack = { navController.popBackStack() }
+                    )
+                    // The author turned their profile private (or stopped
+                    // following you) while the trip was open: the feed
+                    // already filters these trips, so the detail checks
+                    // the rule again on every recomposition.
+                    !viewModel.canSeeProfileContent(trip.authorId) -> ErrorState(
+                        title = "This trip is private",
+                        message = "Only followers of this profile can see its trips.",
+                        icon = Icons.Outlined.Lock,
                         onBack = { navController.popBackStack() }
                     )
                     else -> TripDetailScreen(

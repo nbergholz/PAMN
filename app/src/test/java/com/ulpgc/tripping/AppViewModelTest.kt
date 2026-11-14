@@ -1,5 +1,6 @@
 package com.ulpgc.tripping
 
+import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.MapSelection
 import com.ulpgc.tripping.data.model.PlaceKind
@@ -289,6 +290,91 @@ class AppViewModelTest {
         fake.failWrites = false
         vm.toggleLike("t_gran_canaria")
         assertFalse(vm.uiState.value.writeError)
+    }
+
+    @Test
+    fun `a failed write puts the optimistic change back`() {
+        // Offline: the like must not stay on the screen as if it had been
+        // saved, otherwise the user believes a change that never happened.
+        val fake = FakeAppDataRepository(failWrites = true)
+        val vm = AppViewModel(repository = fake)
+        vm.load()
+        val before = vm.tripById("t_rome")!!
+
+        vm.toggleLike("t_rome")
+
+        assertEquals(before, vm.tripById("t_rome"))
+        assertTrue(vm.uiState.value.writeError)
+    }
+
+    @Test
+    fun `a failed delete brings the trip back and warns`() {
+        val fake = FakeAppDataRepository(failWrites = true)
+        val vm = AppViewModel(repository = fake)
+        vm.load()
+        val before = vm.tripById("t_gran_canaria")!!
+
+        vm.deleteTrip("t_gran_canaria")
+
+        // The trip is in the database again on the screen, and the user
+        // is told the delete did not happen.
+        assertEquals(before, vm.tripById("t_gran_canaria"))
+        assertTrue(vm.uiState.value.writeError)
+    }
+
+    @Test
+    fun `a like from another device reaches the state without reloading`() {
+        // The snapshot listeners started with load(): a change made
+        // elsewhere shows up on its own, no restart needed.
+        val trip = viewModel.tripById("t_rome")!!
+
+        repository.remoteTrip(trip.copy(likedBy = trip.likedBy + "u_lucia"))
+
+        assertTrue(viewModel.tripById("t_rome")!!.likedBy.contains("u_lucia"))
+    }
+
+    @Test
+    fun `a follow from another device reaches the state without restarting`() {
+        val me = viewModel.currentUser()!!
+
+        repository.remoteUser(me.copy(followerIds = me.followerIds + "u_lucia"))
+
+        assertTrue(viewModel.currentUser()!!.followerIds.contains("u_lucia"))
+    }
+
+    @Test
+    fun `an edit keeps a like that only the database has`() = runBlocking {
+        // The snapshot listener has not delivered anything yet, so the
+        // screens hold a stale copy of the trip...
+        val fake = FakeAppDataRepository(emitSnapshots = false)
+        val vm = AppViewModel(
+            repository = fake,
+            photoStore = PhotoStore { userId, _ -> "https://photos.test/$userId/1" }
+        )
+        vm.load()
+        val stale = vm.tripById("t_tenerife")!!
+        // ...while another device already liked it in the database.
+        val remoteLike = "u_lucia"
+        fake.remoteTrip(stale.copy(likedBy = stale.likedBy + remoteLike))
+
+        vm.updateTrip("t_tenerife", "Tenerife Norte", stale.places)
+
+        // The write is a transaction over the latest stored copy: the edit
+        // lands and the like of the other device is not lost.
+        val stored = fake.storedTrip("t_tenerife")!!
+        assertEquals("Tenerife Norte", stored.name)
+        assertTrue(stored.likedBy.contains(remoteLike))
+    }
+
+    @Test
+    fun `sign out stops the snapshot collectors`() {
+        viewModel.onSignOut()
+        assertTrue(viewModel.uiState.value.trips.isEmpty())
+
+        // A late snapshot must not refill the state of the next session.
+        repository.remoteTrip(PreviewData.trips.first())
+
+        assertTrue(viewModel.uiState.value.trips.isEmpty())
     }
 
     @Test

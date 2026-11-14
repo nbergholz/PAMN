@@ -45,6 +45,22 @@ still resolves a username with a query on `users` (`AuthRepository.findUser`).
 Trips are not embedded in the user document anymore: they live in their own collection and are
 read through `author_id`.
 
+### Live sync between devices
+
+`FirebaseAppDataRepository` starts one snapshot listener per collection at construction; the
+ViewModel collects both flows for the whole session (`AppViewModel.watchData()`), so a like, a
+follow or an accepted request made on another device reaches the screens without restarting the
+app. The collectors start after a successful one-shot read (a failed load keeps the error screen
+empty) and stop at sign-out.
+
+Every change to an existing document goes through a **Firestore transaction** (`updateUser` /
+`updateTrip`): the transaction reads the latest stored copy, applies the change to it and writes
+that back, so a change made by another device in the meantime is never overwritten by a stale
+local copy (no lost updates — a like from device A survives an edit from device B that was made
+without it). Only the creation of a trip writes a whole document (`saveTrip`); when a write
+fails, the ViewModel reverts its optimistic change (if the screens still show it) and raises the
+global warning (point 19).
+
 ### `trips` — one document per trip
 
 ```
@@ -85,7 +101,6 @@ external URLs (picsum).
 ## Current limitations
 
 - Firestore and Storage rules are open for now (decision pending before release).
-- Data is loaded once per session from Firestore; live listeners between devices are a follow-up.
 - Follow operations touch two user documents; they can be wrapped in a batch write later.
 - Photos added before Firebase Storage was connected still hold local picker URIs; add them again
   to get a cloud copy.
