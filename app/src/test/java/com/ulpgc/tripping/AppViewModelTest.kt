@@ -9,13 +9,14 @@ import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.startDate
 import com.ulpgc.tripping.data.remote.PlaceResult
-import com.ulpgc.tripping.data.remote.ProfilePhotoStore
+import com.ulpgc.tripping.data.remote.PhotoStore
 import com.ulpgc.tripping.ui.viewmodel.AppViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,12 +30,27 @@ import org.junit.Test
  */
 class AppViewModelTest {
 
+    /** In-memory [PhotoStore]: hands out cloud URLs and records the uploads. */
+    private class FakePhotoStore(var fail: Boolean = false) : PhotoStore {
+        val uploads = mutableListOf<String>()
+
+        override suspend fun upload(userId: String, localUri: String): String {
+            if (fail) throw IOException("storage unreachable")
+            uploads += localUri
+            return "https://photos.test/$userId/${uploads.size}"
+        }
+    }
+
+    private lateinit var repository: FakeAppDataRepository
+    private lateinit var photos: FakePhotoStore
     private lateinit var viewModel: AppViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        viewModel = AppViewModel(repository = FakeAppDataRepository())
+        repository = FakeAppDataRepository()
+        photos = FakePhotoStore()
+        viewModel = AppViewModel(repository = repository, photoStore = photos)
         viewModel.load()
     }
 
@@ -119,6 +135,32 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `addTripPhoto uploads the local URI and saves only the cloud URL`() {
+        viewModel.addTripPhoto("t_gran_canaria", 1, "content://picked/new.jpg")
+
+        // The state holds the cloud URL of the copy in Storage...
+        val photo = viewModel.tripById("t_gran_canaria")!!.places[1].photos.last()
+        assertEquals("https://photos.test/u_daniela/1", photo.url)
+        assertEquals(listOf("content://picked/new.jpg"), photos.uploads)
+        // ...and so does the document written to the repository.
+        val saved = repository.changedTrips().last()
+        assertEquals("https://photos.test/u_daniela/1", saved.places[1].photos.last().url)
+    }
+
+    @Test
+    fun `a trip photo that cannot be uploaded never reaches the state`() {
+        photos.fail = true
+
+        viewModel.addTripPhoto("t_gran_canaria", 1, "content://picked/new.jpg")
+
+        // The local URI is not kept either: it would die on the next reboot.
+        assertEquals(2, viewModel.tripById("t_gran_canaria")!!.places[1].photos.size)
+        assertTrue(repository.changedTrips().isEmpty())
+        // The failure is reported through the global warning (point 19).
+        assertTrue(viewModel.uiState.value.writeError)
+    }
+
+    @Test
     fun `tripById returns the trip with that id`() {
         assertEquals("Gran Canaria", viewModel.tripById("t_gran_canaria")?.name)
         assertEquals(null, viewModel.tripById("nope"))
@@ -178,7 +220,7 @@ class AppViewModelTest {
 
     @Test
     fun `setProfilePhoto saves the URL returned by the photo store`() {
-        val store = ProfilePhotoStore { userId, localUri -> "https://photos.test/$userId?from=$localUri" }
+        val store = PhotoStore { userId, localUri -> "https://photos.test/$userId?from=$localUri" }
         val vm = AppViewModel(repository = FakeAppDataRepository(), photoStore = store)
         vm.load()
         val me = vm.currentUser()!!
@@ -194,11 +236,22 @@ class AppViewModelTest {
     @Test
     fun `removeProfilePhoto goes back to the initial avatar`() {
         runBlocking { viewModel.setProfilePhoto("content://picked/1") }
-        assertEquals("content://picked/1", viewModel.currentUser()!!.avatarUrl)
+        assertEquals("https://photos.test/u_daniela/1", viewModel.currentUser()!!.avatarUrl)
 
         viewModel.removeProfilePhoto()
 
         assertEquals(null, viewModel.currentUser()!!.avatarUrl)
+    }
+
+    @Test
+    fun `a profile photo that cannot be uploaded keeps the old one and warns`() {
+        photos.fail = true
+        val before = viewModel.currentUser()!!.avatarUrl
+
+        runBlocking { viewModel.setProfilePhoto("content://picked/2") }
+
+        assertEquals(before, viewModel.currentUser()!!.avatarUrl)
+        assertTrue(viewModel.uiState.value.writeError)
     }
 
     @Test
@@ -392,6 +445,26 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `updateTrip uploads draft photos before persisting`() {
+        val trip = viewModel.tripById("t_gran_canaria")!!
+        val draft = trip.places[0].copy(
+            photos = trip.places[0].photos + TripPhoto(id = "draft", url = "content://draft/1")
+        )
+
+        viewModel.updateTrip(trip.id, trip.name, listOf(draft) + trip.places.drop(1))
+
+        // The state holds the cloud URL, never the picker URI...
+        assertEquals(
+            "https://photos.test/u_daniela/1",
+            viewModel.tripById(trip.id)!!.places[0].photos.last().url
+        )
+        // ...and the saved document does too.
+        val saved = repository.changedTrips().last()
+        assertEquals("https://photos.test/u_daniela/1", saved.places[0].photos.last().url)
+        assertTrue(saved.places.none { place -> place.photos.any { it.url.startsWith("content://") } })
+    }
+
+    @Test
     fun `every place keeps its own date`() {
         viewModel.updateTrip(
             "t_tenerife",
@@ -534,6 +607,23 @@ class AppViewModelTest {
         assertEquals(listOf(newPlace), trip.places)
         assertEquals(MapSelection.EntrySelected(tripId, 0), selection)
         assertEquals(3, viewModel.tripsOf("u_daniela").size)
+    }
+
+    @Test
+    fun `createTrip uploads the photos of the first stop before saving`() {
+        val place = TripPlace(
+            name = "San Andrés",
+            photos = listOf(TripPhoto(id = "draft", url = "content://draft/1"))
+        )
+
+        val tripId = viewModel.createTrip("Viaje nuevo", "#DB6637", place)
+
+        assertEquals(
+            "https://photos.test/u_daniela/1",
+            viewModel.tripById(tripId)!!.places[0].photos[0].url
+        )
+        val saved = repository.changedTrips().last()
+        assertEquals("https://photos.test/u_daniela/1", saved.places[0].photos[0].url)
     }
 
     @Test

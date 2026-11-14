@@ -71,7 +71,7 @@ fun TripDetailScreen(
     currentUserId: String,
     isLiked: Boolean,
     onLikeClick: () -> Unit,
-    onAddPhoto: (placeIndex: Int, photoUrl: String) -> Unit,
+    onAddPhoto: (placeIndex: Int, localUri: String) -> Unit,
     onBack: () -> Unit,
     onAuthorClick: () -> Unit,
     modifier: Modifier = Modifier

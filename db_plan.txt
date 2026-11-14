@@ -9,7 +9,7 @@ users/{uid}
 - realname: string            (set at register; display name, not shown in the UI yet)
 - username: string            (login identifier, unique per account)
 - email: string               (mirrors the Firebase Auth email; used after a username lookup)
-- avatar_url: string?         (nullable; Firebase Storage later)
+- avatar_url: string?         (nullable; download URL of the copy in Firebase Storage)
 - is_private: bool            (visibility switch, managed from Settings)
 - follower_ids: [uid]         (profiles that follow this user, accepted)
 - following_ids: [uid]        (profiles this user follows, accepted)
@@ -71,12 +71,18 @@ a whole trip in a single document (1 read instead of trip + N stops).
 
 ### Photos
 
-`photos[].url` is a string. For now it points to an external URL (picsum while the previews run);
-real uploads will go to Firebase Storage and only keep their download URL here.
+`photos[].url` is the download URL of the copy stored in **Firebase Storage**
+(`photos/{uid}/{uuid}.jpg`). Before uploading, the app compresses the picked photo on
+`Dispatchers.IO` (PLAN.md 7.1: longest side ≤ 1080 px, JPEG at 80%) and only then writes the URL
+to Firestore, so a local `content://` picker URI — which dies when the phone restarts and is
+unreadable on other devices — never reaches the database. Sample data and previews still point at
+external URLs (picsum).
 
 ## Current limitations
 
-- Firestore rules are open for now (decision pending before release).
+- Firestore and Storage rules are open for now (decision pending before release).
 - Data is loaded once per session from Firestore; live listeners between devices are a follow-up.
 - Follow operations touch two user documents; they can be wrapped in a batch write later.
-- Firebase Storage is not used yet; photos arrive as URL strings.
+- Photos added before Firebase Storage was connected still hold local picker URIs; add them again
+  to get a cloud copy.
+- EXIF rotation is not applied to uploaded photos yet, so some camera shots may appear sideways.
