@@ -29,8 +29,10 @@ enum class AuthError { WRONG_CREDENTIALS, EMAIL_TAKEN, USERNAME_TAKEN, NETWORK, 
 /**
  * State exposed by [com.ulpgc.tripping.ui.viewmodel.AuthViewModel].
  *
- * @param isLoggedIn whether a user is signed in. Firebase Auth keeps the
- * session, so it is already true on app start after a previous login.
+ * @param isLoggedIn whether a user is signed in. It follows the Firebase
+ * session itself: true on app start after a previous login even when
+ * Firebase restores that session a moment later (point 23), and false
+ * again when the session disappears, e.g. a sign-out on another device.
  * @param isLoading whether a sign in / sign up request is running.
  * @param error why the last request failed, null if it did not.
  */
