@@ -44,7 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.ulpgc.tripping.data.SampleData
+import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
@@ -440,7 +440,7 @@ private fun ConfirmAction.texts(): ConfirmationTexts = when (this) {
 private fun EditTripScreenPreview() {
     PAMNTheme {
         EditTripScreen(
-            trip = SampleData.trips.first(),
+            trip = PreviewData.trips.first(),
             onBack = {},
             onSave = { _, _ -> },
             onDelete = {}

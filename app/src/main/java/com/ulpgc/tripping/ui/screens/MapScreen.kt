@@ -66,7 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.ulpgc.tripping.data.SampleData
+import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.MapSelection
 import com.ulpgc.tripping.data.model.PlaceKind
@@ -848,7 +848,7 @@ private fun TripOverviewSheetPreview() {
     PAMNTheme {
         Box(modifier = Modifier.padding(20.dp)) {
             TripOverviewSheet(
-                trip = SampleData.trips.first(),
+                trip = PreviewData.trips.first(),
                 onStopClick = {},
                 onAddLocationClick = {},
                 onOpenTrip = {}
@@ -860,7 +860,7 @@ private fun TripOverviewSheetPreview() {
 @Preview(showBackground = true, backgroundColor = 0xFFFFFCF4)
 @Composable
 private fun EntryDetailSheetPreview() {
-    val trip = SampleData.trips.first()
+    val trip = PreviewData.trips.first()
     PAMNTheme {
         Box(modifier = Modifier.padding(20.dp)) {
             EntryDetailSheet(

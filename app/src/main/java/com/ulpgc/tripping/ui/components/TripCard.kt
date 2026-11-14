@@ -128,7 +128,7 @@ fun TripCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = trip.time,
+                    text = trip.timeLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

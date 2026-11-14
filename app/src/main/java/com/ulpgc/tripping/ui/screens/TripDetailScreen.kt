@@ -42,7 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.ulpgc.tripping.data.SampleData
+import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
@@ -144,7 +144,7 @@ fun TripDetailScreen(
                     }
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        text = trip.time,
+                        text = trip.timeLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -372,10 +372,10 @@ private fun GalleryArrow(
 @Composable
 private fun TripDetailScreenPreview() {
     PAMNTheme {
-        val trip = SampleData.trips.first()
+        val trip = PreviewData.trips.first()
         TripDetailScreen(
             trip = trip,
-            author = SampleData.users.find { it.id == trip.authorId },
+            author = PreviewData.users.find { it.id == trip.authorId },
             currentUserId = trip.authorId,
             isLiked = true,
             onLikeClick = {},

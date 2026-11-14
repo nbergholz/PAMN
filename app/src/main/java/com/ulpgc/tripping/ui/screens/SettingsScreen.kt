@@ -39,7 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.ulpgc.tripping.data.SampleData
+import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.User
@@ -334,7 +334,7 @@ private fun ResultMessage(message: String, success: Boolean) {
 private fun SettingsScreenPreview() {
     PAMNTheme {
         SettingsScreen(
-            user = SampleData.users.first(),
+            user = PreviewData.users.first(),
             onBack = {},
             onUpdateProfile = { _, _ -> null },
             onChangePassword = { _, _, _ -> null },

@@ -41,7 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.ulpgc.tripping.data.SampleData
+import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.components.Avatar
@@ -473,12 +473,12 @@ private fun StatItem(
 @Composable
 private fun OwnProfilePreview() {
     PAMNTheme {
-        val user = SampleData.users.first()
+        val user = PreviewData.users.first()
         ProfileScreen(
             user = user,
-            trips = SampleData.trips.filter { it.authorId == user.id },
-            followers = SampleData.usersByIds(user.followerIds),
-            following = SampleData.usersByIds(user.followingIds),
+            trips = PreviewData.trips.filter { it.authorId == user.id },
+            followers = PreviewData.usersByIds(user.followerIds),
+            following = PreviewData.usersByIds(user.followingIds),
             isOwnProfile = true,
             isFollowing = false,
             isContentLocked = false,
@@ -487,7 +487,7 @@ private fun OwnProfilePreview() {
             onTripClick = {},
             onToggleFollow = {},
             onSettingsClick = {},
-            pendingRequests = SampleData.usersByIds(user.pendingFollowerRequestIds)
+            pendingRequests = PreviewData.usersByIds(user.pendingFollowerRequestIds)
         )
     }
 }
@@ -496,12 +496,12 @@ private fun OwnProfilePreview() {
 @Composable
 private fun OtherProfilePreview() {
     PAMNTheme {
-        val user = SampleData.users[1]
+        val user = PreviewData.users[1]
         ProfileScreen(
             user = user,
-            trips = SampleData.trips.filter { it.authorId == user.id },
-            followers = SampleData.usersByIds(user.followerIds),
-            following = SampleData.usersByIds(user.followingIds),
+            trips = PreviewData.trips.filter { it.authorId == user.id },
+            followers = PreviewData.usersByIds(user.followerIds),
+            following = PreviewData.usersByIds(user.followingIds),
             isOwnProfile = false,
             isFollowing = true,
             isContentLocked = false,
@@ -518,12 +518,12 @@ private fun OtherProfilePreview() {
 @Composable
 private fun LockedProfilePreview() {
     PAMNTheme {
-        val user = SampleData.users.first { it.isPrivate }
+        val user = PreviewData.users.first { it.isPrivate }
         ProfileScreen(
             user = user,
-            trips = SampleData.trips.filter { it.authorId == user.id },
-            followers = SampleData.usersByIds(user.followerIds),
-            following = SampleData.usersByIds(user.followingIds),
+            trips = PreviewData.trips.filter { it.authorId == user.id },
+            followers = PreviewData.usersByIds(user.followerIds),
+            following = PreviewData.usersByIds(user.followingIds),
             isOwnProfile = false,
             isFollowing = false,
             isContentLocked = true,

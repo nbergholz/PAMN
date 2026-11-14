@@ -11,7 +11,12 @@ import com.ulpgc.tripping.data.model.startDate
 import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.ProfilePhotoStore
 import com.ulpgc.tripping.ui.viewmodel.AppViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,7 +33,14 @@ class AppViewModelTest {
 
     @Before
     fun setUp() {
-        viewModel = AppViewModel()
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        viewModel = AppViewModel(repository = FakeAppDataRepository())
+        viewModel.load()
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
     }
 
     @Test
@@ -131,7 +143,8 @@ class AppViewModelTest {
     @Test
     fun `setProfilePhoto saves the URL returned by the photo store`() {
         val store = ProfilePhotoStore { userId, localUri -> "https://photos.test/$userId?from=$localUri" }
-        val vm = AppViewModel(photoStore = store)
+        val vm = AppViewModel(repository = FakeAppDataRepository(), photoStore = store)
+        vm.load()
         val me = vm.currentUser()!!
         val othersBefore = vm.uiState.value.users.filter { it.id != me.id }
 
@@ -447,7 +460,7 @@ class AppViewModelTest {
 
     @Test
     fun `lookUpPlaceName asks the geocoder`() = runBlocking {
-        val vm = AppViewModel(geocoder = { lat, lon -> if (lat > 0 && lon < 0) "Tejeda" else null })
+        val vm = AppViewModel(repository = FakeAppDataRepository(), geocoder = { lat, lon -> if (lat > 0 && lon < 0) "Tejeda" else null })
         assertEquals("Tejeda", vm.lookUpPlaceName(27.99, -15.61))
         assertEquals(null, vm.lookUpPlaceName(-1.0, 1.0))
     }
@@ -456,7 +469,7 @@ class AppViewModelTest {
     fun `searchPlaces trims the query and passes the bias point`() = runBlocking {
         val sweden = PlaceResult("Sweden", "", 59.67, 14.52, PlaceKind.COUNTRY)
         var asked: Triple<String, Double?, Double?>? = null
-        val vm = AppViewModel(placeSearch = { q, lat, lon ->
+        val vm = AppViewModel(repository = FakeAppDataRepository(), placeSearch = { q, lat, lon ->
             asked = Triple(q, lat, lon)
             listOf(sweden)
         })

@@ -15,6 +15,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -112,10 +113,19 @@ fun PamnApp(
     val startDestination = remember { if (authState.isLoggedIn) Routes.MAP else Routes.AUTH }
     val isAuthScreen = currentRoute == Routes.LOGIN || currentRoute == Routes.REGISTER
 
-    // Leaves the auth graph for the Map, so Back cannot return to Login.
-    val enterApp = {
-        navController.navigate(Routes.MAP) {
-            popUpTo(Routes.AUTH) { inclusive = true }
+    // Login / Register finish asynchronously: once Firebase signed the user
+    // in, leave the auth graph for the Map, so Back cannot return to Login.
+    // The data of the session is loaded from Firestore once somebody is in.
+    LaunchedEffect(authState.isLoggedIn) {
+        if (authState.isLoggedIn) {
+            viewModel.load()
+            if (isAuthScreen) {
+                navController.navigate(Routes.MAP) {
+                    popUpTo(Routes.AUTH) { inclusive = true }
+                }
+            }
+        } else {
+            viewModel.onSignOut()
         }
     }
 
@@ -147,27 +157,27 @@ fun PamnApp(
             navigation(startDestination = Routes.LOGIN, route = Routes.AUTH) {
                 composable(Routes.LOGIN) {
                     LoginScreen(
-                        onLogin = { identifier, password ->
-                            authViewModel.login(identifier, password).also { errors ->
-                                if (errors.isValid) enterApp()
-                            }
-                        },
+                        onLogin = authViewModel::login,
+                        isLoading = authState.isLoading,
+                        error = authState.error,
                         onRegisterClick = {
+                            authViewModel.clearError()
                             navController.navigate(Routes.REGISTER) {
                                 popUpTo(Routes.LOGIN)
                                 launchSingleTop = true
                             }
-                        }
+                        },
+                        onForgotPassword = authViewModel::sendPasswordResetEmail
                     )
                 }
 
                 composable(Routes.REGISTER) {
                     RegisterScreen(
-                        onRegister = { fullName, username, email, password, repeatPassword ->
-                            authViewModel.register(fullName, username, email, password, repeatPassword)
-                                .also { errors -> if (errors.isValid) enterApp() }
-                        },
+                        onRegister = authViewModel::register,
+                        isLoading = authState.isLoading,
+                        error = authState.error,
                         onLoginClick = {
+                            authViewModel.clearError()
                             // Login is always below Register on the stack.
                             navController.popBackStack(Routes.LOGIN, inclusive = false)
                         }

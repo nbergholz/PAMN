@@ -1,5 +1,9 @@
 package com.ulpgc.tripping.data.model
 
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
 /** User of the social network. */
 data class User(
     val id: String,
@@ -31,12 +35,21 @@ data class Trip(
     /** Stops of the trip; each place carries its own date and photos. */
     val places: List<TripPlace>,
     val authorId: String,
-    val time: String,
+    /**
+     * Moment (epoch millis) the trip was created or got its first place. It
+     * drives the order of the feed (newest activity first) and formats the
+     * label shown next to the bubble.
+     */
+    val createdAt: Long = System.currentTimeMillis(),
     /** Users that liked the trip; the last one is the like count. */
     val likedBy: List<String> = emptyList(),
     /** Color of the pins of this trip on the map, e.g. "#DB6637". */
     val pinColorHex: String = "#DB6637"
-)
+) {
+    /** Wall-clock time of the trip, e.g. "14:00" (HH:mm). */
+    val timeLabel: String
+        get() = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(createdAt))
+}
 
 /** A stop of the trip: name, its own date and the photos taken there. */
 data class TripPlace(

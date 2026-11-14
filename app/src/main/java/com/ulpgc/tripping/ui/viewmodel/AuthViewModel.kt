@@ -1,25 +1,32 @@
 package com.ulpgc.tripping.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.AuthFieldError
 import com.ulpgc.tripping.data.model.AuthUiState
 import com.ulpgc.tripping.data.model.LoginErrors
 import com.ulpgc.tripping.data.model.RegisterErrors
+import com.ulpgc.tripping.data.remote.AuthRepository
+import com.ulpgc.tripping.data.remote.FirebaseAuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * ViewModel of the Login and Register screens (MVVM).
  *
- * For now it only validates the forms on the client side and flips
- * [AuthUiState.isLoggedIn]. Firebase Auth (sign in, account creation,
- * unique username check, password reset) plugs in here later.
+ * The forms are validated on the client side first; only valid forms are
+ * sent to [repository] (Firebase Auth + Firestore). Its answer arrives
+ * later through [uiState]: [AuthUiState.isLoggedIn] or [AuthUiState.error].
  */
-class AuthViewModel : ViewModel() {
+class AuthViewModel(
+    private val repository: AuthRepository = FirebaseAuthRepository()
+) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AuthUiState())
+    private val _uiState = MutableStateFlow(AuthUiState(isLoggedIn = repository.isSignedIn))
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     /** Validates the Login form and, when valid, signs the user in. */
@@ -28,7 +35,7 @@ class AuthViewModel : ViewModel() {
             identifier = if (identifier.isBlank()) AuthFieldError.REQUIRED else null,
             password = if (password.isEmpty()) AuthFieldError.REQUIRED else null
         )
-        if (errors.isValid) _uiState.update { it.copy(isLoggedIn = true) }
+        if (errors.isValid) send { repository.signIn(identifier.trim(), password) }
         return errors
     }
 
@@ -65,18 +72,41 @@ class AuthViewModel : ViewModel() {
                 else -> null
             }
         )
-        if (errors.isValid) _uiState.update { it.copy(isLoggedIn = true) }
+        if (errors.isValid) send { repository.register(fullName.trim(), name, mail, password) }
         return errors
     }
 
     /** Signs the user out (Settings → Log out). */
-    fun logout() = _uiState.update { it.copy(isLoggedIn = false) }
+    fun logout() {
+        repository.signOut()
+        _uiState.update { it.copy(isLoggedIn = false) }
+    }
+
+    /**
+     * Sends the password reset e-mail of the given identifier (e-mail or
+     * username); null when Firebase accepted it.
+     */
+    suspend fun sendPasswordResetEmail(identifier: String): AuthError? =
+        repository.sendPasswordResetEmail(identifier.trim())
+
+    /** Hides the error of the last request (e.g. when switching screens). */
+    fun clearError() = _uiState.update { it.copy(error = null) }
+
+    /** Runs a sign in / sign up request, ignoring taps while one is running. */
+    private fun send(request: suspend () -> AuthError?) {
+        if (_uiState.value.isLoading) return
+        _uiState.update { it.copy(isLoading = true, error = null) }
+        viewModelScope.launch {
+            val error = request()
+            _uiState.update { it.copy(isLoading = false, isLoggedIn = error == null, error = error) }
+        }
+    }
 
     companion object {
         const val MIN_PASSWORD_LENGTH = 8
 
         // Simple shape check (something@something.tld); Firebase Auth
-        // does the real validation once it is connected.
+        // does the real validation.
         private val EMAIL_PATTERN = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
     }
 }

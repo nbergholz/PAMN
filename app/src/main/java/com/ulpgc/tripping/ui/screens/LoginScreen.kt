@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -34,7 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.LoginErrors
+import com.ulpgc.tripping.ui.components.AuthErrorMessage
+import com.ulpgc.tripping.ui.components.AuthSubmitButton
 import com.ulpgc.tripping.ui.components.AuthSwitchLink
 import com.ulpgc.tripping.ui.components.AuthTextField
 import com.ulpgc.tripping.ui.components.PasswordField
@@ -44,16 +46,21 @@ import kotlinx.coroutines.launch
 /**
  * Login screen, shown on app start while nobody is signed in.
  *
- * Fields: e-mail or username and password. "Forgot password?" only shows
- * a hint for now; the reset e-mail comes with Firebase Auth.
+ * Fields: e-mail or username and password. "Forgot password?" sends a
+ * reset e-mail through Firebase Auth to the typed identifier.
  *
  * The screen is stateless towards the app: [onLogin] validates the form
- * (ViewModel) and returns the field errors to show.
+ * (ViewModel) and returns the field errors to show. When the form is valid
+ * the request runs in the background: [isLoading] while it is running, then
+ * [error] if Firebase rejected it.
  */
 @Composable
 fun LoginScreen(
     onLogin: (String, String) -> LoginErrors,
+    isLoading: Boolean,
+    error: AuthError?,
     onRegisterClick: () -> Unit,
+    onForgotPassword: suspend (String) -> AuthError?,
     modifier: Modifier = Modifier
 ) {
     var identifier by rememberSaveable { mutableStateOf("") }
@@ -109,15 +116,19 @@ fun LoginScreen(
                 onImeAction = submit
             )
 
+            AuthErrorMessage(error)
             Spacer(modifier = Modifier.height(8.dp))
-            Button(onClick = submit, modifier = Modifier.fillMaxWidth()) {
-                Text("Log in")
-            }
+            AuthSubmitButton(text = "Log in", isLoading = isLoading, onClick = submit)
 
             TextButton(
                 onClick = {
                     scope.launch {
-                        snackbarHostState.showSnackbar("Password reset is not available yet")
+                        val error = onForgotPassword(identifier.trim())
+                        if (error == null) {
+                            snackbarHostState.showSnackbar("Password reset e-mail sent")
+                        } else {
+                            snackbarHostState.showSnackbar("Could not send the reset e-mail. Try again.")
+                        }
                     }
                 },
                 modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -146,6 +157,12 @@ fun LoginScreen(
 @Composable
 private fun LoginScreenPreview() {
     PAMNTheme {
-        LoginScreen(onLogin = { _, _ -> LoginErrors() }, onRegisterClick = {})
+        LoginScreen(
+            onLogin = { _, _ -> LoginErrors() },
+            isLoading = false,
+            error = null,
+            onRegisterClick = {},
+            onForgotPassword = { _ -> null }
+        )
     }
 }
