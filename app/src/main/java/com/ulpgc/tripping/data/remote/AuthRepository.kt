@@ -6,6 +6,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -38,6 +39,8 @@ interface AuthRepository {
 /**
  * [AuthRepository] backed by Firebase Auth (credentials and session) and
  * the Firestore `users` collection (profile, one document per user id).
+ * Usernames are claimed atomically in the `usernames` collection, see
+ * `db_plan.txt`.
  *
  * The password is only stored by Firebase Auth, never in Firestore.
  */
@@ -47,6 +50,8 @@ class FirebaseAuthRepository(
 ) : AuthRepository {
 
     private val users get() = db.collection(USERS)
+
+    private val usernames get() = db.collection(USERNAMES)
 
     override val isSignedIn: Boolean get() = auth.currentUser != null
 
@@ -64,22 +69,63 @@ class FirebaseAuthRepository(
         email: String,
         password: String
     ): AuthError? = request {
-        // Not atomic: two people registering the same username at the same
-        // moment could both pass. Fine for now, security rules can enforce it.
+        // Cheap pre-check: refuse the common case before an account exists.
+        // The race itself is settled by the transaction below, not here.
         if (findUser(username) != null) return@request AuthError.USERNAME_TAKEN
-        val uid = auth.createUserWithEmailAndPassword(email, password).await().user!!.uid
-        users.document(uid).set(
-            mapOf(
-                "realname" to fullName,
-                "username" to username,
-                "email" to email,
-                "is_private" to false,
-                "follower_ids" to emptyList<String>(),
-                "following_ids" to emptyList<String>(),
-                "pending_requests" to emptyList<String>(),
-                "created_at" to FieldValue.serverTimestamp()
-            )
-        ).await()
+
+        val account = auth.createUserWithEmailAndPassword(email, password).await().user!!
+
+        // Keep the username in the Auth profile: if the app dies before the
+        // profile document is written, the next load rebuilds the missing
+        // document from here (see FirebaseAppDataRepository.recoverProfile).
+        try {
+            account.updateProfile(
+                UserProfileChangeRequest.Builder().setDisplayName(username).build()
+            ).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Recovery aid only: never blocks the registration itself.
+        }
+
+        val nameTaken = try {
+            // Claim usernames/{username} and write users/{uid} in ONE
+            // transaction (PLAN.md): two registrations of the same name
+            // both write the claim document, so Firestore serializes them
+            // and the loser re-runs the block against the winner's claim.
+            db.runTransaction<Boolean> { txn ->
+                val claim = txn.get(usernames.document(username))
+                if (claim.exists()) {
+                    // The claim only counts while its owner still has this
+                    // name: a rename leaves it behind and the name is free
+                    // again, so the stale claim is overwritten below.
+                    val ownerUid = claim.getString("uid")
+                    val owner =
+                        if (ownerUid.isNullOrEmpty()) null else txn.get(users.document(ownerUid))
+                    owner != null && owner.exists() && owner.getString("username") == username
+                } else {
+                    txn.set(usernames.document(username), mapOf("uid" to account.uid))
+                    txn.set(users.document(account.uid), profileOf(fullName, username, email))
+                    false
+                }
+            }.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The profile never reached Firestore: undo the half-made
+            // account, otherwise every retry would fail with "e-mail
+            // already registered". Best effort; if this also fails, the
+            // next load heals the missing document instead.
+            runCatching { account.delete().await() }
+            throw e
+        }
+
+        if (nameTaken) {
+            // Lost the race for this name: remove this account so the
+            // e-mail stays usable with another username.
+            account.delete().await()
+            return@request AuthError.USERNAME_TAKEN
+        }
         null
     }
 
@@ -118,7 +164,21 @@ class FirebaseAuthRepository(
         }
     }
 
+    /** Fields of a brand-new profile document (see `db_plan.txt`). */
+    private fun profileOf(fullName: String, username: String, email: String): Map<String, Any?> =
+        mapOf(
+            "realname" to fullName,
+            "username" to username,
+            "email" to email,
+            "is_private" to false,
+            "follower_ids" to emptyList<String>(),
+            "following_ids" to emptyList<String>(),
+            "pending_requests" to emptyList<String>(),
+            "created_at" to FieldValue.serverTimestamp()
+        )
+
     private companion object {
         const val USERS = "users"
+        const val USERNAMES = "usernames"
     }
 }

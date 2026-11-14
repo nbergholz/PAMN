@@ -19,6 +19,25 @@ users/{uid}
 
 The password is **never** stored here: Firebase Auth owns credentials only (see `AuthRepository`).
 
+### `usernames` — one document per username (atomic uniqueness claim)
+
+```
+usernames/{username}
+- uid: string               (Firebase Auth uid that owns the name)
+```
+
+Registration claims the name and writes `users/{uid}` inside the **same Firestore transaction**
+(PLAN.md), so two people signing up with the same username at the same moment can never both pass:
+both transactions write the claim document, so Firestore serializes them, the loser re-runs the
+block, finds the winner's claim and aborts with `USERNAME_TAKEN`.
+
+A query on `users` refuses names that are already taken before the Firebase Auth account is even
+created (it covers accounts that predate this collection and profiles rebuilt by the recovery of
+an interrupted sign-up). The transaction then reads `usernames/{username}` and, when the claim
+exists, checks that its owner still has that name in `users/{uid}`: a claim left behind by a rename
+is stale, never blocks anybody and gets overwritten the next time the name is registered. Login
+still resolves a username with a query on `users` (`AuthRepository.findUser`).
+
 Trips are not embedded in the user document anymore: they live in their own collection and are
 read through `author_id`.
 
