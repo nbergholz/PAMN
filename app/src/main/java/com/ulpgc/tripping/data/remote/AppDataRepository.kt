@@ -61,6 +61,15 @@ interface AppDataRepository {
     suspend fun updateUser(id: String, transform: (User) -> User)
 
     /**
+     * Applies every transform in [transforms] (keyed by user id) to the
+     * **latest stored copy** of its document and commits all of them in
+     * one atomic batch. A follow changes the two sides of the same
+     * relationship, so writing them one by one could leave half of it
+     * stored when a write fails in between.
+     */
+    suspend fun updateUserBatch(transforms: Map<String, (User) -> User>)
+
+    /**
      * Same for one trip document: likes, edits of the name or stops...
      * Only the fields the change touches are recomputed against the
      * latest copy, so a concurrent like survives an edit from another
@@ -143,6 +152,31 @@ class FirebaseAppDataRepository(
             val updated = transform(current)
             // merge keeps the fields this app does not model (realname...).
             txn.set(users.document(id), userToMap(updated), SetOptions.merge())
+            updated
+        }.await()
+    }
+
+    /**
+     * The transaction reads **all** the documents first (Firestore
+     * requires every read to happen before the first write), applies
+     * each transform to that fresh copy and then commits the transformed
+     * documents together: either all of them change or none does, and a
+     * concurrent write from another device makes the whole transaction
+     * retry with fresh values.
+     */
+    override suspend fun updateUserBatch(transforms: Map<String, (User) -> User>) {
+        if (transforms.isEmpty()) return
+        db.runTransaction<Map<String, User>> { txn ->
+            val latest = transforms.keys.associateWith { id ->
+                val doc = txn.get(users.document(id))
+                doc.data?.let { userOf(id, it) }
+                    ?: throw IllegalStateException("User $id does not exist")
+            }
+            val updated = transforms.mapValues { (id, transform) -> transform(latest.getValue(id)) }
+            updated.forEach { (id, user) ->
+                // merge keeps the fields this app does not model (realname...).
+                txn.set(users.document(id), userToMap(user), SetOptions.merge())
+            }
             updated
         }.await()
     }

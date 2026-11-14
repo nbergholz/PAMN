@@ -38,6 +38,7 @@ class FakeAppDataRepository(
     private val changedUsers = mutableListOf<User>()
     private val changedTrips = mutableListOf<Trip>()
     private val deletedTrips = mutableListOf<String>()
+    private val batches = mutableListOf<List<String>>()
 
     override fun observeUsers(): Flow<List<User>> =
         if (emitSnapshots) users else emptyFlow()
@@ -65,6 +66,22 @@ class FakeAppDataRepository(
         val updated = transform(stored)
         changedUsers.add(updated)
         users.update { list -> list.map { if (it.id == id) updated else it } }
+    }
+
+    override suspend fun updateUserBatch(transforms: Map<String, (User) -> User>) {
+        if (failWrites) throw IOException("network unreachable")
+        // Every transform runs against the **stored** copy, like the
+        // Firestore transaction, and nothing is written until all of
+        // them have run: a failure in the middle would leave no
+        // document half-changed (all or nothing, like a real batch).
+        val latest = transforms.keys.associateWith { id ->
+            users.value.find { it.id == id }
+                ?: throw IllegalStateException("User $id does not exist")
+        }
+        val updated = transforms.mapValues { (id, transform) -> transform(latest.getValue(id)) }
+        batches += updated.keys.toList()
+        updated.forEach { (_, user) -> changedUsers += user }
+        users.update { list -> list.map { updated[it.id] ?: it } }
     }
 
     override suspend fun updateTrip(id: String, transform: (Trip) -> Trip) {
@@ -116,6 +133,9 @@ class FakeAppDataRepository(
 
     /** Users touched by the writes; handy to assert what was persisted. */
     fun changedUsers(): List<User> = changedUsers.toList()
+
+    /** Ids written together by each atomic batch, in write order. */
+    fun batchWrites(): List<List<String>> = batches.toList()
 
     fun changedTrips(): List<Trip> = changedTrips.toList()
 

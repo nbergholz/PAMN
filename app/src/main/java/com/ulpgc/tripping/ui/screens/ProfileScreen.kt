@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -96,6 +97,14 @@ fun ProfileScreen(
     var listToShow by rememberSaveable { mutableStateOf("") }
     var showRequests by rememberSaveable { mutableStateOf(false) }
     var showPhoto by rememberSaveable { mutableStateOf(false) }
+
+    // The dialog hides itself when the last request is handled, but
+    // showRequests would stay true behind it: a request arriving later
+    // would then pop the dialog open on its own (point 29). Clearing the
+    // flag when the list empties leaves the banner as the only way in.
+    LaunchedEffect(pendingRequests.isEmpty()) {
+        if (pendingRequests.isEmpty()) showRequests = false
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Top bar: back arrow when browsing someone else's profile,

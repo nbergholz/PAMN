@@ -457,29 +457,42 @@ class AppViewModel(
      *
      * Going public opens the profile and **accepts every pending follow
      * request automatically**, so the requests banner disappears and the
-     * requesters start following the logged-in user.
+     * requesters start following the logged-in user. My document and
+     * every requester's document change in one atomic batch, so a
+     * failure can never store only one half of those follows.
      */
     fun setProfilePrivate(isPrivate: Boolean) {
         val state = _uiState.value
         val me = state.users.find { it.id == state.currentUserId } ?: return
         if (me.isPrivate == isPrivate) return
-        val requesterIds = me.pendingFollowerRequestIds
         if (isPrivate) {
             updateUser(me.id) { it.copy(isPrivate = true) }
             return
         }
-        // Going public: every pending request is accepted, so my document
-        // and each requester's document change (both sides of the follow).
-        updateUser(me.id) {
-            it.copy(
+        // Going public: accept the requests this device knows about.
+        // Only ids whose document exists take part (a deleted account
+        // leaves no ghost follower behind). A request that arrives
+        // while the batch runs stays pending, and a pending request on
+        // a public profile is now visible in the banner, so it can
+        // still be accepted or declined later.
+        val requesterIds = me.pendingFollowerRequestIds.filter { id ->
+            state.users.any { it.id == id }
+        }
+        val transforms = mutableMapOf<String, (User) -> User>()
+        transforms[me.id] = { latest ->
+            latest.copy(
                 isPrivate = false,
-                pendingFollowerRequestIds = emptyList(),
-                followerIds = (it.followerIds + requesterIds).distinct()
+                pendingFollowerRequestIds =
+                    latest.pendingFollowerRequestIds.filterNot { it in requesterIds },
+                followerIds = (latest.followerIds + requesterIds).distinct()
             )
         }
         requesterIds.forEach { id ->
-            updateUser(id) { it.copy(followingIds = (it.followingIds + me.id).distinct()) }
+            transforms[id] = { requester ->
+                requester.copy(followingIds = (requester.followingIds + me.id).distinct())
+            }
         }
+        updateUsers(transforms)
     }
 
     /**
@@ -518,20 +531,36 @@ class AppViewModel(
         val target = state.users.find { it.id == targetId } ?: return
 
         if (me.followingIds.contains(targetId)) {
-            updateUser(meId) { it.copy(followingIds = it.followingIds - targetId) }
-            updateUser(targetId) { it.copy(followerIds = it.followerIds - meId) }
+            // Unfollow: the two sides go in one atomic batch. The `-`
+            // operator drops every copy, so a follower duplicated by an
+            // old double tap is cleaned up here too.
+            updateUsers(
+                mapOf(
+                    meId to { u: User -> u.copy(followingIds = u.followingIds - targetId) },
+                    targetId to { u: User -> u.copy(followerIds = u.followerIds - meId) }
+                )
+            )
             return
         }
         if (target.isPrivate) {
             if (!target.pendingFollowerRequestIds.contains(meId)) {
+                // distinct(): two quick taps must not queue the same
+                // request twice (the owner would see it in the dialog).
                 updateUser(targetId) {
-                    it.copy(pendingFollowerRequestIds = it.pendingFollowerRequestIds + meId)
+                    it.copy(pendingFollowerRequestIds = (it.pendingFollowerRequestIds + meId).distinct())
                 }
             }
             return
         }
-        updateUser(meId) { it.copy(followingIds = me.followingIds + targetId) }
-        updateUser(targetId) { it.copy(followerIds = it.followerIds + meId) }
+        // Follow a public profile: both documents in one batch, and the
+        // transform builds the list from the latest stored copy so a
+        // change from another device in the meantime is not lost.
+        updateUsers(
+            mapOf(
+                meId to { u: User -> u.copy(followingIds = (u.followingIds + targetId).distinct()) },
+                targetId to { u: User -> u.copy(followerIds = (u.followerIds + meId).distinct()) }
+            )
+        )
     }
 
     /** True while the logged-in user's request on [targetId] waits for an answer. */
@@ -550,24 +579,41 @@ class AppViewModel(
 
     /**
      * Users that asked to follow the logged-in user, in order.
-     * Public profiles do not use follow requests, so nothing can pend.
+     *
+     * The requests are listed whatever the visibility of the profile:
+     * a race between a request and the switch to public can leave one
+     * behind on a public profile, and hiding it there made it
+     * impossible to ever accept or decline it (point 29).
      */
     fun pendingRequestsForMe(): List<User> {
         val me = currentUser() ?: return emptyList()
-        if (!me.isPrivate) return emptyList()
         return usersByIds(me.pendingFollowerRequestIds)
     }
 
-    /** Accepts a request: the requester starts following the logged-in user. */
+    /**
+     * Accepts a request: the requester starts following the logged-in user.
+     *
+     * Both documents are written in one atomic batch and every list is
+     * deduplicated, so a double tap on "Accept" can never add the
+     * follower twice (point 29): the second tap finds no pending
+     * request anymore and its transform stores nothing new.
+     */
     fun acceptFollowRequest(requesterId: String) {
         val meId = _uiState.value.currentUserId
-        updateUser(meId) {
-            it.copy(
-                pendingFollowerRequestIds = it.pendingFollowerRequestIds - requesterId,
-                followerIds = it.followerIds + requesterId
+        updateUsers(
+            mapOf(
+                meId to { u: User ->
+                    if (requesterId !in u.pendingFollowerRequestIds) u
+                    else u.copy(
+                        pendingFollowerRequestIds = u.pendingFollowerRequestIds - requesterId,
+                        followerIds = (u.followerIds + requesterId).distinct()
+                    )
+                },
+                requesterId to { u: User ->
+                    u.copy(followingIds = (u.followingIds + meId).distinct())
+                }
             )
-        }
-        updateUser(requesterId) { it.copy(followingIds = it.followingIds + meId) }
+        )
     }
 
     /** Rejects a request without connecting the two users. */
@@ -715,6 +761,52 @@ class AppViewModel(
                 _uiState.update { s ->
                     if (s.users.find { it.id == id } != after) s
                     else s.copy(users = s.users.map { if (it.id == id) before else it })
+                }
+                reportWriteError()
+            }
+        }
+    }
+
+    /**
+     * Optimistically applies [transforms] (keyed by user id) to the
+     * local state and sends them to Firestore as **one atomic batch**:
+     * a follow writes the two sides of the same relationship, so
+     * committing them one by one could leave half of it stored when a
+     * write fails in between (point 29). Like [updateUser], every
+     * optimistic change is put back when the write fails and the
+     * screens still show it, and the user is warned.
+     */
+    private fun updateUsers(transforms: Map<String, (User) -> User>) {
+        if (transforms.isEmpty()) return
+        // Only users the state knows take part optimistically: an id
+        // that is not there is a stale reference (e.g. a deleted
+        // account) and must not be written either.
+        val befores = transforms.keys
+            .mapNotNull { id -> _uiState.value.users.find { it.id == id }?.let { id to it } }
+            .toMap()
+        if (befores.isEmpty()) return
+        val stored = transforms.filterKeys { it in befores }
+        val afters = befores.mapValues { (id, before) -> stored.getValue(id)(before) }
+        // Nothing changed (e.g. the second tap of a double tap): there
+        // is no write to send at all.
+        if (afters == befores) return
+        _uiState.update { s ->
+            s.copy(users = s.users.map { u -> afters[u.id] ?: u })
+        }
+        viewModelScope.launch {
+            try {
+                repository.updateUserBatch(stored)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { s ->
+                    s.copy(
+                        users = s.users.map { u ->
+                            val after = afters[u.id] ?: return@map u
+                            // A snapshot may already hold a fresher value: keep it.
+                            if (u != after) u else befores.getValue(u.id)
+                        }
+                    )
                 }
                 reportWriteError()
             }
