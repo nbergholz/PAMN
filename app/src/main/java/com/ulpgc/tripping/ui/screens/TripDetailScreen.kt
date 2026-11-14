@@ -143,12 +143,15 @@ fun TripDetailScreen(
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = trip.timeLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    // Blank when the trip has no creation date (point 38).
+                    if (trip.timeLabel.isNotEmpty()) {
+                        Text(
+                            text = trip.timeLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
                     // Like the trip from the detail as well.
                     LikeButton(
                         isLiked = isLiked,

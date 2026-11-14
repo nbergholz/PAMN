@@ -40,13 +40,13 @@ interface AppDataRepository {
     /** Emits the users of the database, e.g. for the Explore and Profile. */
     fun observeUsers(): Flow<List<User>>
 
-    /** Emits the trips of the database, newest activity first. */
+    /** Emits the trips of the database, newest trip first (by created_at). */
     fun observeTrips(): Flow<List<Trip>>
 
     /** One-shot read of all users; used once when a session is loaded. */
     suspend fun loadUsers(): List<User>
 
-    /** One-shot read of all trips, newest activity first. */
+    /** One-shot read of all trips, newest trip first (by created_at). */
     suspend fun loadTrips(): List<Trip>
 
     /** Stores a brand-new trip document (creation of a trip). */
@@ -109,7 +109,7 @@ class FirebaseAppDataRepository(
     /** Users of the database; updated by the snapshot listener below. */
     private val usersFlow = MutableStateFlow<List<User>>(emptyList())
 
-    /** Trips of the database, newest activity first; updated by the listener. */
+    /** Trips of the database, newest trip first; updated by the listener. */
     private val tripsFlow = MutableStateFlow<List<Trip>>(emptyList())
 
     private val users get() = db.collection(USERS)

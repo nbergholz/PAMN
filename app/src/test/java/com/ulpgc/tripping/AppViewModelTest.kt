@@ -844,15 +844,23 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `addPlaceToTrip appends the stop and moves the trip to the top`() {
+    fun `addPlaceToTrip appends the stop and keeps the trip in place`() {
+        val orderBefore = viewModel.uiState.value.trips.map { it.id }
+        val createdBefore = viewModel.tripById("t_tenerife")!!.createdAt
+
         viewModel.addPlaceToTrip("t_tenerife", newPlace)
 
-        val trip = viewModel.uiState.value.trips.first()
-        assertEquals("t_tenerife", trip.id)
+        // The stop is appended and its pin is selected...
+        val trip = viewModel.tripById("t_tenerife")!!
         assertEquals(3, trip.places.size)
         assertEquals("Agaete", trip.places.last().name)
         assertEquals("Swimming in the natural pools.", trip.places.last().description)
         assertEquals(MapSelection.EntrySelected("t_tenerife", 2), selection)
+        // ...but the creation date is untouched, so an old trip does not
+        // jump to the top of the feed when a stop is added (point 38).
+        assertEquals(createdBefore, trip.createdAt)
+        assertEquals(trip.createdAt, repository.storedTrip("t_tenerife")!!.createdAt)
+        assertEquals(orderBefore, viewModel.uiState.value.trips.map { it.id })
     }
 
     @Test

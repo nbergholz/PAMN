@@ -5,6 +5,7 @@ import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.User
 import java.util.Calendar
+import java.util.TimeZone
 
 /**
  * Fixture data for the @Preview composables and the unit tests.
@@ -22,11 +23,16 @@ object PreviewData {
             description = description
         )
 
-    /** Wall-clock moment of a trip from an hour and a minute. */
-    private fun at(hour: Int, minute: Int): Long = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, hour)
-        set(Calendar.MINUTE, minute)
-    }.timeInMillis
+    /**
+     * Wall-clock moment of a trip from an hour and a minute, built in
+     * UTC like every stored instant: `timeLabel` renders in UTC, so the
+     * sample trips show exactly these hours on any device (point 38).
+     */
+    private fun at(hour: Int, minute: Int): Long =
+        Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+        }.timeInMillis
 
     /** Latitude and longitude of every sample place, for the map pins. */
     private val coordinates: Map<String, Pair<Double, Double>> = mapOf(

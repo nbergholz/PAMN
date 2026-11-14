@@ -22,7 +22,6 @@ import com.ulpgc.tripping.data.remote.PhotonPlaceSearch
 import com.ulpgc.tripping.data.remote.PhotoStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -300,20 +299,22 @@ class AppViewModel(
     }
 
     /**
-     * Adds a new stop to an existing trip. The trip moves to the top of the
-     * feed (newest activity first) and the new pin is selected on the map.
+     * Adds a new stop to an existing trip. The trip keeps its place in
+     * the feed (ordered by creation date, point 38) and the new pin is
+     * selected on the map.
      */
     fun addPlaceToTrip(tripId: String, place: TripPlace) {
         viewModelScope.launch {
             // Photos of the draft stop are uploaded before it is stored.
             val uploaded = uploadPlaces(listOf(place)).first()
-            mutateTrip(tripId) {
-                it.copy(places = it.places + uploaded, createdAt = System.currentTimeMillis())
-            }
+            // The creation date is written once and never rewritten:
+            // bumping it here would send an old trip to the top of the
+            // feed every time a stop is added to it.
+            mutateTrip(tripId) { it.copy(places = it.places + uploaded) }
             _uiState.update { state ->
                 val trip = state.trips.find { it.id == tripId } ?: return@update state
+                // Select the new pin; the trip stays where it was.
                 state.copy(
-                    trips = listOf(trip) + state.trips.filterNot { it.id == tripId },
                     mapSelection = MapSelection.EntrySelected(tripId, trip.places.lastIndex)
                 )
             }

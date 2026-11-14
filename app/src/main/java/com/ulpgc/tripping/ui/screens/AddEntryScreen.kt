@@ -110,10 +110,26 @@ private val pinColorNames = listOf(
     "Orange", "Steel blue", "Maroon", "Green", "Purple", "Teal", "Indigo", "Navy"
 )
 
-/** Dates are stored as "dd/MM/yyyy", like the rest of the app. */
+/**
+ * Dates are stored as "dd/MM/yyyy", like the rest of the app.
+ *
+ * The UTC zone is only for talking with `DatePickerState`, which hands
+ * its selection back as UTC midnight millis; use [todayLabel] to
+ * format "now".
+ */
 private fun dateFormat() = SimpleDateFormat("dd/MM/yyyy", Locale.US).apply {
     timeZone = TimeZone.getTimeZone("UTC")
 }
+
+/**
+ * Today's date in the **local** calendar of the user: the default of a
+ * new stop (point 38). Formatting "now" with the UTC [dateFormat]
+ * shows yesterday or tomorrow — between local midnight and 02:00
+ * (UTC+1 / UTC+2) the UTC day is still the previous one, and in UTC-x
+ * zones the afternoon of today is already tomorrow in UTC.
+ */
+internal fun todayLabel(at: Date = Date()): String =
+    SimpleDateFormat("dd/MM/yyyy", Locale.US).format(at)
 
 private fun Color.toHex(): String = String.format("#%06X", toArgb() and 0xFFFFFF)
 
@@ -200,7 +216,10 @@ fun AddEntryScreen(
     }
     var isLookingUp by remember { mutableStateOf(false) }
 
-    var date by rememberSaveable { mutableStateOf(dateFormat().format(Date())) }
+    // The default is the local day of the user, never the UTC day
+    // (point 38): around midnight or in UTC-x zones the UTC date of
+    // "now" can be yesterday or tomorrow.
+    var date by rememberSaveable { mutableStateOf(todayLabel()) }
     var description by rememberSaveable { mutableStateOf("") }
     // The chosen photos are part of the draft: without this, rotating the
     // phone (or the system killing the app behind the photo picker) would
