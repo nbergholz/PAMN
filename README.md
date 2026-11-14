@@ -5,6 +5,41 @@ Aplicación móvil nativa Android desarrollada en **Kotlin** con **Jetpack Compo
 ## 🌍 Descripción del Proyecto
 La aplicación permite a los usuarios registrar y gestionar sus viajes y experiencias, almacenar fotos y recuerdos (con soporte de funcionamiento local y sin conexión), y compartirlos en un muro o comunidad con otros viajeros.
 
+La app se llama **tripping** (icono y nombre en el launcher) y está pensada para compartir viajes con amigos: un diario de viajes con red social, mapa y galería de fotos por parada.
+
+## 🎯 Objetivos
+
+* Entregar una app que cumpla los requisitos del enunciado: viajes y paradas, fotos, mapa, red social y backend en la nube.
+* Gestionar un **diario de viajes con red social**: registrar viajes y paradas, guardar fotos y recuerdos y compartirlos con la comunidad.
+* Aplicar una arquitectura **MVVM** con **flujo de datos unidireccional** (UDF): un único `StateFlow` de estado por ViewModel, pantallas Compose sin estado (estado entra, eventos salen) y navegación con `navigation-compose`.
+* Integrar servicios reales en la nube (**Firebase**: autenticación y base de datos) detrás de una **capa de repositorio** intercambiable, que los tests unitarios puedan sustituir por fakes.
+* Trabajar con **Git Flow** y revisión mediante **Pull Requests**, dejando la evidencia del proceso en GitHub (issues, PRs, releases).
+* Cumplir los requisitos de **accesibilidad (WCAG 2.1 AA)** y de rendimiento en dispositivos de gama baja.
+
+## ✨ Funcionalidades
+
+* **Acceso**: registro e inicio de sesión con validación de campos (usuario, correo, contraseña).
+* **Feed (pestaña Friends / Explore)**: los viajes se dibujan como **bocadillos** con el avatar del autor, **"me gusta"** con contador y buscador con búsqueda por prefijo.
+* **Detalle de viaje**: autor, paradas ordenadas, cada una con **su fecha y su galería de fotos con descripción**.
+* **Perfil**: estadísticas (publicaciones, seguidores, siguiendo), listas de seguidores/seguidos en diálogo y tus viajes con acceso directo al editor.
+* **Editor de viajes**: cambiar el nombre, editar fechas, añadir/quitar paradas y fotos; **toda acción destructiva pide confirmación**.
+* **Configuración**: editar perfil, cambiar contraseña y conmutador de **perfil privado/público** con **solicitudes de seguimiento** (aceptar/rechazar).
+* **Mapa**: mapa interactivo (**MapLibre**) con los pines de tus viajes, buscador de lugares y selección de ubicación para nuevas entradas.
+
+## 🏗️ Arquitectura
+
+**MVVM + UDF** en una sola actividad (`MainActivity.kt`) con `navigation-compose`:
+
+| Capa | Paquete | Responsabilidad |
+|------|---------|-----------------|
+| UI | `ui/screens/`, `ui/components/` | Composables sin estado (estado en, eventos out) con `@Preview` |
+| Presentación | `ui/viewmodel/` | Un único `StateFlow` por pantalla + funciones de intención; asíncrono en `viewModelScope` |
+| Datos | `data/remote/AppDataRepository.kt` | Interfaz de repositorio, con implementación Firebase y fakes para tests |
+| Servicios externos | `data/remote/` | Geocodificación (Nominatim) y búsqueda de lugares (Photon) tras interfaces pequeñas |
+| Navegación | `PamnApp.kt` | Rutas y grafos de navegación |
+
+Los ViewModels reciben sus dependencias **por constructor** (con implementaciones por defecto), de modo que los tests pueden inyectar fakes sin tocar la UI. La arquitectura objetivo y el modelo de datos de Firestore se describen en [PLAN.md](PLAN.md) y `db_plan.txt`; las convenciones del código están en [AGENTS.md](AGENTS.md).
+
 ## 👥 Autores
 * **Daniela Melián** ([@daniela280704](https://github.com/daniela280704))
 * **Niklas Bergholz** ([@nbergholz](https://github.com/nbergholz))
@@ -13,9 +48,29 @@ La aplicación permite a los usuarios registrar y gestionar sus viajes y experie
 * **Lenguaje:** Kotlin
 * **UI:** Jetpack Compose (Material 3)
 * **Arquitectura:** MVVM (Model-View-ViewModel) + StateFlow & Coroutines
-* **Persistencia:** Room (local / offline-first) & Backend en la nube (Firebase)
+* **Persistencia:** Backend en la nube con **Firebase** (Auth + Firestore), tras la capa de repositorio `AppDataRepository` (implementación local con fakes para los tests)
+* **Mapa:** **MapLibre** con teselas de OpenFreeMap (sin API key)
 * **Manejo de Imágenes:** Android PhotoPicker nativo + Coil
 * **Mínimo SDK:** Android 7.0 (API 24) | **Target SDK:** API 37
+
+## 📌 Versiones de herramientas
+
+Fuente de verdad: [`gradle/libs.versions.toml`](gradle/libs.versions.toml) y [`gradle/wrapper/gradle-wrapper.properties`](gradle/wrapper/gradle-wrapper.properties).
+
+| Herramienta | Versión |
+|-------------|---------|
+| Gradle | 9.6.0 |
+| Android Gradle Plugin (AGP) | 9.4.1 |
+| Kotlin | 2.2.10 |
+| Jetpack Compose BOM | 2026.02.01 |
+| Navigation Compose | 2.10.2 |
+| Coil | 2.7.0 |
+| MapLibre | 13.7.1 |
+| Firebase BOM | 34.4.0 |
+| Plugin `google-services` | 4.4.4 |
+| `minSdk` / `targetSdk` | 24 (Android 7.0) / 37 |
+| `applicationId` | `com.ulpgc.tripping` |
+| Versión de la app (`versionName`) | 1.0 |
 
 ## 🛠️ Requisitos e Instrucciones de Compilación
 1. Disponer de **Android Studio** (versión Ladybug o superior recomendada).
