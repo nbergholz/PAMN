@@ -5,7 +5,6 @@ import com.ulpgc.tripping.data.model.AuthFieldError
 import com.ulpgc.tripping.data.model.LoginErrors
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.RegisterErrors
-import com.ulpgc.tripping.data.remote.AuthRepository
 import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,52 +23,6 @@ import org.junit.Test
 /** Unit tests for [AuthViewModel], the ViewModel of Login and Register. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthViewModelTest {
-
-    /** In-memory [AuthRepository]: answers with [error] and records the calls. */
-    private class FakeAuthRepository(var error: AuthError? = null) : AuthRepository {
-        override var isSignedIn = false
-        var signInCalls = 0
-        var lastRegister: List<String>? = null
-
-        override suspend fun signIn(identifier: String, password: String): AuthError? {
-            signInCalls++
-            if (error == null) isSignedIn = true
-            return error
-        }
-
-        override suspend fun register(
-            fullName: String,
-            username: String,
-            email: String,
-            password: String
-        ): AuthError? {
-            lastRegister = listOf(fullName, username, email, password)
-            if (error == null) isSignedIn = true
-            return error
-        }
-
-        override fun signOut() {
-            isSignedIn = false
-        }
-
-        var resetCalls = 0
-
-        override suspend fun sendPasswordResetEmail(identifier: String): AuthError? {
-            resetCalls++
-            return error
-        }
-
-        var passwordError: PasswordChangeError? = null
-        var lastPasswordChange: List<String>? = null
-
-        override suspend fun updatePassword(
-            currentPassword: String,
-            newPassword: String
-        ): PasswordChangeError? {
-            lastPasswordChange = listOf(currentPassword, newPassword)
-            return passwordError
-        }
-    }
 
     private lateinit var repository: FakeAuthRepository
     private lateinit var viewModel: AuthViewModel

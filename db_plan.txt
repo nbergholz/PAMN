@@ -8,7 +8,8 @@
 users/{uid}
 - realname: string            (set at register; display name, not shown in the UI yet)
 - username: string            (login identifier, unique per account)
-- email: string               (mirrors the Firebase Auth email; used after a username lookup)
+- email: string               (mirrors the Firebase Auth email; changed with reauthenticate +
+                               updateEmail in Auth first, then written here)
 - avatar_url: string?         (nullable; download URL of the copy in Firebase Storage)
 - is_private: bool            (visibility switch, managed from Settings)
 - follower_ids: [uid]         (profiles that follow this user, accepted)
@@ -18,6 +19,9 @@ users/{uid}
 ```
 
 The password is **never** stored here: Firebase Auth owns credentials only (see `AuthRepository`).
+Uniqueness is checked against this collection before saving (`username` in a Firestore transaction
+at register, `email` in `AppViewModel.updateProfile`); Auth itself also rejects an e-mail that
+another account already uses.
 
 ### `usernames` — one document per username (atomic uniqueness claim)
 

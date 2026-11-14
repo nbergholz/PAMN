@@ -134,8 +134,19 @@ val Trip.placesLabel: String
     get() = places.firstOrNull()?.name.orEmpty() +
         if (places.size > 1) " · +${places.size - 1}" else ""
 
-/** Possible failures when saving the profile data from Settings. */
-enum class ProfileEditError { EMPTY_USERNAME, USERNAME_TAKEN, INVALID_EMAIL, SAVE_FAILED }
+/**
+ * Possible failures when saving the profile data from Settings.
+ * WRONG_PASSWORD and EMAIL_TAKEN belong to the e-mail change, which is
+ * applied to Firebase Auth first (see `AuthRepository.updateEmail`).
+ */
+enum class ProfileEditError {
+    EMPTY_USERNAME,
+    USERNAME_TAKEN,
+    INVALID_EMAIL,
+    EMAIL_TAKEN,
+    WRONG_PASSWORD,
+    SAVE_FAILED
+}
 
 /**
  * Possible failures when changing the password from Settings. The first

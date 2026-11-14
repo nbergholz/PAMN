@@ -1,0 +1,74 @@
+package com.ulpgc.tripping
+
+import com.ulpgc.tripping.data.model.AuthError
+import com.ulpgc.tripping.data.model.PasswordChangeError
+import com.ulpgc.tripping.data.model.ProfileEditError
+import com.ulpgc.tripping.data.remote.AuthRepository
+
+/**
+ * In-memory [AuthRepository] for the unit tests: answers with [error] and
+ * records the calls. [currentEmail] is the address the fake account can
+ * sign in with, so the tests can tell whether a profile edit really
+ * reaches Firebase Auth.
+ */
+class FakeAuthRepository(
+    var error: AuthError? = null,
+    override var currentEmail: String? = null
+) : AuthRepository {
+
+    override var isSignedIn = false
+    var signInCalls = 0
+    var lastRegister: List<String>? = null
+
+    override suspend fun signIn(identifier: String, password: String): AuthError? {
+        signInCalls++
+        if (error == null) isSignedIn = true
+        return error
+    }
+
+    override suspend fun register(
+        fullName: String,
+        username: String,
+        email: String,
+        password: String
+    ): AuthError? {
+        lastRegister = listOf(fullName, username, email, password)
+        if (error == null) isSignedIn = true
+        return error
+    }
+
+    override fun signOut() {
+        isSignedIn = false
+    }
+
+    var resetCalls = 0
+
+    override suspend fun sendPasswordResetEmail(identifier: String): AuthError? {
+        resetCalls++
+        return error
+    }
+
+    var passwordError: PasswordChangeError? = null
+    var lastPasswordChange: List<String>? = null
+
+    override suspend fun updatePassword(
+        currentPassword: String,
+        newPassword: String
+    ): PasswordChangeError? {
+        lastPasswordChange = listOf(currentPassword, newPassword)
+        return passwordError
+    }
+
+    var emailError: ProfileEditError? = null
+
+    /** Every e-mail the fake was asked to store, in order (new to old). */
+    val emailChanges = mutableListOf<Pair<String, String>>()
+
+    override suspend fun updateEmail(newEmail: String, currentPassword: String): ProfileEditError? {
+        emailChanges += newEmail to currentPassword
+        emailError?.let { return it }
+        // A real update replaces the address Auth signs in with.
+        currentEmail = newEmail
+        return null
+    }
+}

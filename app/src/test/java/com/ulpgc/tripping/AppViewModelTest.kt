@@ -42,6 +42,7 @@ class AppViewModelTest {
 
     private lateinit var repository: FakeAppDataRepository
     private lateinit var photos: FakePhotoStore
+    private lateinit var auth: FakeAuthRepository
     private lateinit var viewModel: AppViewModel
 
     @Before
@@ -49,7 +50,14 @@ class AppViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         repository = FakeAppDataRepository()
         photos = FakePhotoStore()
-        viewModel = AppViewModel(repository = repository, photoStore = photos)
+        // The signed-in account of the fixtures, so profile edits that
+        // change the e-mail go through Firebase Auth like in production.
+        auth = FakeAuthRepository(currentEmail = "daniela.melian102@alu.ulpgc.es")
+        viewModel = AppViewModel(
+            repository = repository,
+            photoStore = photos,
+            authRepository = auth
+        )
         viewModel.load()
     }
 
@@ -169,14 +177,14 @@ class AppViewModelTest {
     fun `updateProfile saves valid data and rejects invalid input`() = runBlocking {
         assertEquals(
             null,
-            viewModel.updateProfile("daniela.m", "daniela.m@alu.ulpgc.es")
+            viewModel.updateProfile("daniela.m", "daniela.m@alu.ulpgc.es", "secret123")
         )
         assertEquals("daniela.m", viewModel.currentUser()!!.username)
         assertEquals("daniela.m@alu.ulpgc.es", viewModel.currentUser()!!.email)
 
-        assertEquals(ProfileEditError.EMPTY_USERNAME, viewModel.updateProfile("   ", "a@b.es"))
-        assertEquals(ProfileEditError.INVALID_EMAIL, viewModel.updateProfile("otra", "sin-arroba"))
-        assertEquals(ProfileEditError.USERNAME_TAKEN, viewModel.updateProfile("nicolas", "a@b.es"))
+        assertEquals(ProfileEditError.EMPTY_USERNAME, viewModel.updateProfile("   ", "a@b.es", ""))
+        assertEquals(ProfileEditError.INVALID_EMAIL, viewModel.updateProfile("otra", "sin-arroba", ""))
+        assertEquals(ProfileEditError.USERNAME_TAKEN, viewModel.updateProfile("nicolas", "a@b.es", ""))
         // Failed attempts keep the previous data.
         assertEquals("daniela.m", viewModel.currentUser()!!.username)
         // Nothing failed for real, so no warning was raised.
@@ -184,14 +192,80 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `updateProfile applies a new e-mail to Firebase Auth and Firestore`() = runBlocking {
+        val error = viewModel.updateProfile("daniela.m", "nueva@alu.ulpgc.es", "secret123")
+
+        assertEquals(null, error)
+        // Firebase Auth was re-authenticated and got the new address...
+        assertEquals(listOf("nueva@alu.ulpgc.es" to "secret123"), auth.emailChanges)
+        assertEquals("nueva@alu.ulpgc.es", auth.currentEmail)
+        // ...and the profile document carries the same address, so the
+        // login by username and the password reset e-mail agree with it.
+        assertEquals("nueva@alu.ulpgc.es", viewModel.currentUser()!!.email)
+        assertEquals("nueva@alu.ulpgc.es", repository.changedUsers().last().email)
+    }
+
+    @Test
+    fun `updateProfile refuses an e-mail that another user already uses`() = runBlocking {
+        val error = viewModel.updateProfile("daniela.m", "nbergholz@alu.ulpgc.es", "secret123")
+
+        assertEquals(ProfileEditError.EMAIL_TAKEN, error)
+        // Neither Firebase Auth nor Firestore was touched.
+        assertTrue(auth.emailChanges.isEmpty())
+        assertTrue(repository.changedUsers().isEmpty())
+        assertEquals("daniela.melian102@alu.ulpgc.es", viewModel.currentUser()!!.email)
+    }
+
+    @Test
+    fun `updateProfile asks for the current password before changing the e-mail`() = runBlocking {
+        val error = viewModel.updateProfile("daniela.m", "nueva@alu.ulpgc.es", "")
+
+        assertEquals(ProfileEditError.WRONG_PASSWORD, error)
+        assertTrue(auth.emailChanges.isEmpty())
+        assertEquals("daniela.melian102@alu.ulpgc.es", viewModel.currentUser()!!.email)
+    }
+
+    @Test
+    fun `a wrong current password keeps the e-mail unchanged everywhere`() = runBlocking {
+        auth.emailError = ProfileEditError.WRONG_PASSWORD
+
+        val error = viewModel.updateProfile("daniela.m", "nueva@alu.ulpgc.es", "bad")
+
+        assertEquals(ProfileEditError.WRONG_PASSWORD, error)
+        assertEquals("daniela.melian102@alu.ulpgc.es", viewModel.currentUser()!!.email)
+        assertTrue(repository.changedUsers().isEmpty())
+    }
+
+    @Test
+    fun `a failed profile write rolls the e-mail in Firebase Auth back`() = runBlocking {
+        repository.failWrites = true
+
+        val error = viewModel.updateProfile("daniela.m", "nueva@alu.ulpgc.es", "secret123")
+
+        assertEquals(ProfileEditError.SAVE_FAILED, error)
+        // Firebase Auth got the new address and then the old one back...
+        assertEquals(
+            listOf("nueva@alu.ulpgc.es", "daniela.melian102@alu.ulpgc.es"),
+            auth.emailChanges.map { it.first }
+        )
+        assertEquals("daniela.melian102@alu.ulpgc.es", auth.currentEmail)
+        // ...and the state still shows the profile as it was.
+        assertEquals("daniela", viewModel.currentUser()!!.username)
+        assertEquals("daniela.melian102@alu.ulpgc.es", viewModel.currentUser()!!.email)
+    }
+
+    @Test
     fun `updateProfile reports SAVE_FAILED when Firestore rejects the write`() = runBlocking {
         // Offline: the validation passes but the document never lands, so
         // Settings must not claim "Profile updated".
         val fake = FakeAppDataRepository(failWrites = true)
-        val vm = AppViewModel(repository = fake)
+        val vm = AppViewModel(
+            repository = fake,
+            authRepository = FakeAuthRepository(currentEmail = "daniela.melian102@alu.ulpgc.es")
+        )
         vm.load()
 
-        val error = vm.updateProfile("daniela.m", "daniela.m@alu.ulpgc.es")
+        val error = vm.updateProfile("daniela.m", "daniela.m@alu.ulpgc.es", "secret123")
 
         assertEquals(ProfileEditError.SAVE_FAILED, error)
         // The in-memory profile stays as it was: nothing was persisted.
