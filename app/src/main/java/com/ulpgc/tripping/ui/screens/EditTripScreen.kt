@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,9 +70,16 @@ fun EditTripScreen(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // The draft of the editor is saved in the Bundle of rememberSaveable,
+    // so rotating the phone or a restart of the process keeps every edit
+    // of the stops (point 25). TripPlace is Serializable for that reason.
     var name by rememberSaveable(trip.id) { mutableStateOf(trip.name) }
-    var places by remember(trip.id) { mutableStateOf(trip.places) }
-    var pendingPlaceIndex by remember { mutableIntStateOf(-1) }
+    var places by rememberSaveable(trip.id) { mutableStateOf(trip.places) }
+    // The stop the open photo picker will write into: it has to survive
+    // too, otherwise the picked photo is dropped when coming back.
+    var pendingPlaceIndex by rememberSaveable { mutableIntStateOf(-1) }
+    // A confirmation dialog itself is transient: rotating closes it (the
+    // user just taps the action again), nothing is lost with it.
     var confirmAction by remember { mutableStateOf<ConfirmAction?>(null) }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -90,7 +98,10 @@ fun EditTripScreen(
         pendingPlaceIndex = -1
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    // SCROLL + IME: the editor scrolls on its own and imePadding shrinks
+    // it when the keyboard opens, so the focused field and the buttons
+    // below it (Save, Delete) stay reachable (point 41).
+    Column(modifier = modifier.fillMaxSize().imePadding()) {
         // Top bar with the back arrow.
         Row(
             modifier = Modifier
