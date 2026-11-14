@@ -125,7 +125,7 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `updateProfile saves valid data and rejects invalid input`() {
+    fun `updateProfile saves valid data and rejects invalid input`() = runBlocking {
         assertEquals(
             null,
             viewModel.updateProfile("daniela.m", "daniela.m@alu.ulpgc.es")
@@ -138,6 +138,42 @@ class AppViewModelTest {
         assertEquals(ProfileEditError.USERNAME_TAKEN, viewModel.updateProfile("nicolas", "a@b.es"))
         // Failed attempts keep the previous data.
         assertEquals("daniela.m", viewModel.currentUser()!!.username)
+        // Nothing failed for real, so no warning was raised.
+        assertFalse(viewModel.uiState.value.writeError)
+    }
+
+    @Test
+    fun `updateProfile reports SAVE_FAILED when Firestore rejects the write`() = runBlocking {
+        // Offline: the validation passes but the document never lands, so
+        // Settings must not claim "Profile updated".
+        val fake = FakeAppDataRepository(failWrites = true)
+        val vm = AppViewModel(repository = fake)
+        vm.load()
+
+        val error = vm.updateProfile("daniela.m", "daniela.m@alu.ulpgc.es")
+
+        assertEquals(ProfileEditError.SAVE_FAILED, error)
+        // The in-memory profile stays as it was: nothing was persisted.
+        assertEquals("daniela", vm.currentUser()!!.username)
+        assertFalse(vm.uiState.value.writeError)
+    }
+
+    @Test
+    fun `a failed background write flags writeError so the app can warn`() = runBlocking {
+        val fake = FakeAppDataRepository(failWrites = true)
+        val vm = AppViewModel(repository = fake)
+        vm.load()
+
+        vm.toggleLike("t_gran_canaria")
+
+        assertTrue(vm.uiState.value.writeError)
+        // Once the snackbar has been shown the flag is reset, and a later
+        // success must not raise it again.
+        vm.clearWriteError()
+        assertFalse(vm.uiState.value.writeError)
+        fake.failWrites = false
+        vm.toggleLike("t_gran_canaria")
+        assertFalse(vm.uiState.value.writeError)
     }
 
     @Test
@@ -163,6 +199,60 @@ class AppViewModelTest {
         viewModel.removeProfilePhoto()
 
         assertEquals(null, viewModel.currentUser()!!.avatarUrl)
+    }
+
+    @Test
+    fun `load flags the error instead of crashing when the repository cannot be read`() {
+        // A failing read (Firestore offline, permissions...) must not close
+        // the app: the state keeps the session and flags the error.
+        val failing = AppViewModel(repository = FakeAppDataRepository(failLoads = true))
+        failing.load()
+
+        assertTrue(failing.uiState.value.loadError)
+        // Loading is over (otherwise the screens would keep spinning forever).
+        assertFalse(failing.uiState.value.isLoading)
+        assertTrue(failing.uiState.value.users.isEmpty())
+        assertTrue(failing.uiState.value.trips.isEmpty())
+        // The session itself is still known even though nothing could be read.
+        assertEquals("u_daniela", failing.uiState.value.currentUserId)
+    }
+
+    @Test
+    fun `load succeeds without flagging an error for a healthy repository`() {
+        // setUp() already loaded through a repository that works.
+        assertFalse(viewModel.uiState.value.loadError)
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertTrue(viewModel.uiState.value.users.isNotEmpty())
+        assertTrue(viewModel.uiState.value.trips.isNotEmpty())
+    }
+
+    @Test
+    fun `the state starts as loading until the session data arrives`() {
+        // A fresh ViewModel has not read anything yet: the screens must show
+        // the spinner, not a blank page, until load() finishes.
+        val vm = AppViewModel(repository = FakeAppDataRepository())
+        assertTrue(vm.uiState.value.isLoading)
+
+        vm.load()
+
+        assertFalse(vm.uiState.value.isLoading)
+        assertFalse(vm.uiState.value.loadError)
+    }
+
+    @Test
+    fun `loading again after a failure clears the error`() {
+        val fake = FakeAppDataRepository(failLoads = true)
+        val vm = AppViewModel(repository = fake)
+        vm.load()
+        assertTrue(vm.uiState.value.loadError)
+
+        // The connection comes back and the user taps "Try again".
+        fake.failLoads = false
+        vm.load()
+
+        assertFalse(vm.uiState.value.loadError)
+        assertFalse(vm.uiState.value.isLoading)
+        assertTrue(vm.uiState.value.trips.isNotEmpty())
     }
 
     @Test

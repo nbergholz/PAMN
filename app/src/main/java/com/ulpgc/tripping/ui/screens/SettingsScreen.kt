@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,6 +46,7 @@ import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.theme.PAMNTheme
+import kotlinx.coroutines.launch
 
 /**
  * Settings screen, opened with the gear icon on your own profile.
@@ -64,7 +66,7 @@ import com.ulpgc.tripping.ui.theme.PAMNTheme
 fun SettingsScreen(
     user: User,
     onBack: () -> Unit,
-    onUpdateProfile: (String, String) -> ProfileEditError?,
+    onUpdateProfile: suspend (String, String) -> ProfileEditError?,
     onChangePassword: (String, String, String) -> PasswordChangeError?,
     onSetPrivate: (Boolean) -> Unit,
     onLogout: () -> Unit,
@@ -83,6 +85,8 @@ fun SettingsScreen(
     var email by rememberSaveable(user.email) { mutableStateOf(user.email) }
     var profileMessage by rememberSaveable { mutableStateOf("") }
     var profileOk by rememberSaveable { mutableStateOf(false) }
+    // The profile is saved against Firestore: the result arrives async.
+    val scope = rememberCoroutineScope()
 
     var currentPassword by rememberSaveable { mutableStateOf("") }
     var newPassword by rememberSaveable { mutableStateOf("") }
@@ -172,13 +176,19 @@ fun SettingsScreen(
                     )
                     Button(
                         onClick = {
-                            val error = onUpdateProfile(username, email)
-                            profileOk = error == null
-                            profileMessage = when (error) {
-                                null -> "Profile updated"
-                                ProfileEditError.EMPTY_USERNAME -> "The username cannot be empty"
-                                ProfileEditError.USERNAME_TAKEN -> "That username is already taken"
-                                ProfileEditError.INVALID_EMAIL -> "Enter a valid e-mail address"
+                            // Waits for the write: the success message only
+                            // appears when Firestore really took the data.
+                            scope.launch {
+                                val error = onUpdateProfile(username, email)
+                                profileOk = error == null
+                                profileMessage = when (error) {
+                                    null -> "Profile updated"
+                                    ProfileEditError.EMPTY_USERNAME -> "The username cannot be empty"
+                                    ProfileEditError.USERNAME_TAKEN -> "That username is already taken"
+                                    ProfileEditError.INVALID_EMAIL -> "Enter a valid e-mail address"
+                                    ProfileEditError.SAVE_FAILED ->
+                                        "Your changes couldn't be saved. Check your connection and try again."
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxWidth()

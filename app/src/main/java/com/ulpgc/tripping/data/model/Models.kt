@@ -135,7 +135,7 @@ val Trip.placesLabel: String
         if (places.size > 1) " · +${places.size - 1}" else ""
 
 /** Possible failures when saving the profile data from Settings. */
-enum class ProfileEditError { EMPTY_USERNAME, USERNAME_TAKEN, INVALID_EMAIL }
+enum class ProfileEditError { EMPTY_USERNAME, USERNAME_TAKEN, INVALID_EMAIL, SAVE_FAILED }
 
 /** Possible failures when changing the password from Settings. */
 enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH }
@@ -145,11 +145,22 @@ enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH }
  *
  * @param query current text of the search bar in the Explore tab.
  * @param mapSelection pin selection of the Map tab.
+ * @param isLoading true while the session data is being read; the screens
+ * show a spinner instead of a blank page until it turns false.
+ * @param loadError true when the data load failed (Firestore unreachable:
+ * no network or permissions), so the screens can render an error instead
+ * of a blank page.
+ * @param writeError true when a background save failed (like, follow,
+ * delete, privacy switch...); the app warns the user once and resets it
+ * with `clearWriteError`.
  */
 data class AppUiState(
     val currentUserId: String,
     val users: List<User>,
     val trips: List<Trip>,
     val query: String = "",
-    val mapSelection: MapSelection = MapSelection.None
+    val mapSelection: MapSelection = MapSelection.None,
+    val isLoading: Boolean = true,
+    val loadError: Boolean = false,
+    val writeError: Boolean = false
 )
