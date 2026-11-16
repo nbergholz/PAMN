@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -68,6 +69,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ulpgc.tripping.data.PreviewData
@@ -173,10 +175,15 @@ fun MapScreen(
         }
     }
 
+    // The sheet height is derived from the real window (Fase 3, point 45):
+    // a fixed 280dp sheet covers the whole map in landscape.
+    val windowHeight = LocalConfiguration.current.screenHeightDp.dp
+    val sheetPeekHeight = minOf(280.dp, windowHeight * 0.40f)
+
     BottomSheetScaffold(
         modifier = modifier,
         scaffoldState = scaffoldState,
-        sheetPeekHeight = 280.dp,
+        sheetPeekHeight = sheetPeekHeight,
         sheetContainerColor = MaterialTheme.colorScheme.surfaceVariant,
         sheetContent = {
             val trip = trips.find { it.id == sheetSelection.tripId }
@@ -227,6 +234,7 @@ fun MapScreen(
                 onMapLongPress = onMapLongPress,
                 // Hidden while a sheet is open: it would cover them.
                 showZoomControls = selection is MapSelection.None,
+                sheetPeekHeight = sheetPeekHeight,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -269,6 +277,8 @@ private fun TripMap(
     onMapClick: () -> Unit,
     onMapLongPress: (latitude: Double, longitude: Double) -> Unit,
     showZoomControls: Boolean,
+    /** Height the bottom sheet will take, so the camera keeps clear of it. */
+    sheetPeekHeight: Dp,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -411,7 +421,9 @@ private fun TripMap(
     }
 
     val edge = with(density) { 48.dp.roundToPx() }
-    val aboveSheet = with(density) { 300.dp.roundToPx() }
+    // Derived from the real sheet height instead of a fixed 300dp, so the
+    // framing matches it in landscape too (Fase 3, point 45).
+    val aboveSheet = with(density) { (sheetPeekHeight + 20.dp).roundToPx() }
     LaunchedEffect(map, selection, isLocationReady) {
         val readyMap = map ?: return@LaunchedEffect
         val focused = selection.focusedPlace(trips)

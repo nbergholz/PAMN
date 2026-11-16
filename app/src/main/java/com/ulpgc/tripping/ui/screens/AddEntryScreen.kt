@@ -69,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -670,6 +671,9 @@ private fun LocationPickerDialog(
             val focusManager = LocalFocusManager.current
             val keyboard = LocalSoftwareKeyboardController.current
             val density = LocalDensity.current
+            // Real window height: the fixed sizes below used to overflow it
+            // in landscape (Fase 3, point 45).
+            val windowHeight = LocalConfiguration.current.screenHeightDp.dp
             var map by remember { mutableStateOf<MapLibreMap?>(null) }
             val mapView = rememberTripMapView { readyMap ->
                 if (initialLatitude != null && initialLongitude != null) {
@@ -715,13 +719,23 @@ private fun LocationPickerDialog(
                 delay(300)
                 val areaBounds = result.bounds?.toLatLngBounds()
                 val update = if (areaBounds != null) {
+                    // A whole country is framed between the search bar and
+                    // the buttons; when those overlays leave less than 60%
+                    // of the window, they shrink proportionally instead of
+                    // squeezing the map to a strip (Fase 3, point 45).
+                    val topInset = 120.dp
+                    val bottomInset = 200.dp
+                    val room = windowHeight * 0.60f
+                    val overlays = topInset + bottomInset
+                    val scale = if (overlays > room) room / overlays else 1f
+                    val sideInset = 24.dp
                     with(density) {
                         CameraUpdateFactory.newLatLngBounds(
                             areaBounds,
-                            24.dp.roundToPx(),
-                            120.dp.roundToPx(),
-                            24.dp.roundToPx(),
-                            200.dp.roundToPx()
+                            (sideInset * scale).roundToPx(),
+                            (topInset * scale).roundToPx(),
+                            (sideInset * scale).roundToPx(),
+                            (bottomInset * scale).roundToPx()
                         )
                     }
                 } else {
@@ -801,7 +815,7 @@ private fun LocationPickerDialog(
                             )
                         }
                         if (results.isNotEmpty()) {
-                            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                            LazyColumn(modifier = Modifier.heightIn(max = minOf(320.dp, windowHeight * 0.35f))) {
                                 items(results) { result ->
                                     SearchResultRow(result = result, onClick = { choose(result) })
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
