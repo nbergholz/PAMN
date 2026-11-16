@@ -229,7 +229,8 @@ fun AddEntryScreen(
     // wipe every photo already selected (point 25).
     var photos by rememberSaveable { mutableStateOf(emptyList<TripPhoto>()) }
 
-    var showLocationPicker by remember { mutableStateOf(false) }
+    // Saveable: rotating the device must not close the picker (Fase 3).
+    var showLocationPicker by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     // Suggests a name for a spot picked on the map (reverse geocoding).
@@ -657,11 +658,12 @@ private fun LocationPickerDialog(
     onConfirm: (PickedLocation) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
+    // Saveable so the search and the selection survive a rotation.
+    var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<PlaceResult>()) }
     var isSearching by remember { mutableStateOf(false) }
     // Last chosen result: names a town, or stands for a whole area.
-    var chosen by remember { mutableStateOf<PlaceResult?>(null) }
+    var chosen by rememberSaveable { mutableStateOf<PlaceResult?>(null) }
     val chosenArea = chosen?.takeIf { it.kind != PlaceKind.LOCALITY }
 
     Dialog(
@@ -739,7 +741,10 @@ private fun LocationPickerDialog(
                     val topInset = with(density) { 120.dp.roundToPx() }
                     val bottomInset = with(density) { 200.dp.roundToPx() }
                     val sideInset = with(density) { 24.dp.roundToPx() }
-                    val heightPx = with(density) { dialogHeight.roundToPx() }
+                    // Read here, after the keyboard has closed and the
+                    // window settled, so it is not a stale measurement.
+                    val heightPx = mapSize.height.takeIf { it > 0 }
+                        ?: with(density) { windowHeight.roundToPx() }
                     val roomPx = (heightPx * 0.6f).toInt()
                     val overlaysPx = topInset + bottomInset
                     val scale =
