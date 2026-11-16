@@ -31,10 +31,22 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.ulpgc.tripping.ui.theme.Amber
 import com.ulpgc.tripping.ui.theme.Maroon
-import com.ulpgc.tripping.ui.theme.Orange
-import com.ulpgc.tripping.ui.theme.SteelBlue
+import com.ulpgc.tripping.ui.theme.Navy
+import com.ulpgc.tripping.ui.theme.SteelBlueDeep
 
-private val avatarColors = listOf(Orange, SteelBlue, Amber, Maroon)
+/**
+ * Background / initial pairs. Each combination keeps the letter at
+ * 4.5:1 or better (WCAG AA): white on the three dark tints, navy on
+ * amber, the only light one. The orange and the blue are darkened
+ * versions of the logo colors — with white initials the plain ones
+ * only reached 3.5:1 and 2.0:1 (Fase 4, point 33).
+ */
+private val avatarColors = listOf(
+    Color(0xFFBE5020) to Color.White,
+    SteelBlueDeep to Color.White,
+    Amber to Navy,
+    Maroon to Color.White
+)
 
 /**
  * Circle avatar: the profile photo when [photoUrl] is set, otherwise the
@@ -49,7 +61,8 @@ fun Avatar(
     modifier: Modifier = Modifier,
     photoUrl: String? = null
 ) {
-    val background = avatarColors[(username.sumOf { it.code } % avatarColors.size)]
+    val (background, initialColor) =
+        avatarColors[(username.sumOf { it.code } % avatarColors.size)]
     val fontScale = LocalDensity.current.fontScale
     Box(
         modifier = modifier
@@ -60,7 +73,7 @@ fun Avatar(
     ) {
         Text(
             text = username.take(1).uppercase(),
-            color = Color.White,
+            color = initialColor,
             fontWeight = FontWeight.Bold,
             // The circle is a fixed size, so the letter must not grow
             // with the system font scale: dividing the sp by the scale

@@ -19,7 +19,15 @@ val Amber = Color(0xFFEFA741)           // paper plane
 val Navy = Color(0xFF243A4F)            // wordmark and outlines: text color
 val SteelBlue = Color(0xFF688DAA)       // blue pins in the logo
 val SteelBlueContainer = Color(0xFFDFE8EF)
-val Maroon = Color(0xFFB0545B)          // red pins in the logo
+// Text tones: plain SteelBlue is 3.1:1 and plain Maroon 4.3:1 on cream,
+// both under the 4.5:1 WCAG AA minimum, so the light scheme uses these
+// darker tones for the success and error feedback (Fase 4, point 33).
+val SteelBlueDeep = Color(0xFF456E8B)   // 4.7:1 on cream, 5.5:1 under white
+val SteelBlueLight = Color(0xFF8FB3CE)  // dark theme: 6.9:1 on navy
+// Darkened from the logo's 0xFFB0545B so the error text reaches AA on
+// cream (4.3:1 -> 5.0:1) and stays at 5.7:1 under white (buttons). The
+// pins keep the original logo red through PinPalette.
+val Maroon = Color(0xFFA6484F)
 val Cream = Color(0xFFF5EFDF)           // logo background
 val WarmWhite = Color(0xFFFFFCF4)       // cards on top of the cream background
 
