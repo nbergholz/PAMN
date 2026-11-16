@@ -168,6 +168,16 @@ interface AppDataRepository {
     suspend fun removeAvatarPhoto(id: String)
 
     /**
+     * Saves the photo picked at [localUri] as the photo [photoId] of the
+     * trip [tripId]: the JPEG bytes are stored as a **blob inside the
+     * trip document** (Fase 4: the project does not use Cloud Storage)
+     * and a local copy is written for Coil to load. Returns the URL to
+     * display on this device; every other device builds its own copy
+     * from the blob when it reads the trip.
+     */
+    suspend fun setTripPhoto(tripId: String, photoId: String, localUri: String): String
+
+    /**
      * Same for one trip document: likes, edits of the name or stops...
      * Only the fields the change touches are recomputed against the
      * latest copy, so a concurrent like survives an edit from another
@@ -203,7 +213,11 @@ internal fun recoverableUsername(displayName: String?, email: String?): String? 
 class FirebaseAppDataRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val photoCompressor: PhotoCompressor = JpegPhotoCompressor()
+    private val photoCompressor: PhotoCompressor = JpegPhotoCompressor(),
+    // Several trip photos share one 1 MiB document, so they are
+    // compressed smaller than the profile photo.
+    private val tripPhotoCompressor: PhotoCompressor =
+        JpegPhotoCompressor(maxDimension = 900, jpegQuality = 75)
 ) : AppDataRepository {
 
     override val currentUserId: String?
@@ -505,6 +519,77 @@ class FirebaseAppDataRepository(
         return File(avatarDir(), "$id-$crc.jpg")
     }
 
+    // --- Trip photos (Fase 4: blobs in the trip document, no Cloud Storage) ---
+
+    override suspend fun setTripPhoto(tripId: String, photoId: String, localUri: String): String {
+        val bytes = tripPhotoCompressor.compress(localUri)
+        val ref = trips.document(tripId)
+        db.runTransaction<Unit> { txn ->
+            // Read-modify-write of photo_blobs: the new photo joins the
+            // ones already stored and the merge keeps every other field.
+            // It also works for a trip document that does not exist
+            // yet, whose creation is saved right after its photos.
+            val blobs = photoBlobsOf(txn.get(ref).data ?: emptyMap())
+            txn.set(
+                ref,
+                mapOf("photo_blobs" to blobs + (photoId to Blob.fromBytes(bytes))),
+                SetOptions.merge()
+            )
+        }.await()
+        // The copy this device displays; every other device builds its
+        // own from the blob when it reads the trip.
+        return withContext(Dispatchers.IO) { materializeTripPhoto(tripId, photoId, bytes) }
+    }
+
+    /**
+     * Writes the local copy of one trip photo that Coil loads and
+     * returns its `file://` URL. Firestore keeps only the bytes; this
+     * file is this device's materialisation of them. A photo id is
+     * never reused for other bytes, so the name needs no content hash.
+     */
+    private fun materializeTripPhoto(tripId: String, photoId: String, bytes: ByteArray): String {
+        val file = tripPhotoFile(tripId, photoId)
+        runCatching {
+            if (!file.exists()) {
+                file.parentFile?.mkdirs()
+                file.writeBytes(bytes)
+            }
+        }
+        // A lost or unwritten file degrades to an empty URL (the photo
+        // does not load), never to a crash.
+        return Uri.fromFile(file).toString()
+    }
+
+    /**
+     * URL under which photo [photoId] of [tripId] is displayed on this
+     * device: the local copy of its blob, written the first time this
+     * device reads it (every later read is just a stat). Null when the
+     * document has no blob for that photo, so the caller falls back to
+     * the stored `url` (legacy and preview photos).
+     */
+    private fun tripPhotoUrlOf(tripId: String, photoId: String, blobs: Map<String, Any?>): String? {
+        val blob = blobs[photoId] as? Blob ?: return null
+        val file = tripPhotoFile(tripId, photoId)
+        if (!file.exists()) {
+            runCatching {
+                file.parentFile?.mkdirs()
+                file.writeBytes(blob.toBytes())
+            }
+        }
+        return Uri.fromFile(file).toString()
+    }
+
+    /** Raw `photo_blobs` map of a trip document (photo id -> Blob). */
+    @Suppress("UNCHECKED_CAST")
+    private fun photoBlobsOf(data: Map<String, Any?>): Map<String, Any?> =
+        data["photo_blobs"] as? Map<String, Any?> ?: emptyMap()
+
+    private fun tripPhotoFile(tripId: String, photoId: String): File =
+        File(
+            File(FirebaseApp.getInstance().applicationContext.cacheDir, "trip-photos"),
+            "$tripId-$photoId.jpg"
+        )
+
     /**
      * The transaction reads **all** the documents first (Firestore
      * requires every read to happen before the first write), applies
@@ -532,17 +617,31 @@ class FirebaseAppDataRepository(
 
     override suspend fun updateTrip(id: String, transform: (Trip) -> Trip) {
         db.runTransaction<Trip> { txn ->
-            val doc = txn.get(trips.document(id))
+            val ref = trips.document(id)
+            val doc = txn.get(ref)
             val current = doc.data?.let { tripOf(id, it) }
                 ?: throw IllegalStateException("Trip $id does not exist")
             val updated = transform(current)
-            txn.set(trips.document(id), tripToMap(updated), SetOptions.merge())
+            txn.set(ref, tripToMap(updated), SetOptions.merge())
+            // The bytes of a photo deleted from every stop would stay in
+            // the document forever: drop the blobs no photo points at.
+            val kept = updated.places.flatMap { it.photos }.map { it.id }.toSet()
+            val blobs = photoBlobsOf(doc.data ?: emptyMap())
+            if (blobs.keys.any { it !in kept }) {
+                txn.set(
+                    ref,
+                    mapOf("photo_blobs" to blobs.filterKeys { it in kept }),
+                    SetOptions.merge()
+                )
+            }
             updated
         }.await()
     }
 
     override suspend fun saveTrip(trip: Trip) {
-        trips.document(trip.id).set(tripToMap(trip)).await()
+        // merge: the photo blobs of a new trip are stored before its
+        // document, and a plain set would wipe them out.
+        trips.document(trip.id).set(tripToMap(trip), SetOptions.merge()).await()
     }
 
     override suspend fun deleteTrip(tripId: String) {
@@ -566,14 +665,15 @@ class FirebaseAppDataRepository(
         )
     }
 
-    private fun placeOf(value: Any?): TripPlace? {
+    private fun placeOf(value: Any?, tripId: String, blobs: Map<String, Any?>): TripPlace? {
         val place = value as? Map<String, Any?> ?: return null
         val name = place["name"] as? String ?: return null
         return TripPlace(
             name = name,
             date = place["date"] as? String ?: "",
             description = place["description"] as? String ?: "",
-            photos = (place["photos"] as? List<*>)?.mapNotNull { photoOf(it) } ?: emptyList(),
+            photos = (place["photos"] as? List<*>)?.mapNotNull { photoOf(it, tripId, blobs) }
+                ?: emptyList(),
             latitude = (place["latitude"] as? Number)?.toDouble(),
             longitude = (place["longitude"] as? Number)?.toDouble(),
             kind = (place["kind"] as? String)
@@ -583,12 +683,15 @@ class FirebaseAppDataRepository(
         )
     }
 
-    private fun photoOf(value: Any?): TripPhoto? {
+    private fun photoOf(value: Any?, tripId: String, blobs: Map<String, Any?>): TripPhoto? {
         val photo = value as? Map<String, Any?> ?: return null
         val id = photo["id"] as? String ?: return null
         return TripPhoto(
             id = id,
-            url = photo["url"] as? String ?: "",
+            // The blob is the photo itself: its local copy wins over the
+            // stored url, which only holds what is shared over http
+            // (legacy and preview photos).
+            url = tripPhotoUrlOf(tripId, id, blobs) ?: photo["url"] as? String ?: "",
             description = photo["description"] as? String ?: ""
         )
     }
@@ -604,10 +707,12 @@ class FirebaseAppDataRepository(
     private fun tripOf(id: String, data: Map<String, Any?>): Trip? {
         val name = data["name"] as? String ?: return null
         val authorId = data["author_id"] as? String ?: return null
+        val blobs = photoBlobsOf(data)
         return Trip(
             id = id,
             name = name,
-            places = (data["places"] as? List<*>)?.mapNotNull { placeOf(it) } ?: emptyList(),
+            places = (data["places"] as? List<*>)?.mapNotNull { placeOf(it, id, blobs) }
+                ?: emptyList(),
             authorId = authorId,
             createdAt = (data["created_at"] as? Timestamp)?.toDate()?.time ?: 0L,
             pinColorHex = data["pin_color"] as? String ?: "#DB6637",
@@ -656,7 +761,10 @@ class FirebaseAppDataRepository(
 
     private fun photoToMap(photo: TripPhoto): Map<String, Any?> = mapOf(
         "id" to photo.id,
-        "url" to photo.url,
+        // A file:// URL is this device's local copy of the photo_blobs
+        // entry and a content:// URI is a dead picker pointer: only
+        // real http(s) URLs (legacy and preview photos) are stored.
+        "url" to photo.url.takeIf { it.startsWith("http") },
         "description" to photo.description
     )
 }

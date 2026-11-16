@@ -13,9 +13,9 @@ import kotlin.math.roundToInt
 /**
  * Turns a photo picked by the user (a local `content://` URI) into JPEG
  * bytes. Every backend needs the same bytes before it can store them:
- * Firebase Storage uploads them (trip photos) and Firestore keeps them
- * as a blob inside the user document (profile photo, Fase 4: the
- * project does not use Cloud Storage).
+ * Firestore keeps them as a **blob inside the document** (the profile
+ * photo in the user document, the trip photos in the trip document;
+ * Fase 4: the project does not use Cloud Storage).
  */
 fun interface PhotoCompressor {
     /** JPEG bytes of the photo at [localUri], ready to be stored. */
@@ -26,10 +26,17 @@ fun interface PhotoCompressor {
  * [PhotoCompressor] of PLAN.md section 7.1: the photo is decoded in two
  * passes so a 12 MP picture never needs 48 MB of memory (first the size
  * without the pixels, then the pixels at 1/2^n), downscaled to at most
- * [MAX_DIMENSION] px on its longest side and re-encoded as JPEG at
- * [JPEG_QUALITY]%, all on a background thread.
+ * [maxDimension] px on its longest side and re-encoded as JPEG at
+ * [jpegQuality]%, all on a background thread.
+ *
+ * The defaults are the profile photo; trip photos pass a smaller
+ * profile because several of them share one Firestore document, which
+ * is limited to 1 MiB.
  */
-class JpegPhotoCompressor : PhotoCompressor {
+class JpegPhotoCompressor(
+    private val maxDimension: Int = MAX_DIMENSION,
+    private val jpegQuality: Int = JPEG_QUALITY
+) : PhotoCompressor {
 
     override suspend fun compress(localUri: String): ByteArray =
         withContext(Dispatchers.IO) {
@@ -48,14 +55,14 @@ class JpegPhotoCompressor : PhotoCompressor {
             // of memory; the result stays below 2 * MAX_DIMENSION.
             var sample = 1
             val longest = maxOf(bounds.outWidth, bounds.outHeight)
-            while (longest / (sample * 2) >= MAX_DIMENSION) sample *= 2
+            while (longest / (sample * 2) >= maxDimension) sample *= 2
             val options = BitmapFactory.Options().apply { inSampleSize = sample }
             val second = resolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
             val bitmap = second.use { BitmapFactory.decodeStream(it, null, options) }
                 ?: throw IOException("Cannot decode $uri")
 
-            // Exact downscale to the limit, then JPEG at 80%.
-            val scale = MAX_DIMENSION.toFloat() / maxOf(bitmap.width, bitmap.height)
+            // Exact downscale to the limit, then JPEG at the quality.
+            val scale = maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height)
             val scaled = if (scale < 1f) {
                 Bitmap.createScaledBitmap(
                     bitmap,
@@ -68,7 +75,7 @@ class JpegPhotoCompressor : PhotoCompressor {
             }
             try {
                 val out = ByteArrayOutputStream()
-                scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                scaled.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
                 out.toByteArray()
             } finally {
                 if (scaled !== bitmap) bitmap.recycle()

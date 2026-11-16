@@ -231,6 +231,17 @@ class FakeAppDataRepository(
         users.update { list -> list.map { if (it.id == id) updated else it } }
     }
 
+    /** Photos stored as blobs: `tripId/photoId` -> picked URI, in order. */
+    val tripPhotos = linkedMapOf<String, String>()
+
+    override suspend fun setTripPhoto(tripId: String, photoId: String, localUri: String): String {
+        if (failWrites) throw IOException("network unreachable")
+        tripPhotos["$tripId/$photoId"] = localUri
+        // Like the real repository: the blob lives in the trip document
+        // and the returned URL is this device's local copy of it.
+        return "file:///fake/trips/$tripId/$photoId.jpg"
+    }
+
     override suspend fun updateTrip(id: String, transform: (Trip) -> Trip) {
         if (failWrites) throw IOException("network unreachable")
         val stored = trips.value.find { it.id == id }

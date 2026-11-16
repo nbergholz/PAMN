@@ -86,9 +86,13 @@ trips/{tripId}
       longitude: double?       (nullable)
       kind: string             ("LOCALITY" | "REGION" | "COUNTRY")
       bounds: map?             (south/west/north/east; only for regions/countries)
-      photos: [ { id: string, url: string, description: string } ]   // url = string; bytes later in Firebase Storage
+      photos: [ { id: string, url: string, description: string } ]   // url = http(s) only; the bytes live in photo_blobs
     }
 ]
+- photo_blobs: map?             (photo id -> blob; the JPEG bytes of the trip photos, Fase 4 -
+                                Cloud Storage is not used. Each device materialises its local
+                                file:// copy for Coil and never writes that copy back, so the
+                                blobs stay the source of truth)
 ```
 
 ### Why `places` is an array instead of a subcollection
@@ -98,12 +102,15 @@ a whole trip in a single document (1 read instead of trip + N stops).
 
 ### Photos
 
-`photos[].url` is the download URL of the copy stored in **Firebase Storage**
-(`photos/{uid}/{uuid}.jpg`). Before uploading, the app compresses the picked photo on
-`Dispatchers.IO` (PLAN.md 7.1: longest side ≤ 1080 px, JPEG at 80%) and only then writes the URL
-to Firestore, so a local `content://` picker URI — which dies when the phone restarts and is
-unreadable on other devices — never reaches the database. Sample data and previews still point at
-external URLs (picsum).
+The bytes of a trip photo are a **blob inside the trip document** (`photo_blobs[photoId]`), the same
+way as the profile photo: the project does not enable Cloud Storage, so there is no upload service
+to pay for. Before storing, the app compresses the picked photo on `Dispatchers.IO` (PLAN.md 7.1,
+longest side ≤ 900 px, JPEG at 75% — several photos share one 1 MiB document) and only then writes
+the blob, so a local `content://` picker URI — which dies when the phone restarts and is unreadable
+on other devices — never reaches the database. `photos[].url` therefore only holds real `http(s)`
+URLs (sample data and previews still point at picsum); on every read each device materialises its
+own `file://` copy of the blob under `cacheDir/trip-photos/` for Coil. The blobs of a photo deleted
+from every stop are dropped in the same transaction that saves the edit.
 
 ## Server-side queries, pagination and indexes (points 7, 14 and 17)
 
@@ -156,13 +163,14 @@ range on one field.
 
 ## Current limitations
 
-- Firestore and Storage rules are open for now (decision pending before release).
-- The profile photo is a **blob inside the user document** (`avatar_photo`), not a Cloud Storage
-  object: the project does not enable Storage, so the photo travels with the document. The JPEG is
-  compressed to 1080 px / 80% (PLAN section 7.1) to stay far below the 1 MiB per-document limit.
-- Trip photos still go to Firebase Storage, which is not enabled: their upload fails and the photo
-  is dropped with the global warning. Photos added earlier still hold local picker URIs; add them
-  again once Storage is connected to get a cloud copy.
+- Firestore rules are open for now (decision pending before release).
+- The profile photo is a **blob inside the user document** (`avatar_photo`) and the trip photos are
+  **blobs inside their trip document** (`photo_blobs`): the project does not enable Cloud Storage,
+  so the photos travel with their document. The JPEGs are compressed to 1080 px / 80% (profile) and
+  900 px / 75% (trips, several of them share one document) to stay far below the 1 MiB
+  per-document limit — a trip with many photos could still reach it someday.
+- Photos added before this change still hold local picker URIs (`content://`) that no longer open:
+  add them again to get a blob copy.
 - EXIF rotation is not applied to uploaded photos yet, so some camera shots may appear sideways.
 - The server-side searches (people and trips) are **case-sensitive prefix** queries: Firestore
   compares the stored value byte by byte, so "nic" finds "nicolas" but "NIC" finds nothing. Only
