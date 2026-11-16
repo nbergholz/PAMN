@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -108,6 +110,14 @@ fun ProfileScreen(
     var listToShow by rememberSaveable { mutableStateOf("") }
     var showRequests by rememberSaveable { mutableStateOf(false) }
     var showPhoto by rememberSaveable { mutableStateOf(false) }
+
+    // Height budget for the lists of the two dialogs below: they laid
+    // every user out in a fixed Column, so a long list was cut off with
+    // no way to scroll it (Fase 4, point 40). Half the window (capped)
+    // keeps the title and the Close button on screen even in landscape.
+    // Read here, outside the dialog, so it is the activity's own
+    // configuration and never a stale one.
+    val dialogListMax = minOf(LocalConfiguration.current.screenHeightDp.dp * 0.48f, 400.dp)
 
     // The dialog hides itself when the last request is handled, but
     // showRequests would stay true behind it: a request arriving later
@@ -334,8 +344,13 @@ fun ProfileScreen(
             onDismissRequest = { showRequests = false },
             title = { Text("Follow requests") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    pendingRequests.forEach { requester ->
+                // Scrollable: with many requests the fixed Column ran
+                // past the bottom of the dialog (Fase 4, point 40).
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = dialogListMax),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(pendingRequests, key = { it.id }) { requester ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Avatar(username = requester.username, size = 36.dp, photoUrl = requester.avatarUrl)
@@ -378,16 +393,18 @@ fun ProfileScreen(
             onDismissRequest = { listToShow = "" },
             title = { Text(title) },
             text = {
-                Column {
-                    if (list.isEmpty()) {
-                        Text(
-                            text = if (isFollowers) "No followers yet"
-                            else "Not following anyone yet",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        list.forEach { person ->
+                if (list.isEmpty()) {
+                    Text(
+                        text = if (isFollowers) "No followers yet"
+                        else "Not following anyone yet",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    // Scrollable: a long list of followers or following
+                    // used to be cut off at the dialog edge (point 40).
+                    LazyColumn(modifier = Modifier.heightIn(max = dialogListMax)) {
+                        items(list, key = { it.id }) { person ->
                             UserRow(
                                 user = person,
                                 onClick = {
