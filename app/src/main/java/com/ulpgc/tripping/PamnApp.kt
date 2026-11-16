@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavType
@@ -38,6 +39,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.ErrorState
 import com.ulpgc.tripping.ui.components.LoadingState
 import com.ulpgc.tripping.ui.screens.AddEntryScreen
@@ -235,7 +237,14 @@ fun PamnApp(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (!isAuthScreen) {
-                PamnBottomBar(selectedRoute = selectedTabRoute) { route ->
+                // Your own photo for the Profile tab of the bar, the same
+                // one the feed and the profile header show (point 8).
+                val me = state.users.find { it.id == state.currentUserId }
+                PamnBottomBar(
+                    selectedRoute = selectedTabRoute,
+                    profileUsername = me?.username,
+                    profilePhotoUrl = me?.avatarUrl
+                ) { route ->
                     // Opening the Friends tab from another screen starts the
                     // tab over: the previous search is dropped so the tab
                     // shows the feed again instead of stale results.
@@ -657,6 +666,8 @@ fun PamnApp(
 @Composable
 private fun PamnBottomBar(
     selectedRoute: String?,
+    profileUsername: String?,
+    profilePhotoUrl: String?,
     onNavigate: (String) -> Unit
 ) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
@@ -665,10 +676,22 @@ private fun PamnBottomBar(
                 selected = selectedRoute == tab.route,
                 onClick = { onNavigate(tab.route) },
                 icon = {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = tab.contentDescription
-                    )
+                    // The Profile tab shows your circular photo instead of
+                    // the generic person icon (point 8); the Avatar falls
+                    // back to your initial while the photo loads or when
+                    // there is none yet.
+                    if (tab.route == Routes.PROFILE && profileUsername != null) {
+                        Avatar(
+                            username = profileUsername,
+                            size = 24.dp,
+                            photoUrl = profilePhotoUrl
+                        )
+                    } else {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.contentDescription
+                        )
+                    }
                 },
                 label = { Text(tab.label) },
                 colors = NavigationBarItemDefaults.colors(
