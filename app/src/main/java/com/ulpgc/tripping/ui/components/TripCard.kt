@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -116,7 +117,13 @@ fun TripCard(
         }
 
         Column(
-            modifier = Modifier.fillMaxWidth(0.82f),
+            // Capped so the bubble (and the photo strip inside it) does
+            // not stretch edge to edge on tablets (Fase 3, point 47).
+            // The cap sits outside the fraction, so on phones — where
+            // the screen is narrower than 480dp — nothing changes.
+            modifier = Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth(0.82f),
             horizontalAlignment = if (isOwnTrip) Alignment.End else Alignment.Start
         ) {
             // Sender line above the bubble, like in a chat. The name

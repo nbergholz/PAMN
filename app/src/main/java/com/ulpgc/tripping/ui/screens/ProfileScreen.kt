@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -219,23 +220,33 @@ fun ProfileScreen(
                 if (isContentLocked) {
                     PrivateProfileNotice()
                 } else {
+                    // The stats sit in a centered block with a maximum
+                    // width: on a tablet they used to spread across the
+                    // whole screen (Fase 3, point 47). On phones the
+                    // block is the full width, exactly as before.
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        StatItem(count = postCount, label = "posts")
-                        StatItem(
-                            count = followers.size,
-                            label = "followers",
-                            onClick = { listToShow = "followers" }
-                        )
-                        StatItem(
-                            count = following.size,
-                            label = "following",
-                            onClick = { listToShow = "following" }
-                        )
+                        Row(
+                            modifier = Modifier
+                                .widthIn(max = 480.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            StatItem(count = postCount, label = "posts")
+                            StatItem(
+                                count = followers.size,
+                                label = "followers",
+                                onClick = { listToShow = "followers" }
+                            )
+                            StatItem(
+                                count = following.size,
+                                label = "following",
+                                onClick = { listToShow = "following" }
+                            )
+                        }
                     }
                 }
             }
