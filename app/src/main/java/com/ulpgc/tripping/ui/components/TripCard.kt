@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -118,13 +119,19 @@ fun TripCard(
             modifier = Modifier.fillMaxWidth(0.82f),
             horizontalAlignment = if (isOwnTrip) Alignment.End else Alignment.Start
         ) {
-            // Sender line above the bubble, like in a chat.
+            // Sender line above the bubble, like in a chat. The name
+            // yields the leftover width (fill = false keeps its normal
+            // size) so the hour is never pushed out by a long username
+            // or a large system font (point 46).
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = author?.username ?: "unknown",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 // The hour is blank for documents without a creation
                 // date (point 38): nothing is shown instead of a
@@ -190,12 +197,16 @@ fun TripCard(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.width(4.dp))
+                        // Weighted so the start date on the right never
+                        // gets pushed out of the bubble (point 46).
                         Text(
                             text = trip.placesLabel,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(modifier = Modifier.weight(1f))
                         Text(
                             text = trip.startDate,
                             style = MaterialTheme.typography.bodySmall,

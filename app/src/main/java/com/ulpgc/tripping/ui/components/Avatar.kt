@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -22,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -50,6 +50,7 @@ fun Avatar(
     photoUrl: String? = null
 ) {
     val background = avatarColors[(username.sumOf { it.code } % avatarColors.size)]
+    val fontScale = LocalDensity.current.fontScale
     Box(
         modifier = modifier
             .size(size)
@@ -61,8 +62,11 @@ fun Avatar(
             text = username.take(1).uppercase(),
             color = Color.White,
             fontWeight = FontWeight.Bold,
-            fontSize = (size.value / 2.3f).sp,
-            style = MaterialTheme.typography.titleMedium
+            // The circle is a fixed size, so the letter must not grow
+            // with the system font scale: dividing the sp by the scale
+            // keeps it fitting inside at 200% too (Fase 3, point 46).
+            fontSize = ((size.value / 2.3f) / fontScale).sp,
+            maxLines = 1
         )
         if (photoUrl != null) {
             AsyncImage(
