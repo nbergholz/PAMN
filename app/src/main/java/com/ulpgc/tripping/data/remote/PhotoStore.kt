@@ -48,10 +48,12 @@ class FirebasePhotoStore : PhotoStore {
     private fun compressed(uri: Uri): ByteArray {
         val resolver = FirebaseApp.getInstance().applicationContext.contentResolver
 
-        // First pass: the size, without decoding the pixels.
+        // First pass: the size, without decoding the pixels. The bounds
+        // decode always returns null (inJustDecodeBounds), so only the
+        // stream itself is checked here, not the decode result.
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: throw IOException("Cannot open $uri")
+        val first = resolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
+        first.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Not an image: $uri")
 
         // Second pass: decode at 1/2^n so a 12 MP photo never needs 48 MB
@@ -60,9 +62,9 @@ class FirebasePhotoStore : PhotoStore {
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
         while (longest / (sample * 2) >= MAX_DIMENSION) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bitmap =
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                ?: throw IOException("Cannot decode $uri")
+        val second = resolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
+        val bitmap = second.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IOException("Cannot decode $uri")
 
         // Exact downscale to the limit, then JPEG at 80%.
         val scale = MAX_DIMENSION.toFloat() / maxOf(bitmap.width, bitmap.height)
