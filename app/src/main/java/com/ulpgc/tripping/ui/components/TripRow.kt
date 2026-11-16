@@ -66,16 +66,23 @@ fun TripRow(
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                // Weighted with an ellipsis: at a large font scale the
-                // text used to take the whole row and push the thumb and
-                // the edit pencil out of it (point 46).
+                // The place name yields the leftover width (fill = false
+                // keeps the normal one-line layout) and truncates first,
+                // so at a large font scale the date keeps its tail and
+                // the thumb and the edit pencil stay in the row (point 46).
                 Text(
-                    text = "${trip.placesLabel} · ${trip.startDate}",
+                    text = trip.placesLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    text = " · ${trip.startDate}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
         }
