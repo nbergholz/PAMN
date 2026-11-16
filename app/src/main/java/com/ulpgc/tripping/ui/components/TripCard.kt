@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -42,6 +43,8 @@ import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.data.model.allPhotos
 import com.ulpgc.tripping.data.model.placesLabel
 import com.ulpgc.tripping.data.model.startDate
+import com.ulpgc.tripping.data.PreviewData
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
  * Rounded photo thumbnail. Shows a warm placeholder background while the
@@ -51,7 +54,8 @@ import com.ulpgc.tripping.data.model.startDate
 fun PhotoThumb(
     photo: TripPhoto,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 10.dp
+    cornerRadius: Dp = 10.dp,
+    contentDescription: String = photo.description.takeIf { it.isNotBlank() } ?: "Trip photo"
 ) {
     Box(
         modifier = modifier
@@ -60,7 +64,7 @@ fun PhotoThumb(
     ) {
         AsyncImage(
             model = photo.url,
-            contentDescription = "Trip photo",
+            contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
@@ -109,7 +113,7 @@ fun TripCard(
     ) {
         if (!isOwnTrip) {
             Avatar(
-                username = author?.username ?: "?",
+                username = author?.username ?: "T",
                 size = 34.dp,
                 photoUrl = author?.avatarUrl,
                 modifier = Modifier.clickable(onClick = onAuthorClick)
@@ -133,7 +137,7 @@ fun TripCard(
             // or a large system font (point 46).
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = author?.username ?: "unknown",
+                    text = author?.username ?: "Traveler",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -192,12 +196,13 @@ fun TripCard(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        trip.allPhotos.take(3).forEach { photo ->
+                        trip.allPhotos.take(3).forEachIndexed { index, photo ->
                             PhotoThumb(
                                 photo = photo,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(84.dp)
+                                    .height(84.dp),
+                                contentDescription = "Photo ${index + 1} of ${trip.allPhotos.size} from ${trip.name}"
                             )
                         }
                     }
@@ -235,7 +240,7 @@ fun TripCard(
         if (isOwnTrip) {
             Spacer(modifier = Modifier.width(8.dp))
             Avatar(
-                username = author?.username ?: "?",
+                username = author?.username ?: "T",
                 size = 34.dp,
                 photoUrl = author?.avatarUrl,
                 modifier = Modifier.clickable(onClick = onAuthorClick)
@@ -296,5 +301,30 @@ fun EmptyState(message: String, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun TripCardComponentsPreview() {
+    PAMNTheme {
+        Column {
+            TripCard(
+                trip = PreviewData.trips.first(),
+                author = PreviewData.users.first(),
+                isLiked = true,
+                onLikeClick = {},
+                isOwnTrip = false,
+                onClick = {},
+                onAuthorClick = {}
+            )
+            LikeButton(isLiked = false, count = 3, onClick = {})
+            PhotoThumb(
+                photo = PreviewData.trips.first().allPhotos.first(),
+                modifier = Modifier.size(96.dp),
+                contentDescription = "Preview trip photo"
+            )
+            EmptyState(message = "No trips yet")
+        }
     }
 }

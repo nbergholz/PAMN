@@ -17,7 +17,9 @@ data class User(
     /** Private profiles are only visible to their followers. */
     val isPrivate: Boolean = false,
     /** Users that asked to follow this profile and wait for an answer. */
-    val pendingFollowerRequestIds: List<String> = emptyList()
+    val pendingFollowerRequestIds: List<String> = emptyList(),
+    /** Full name entered at registration, separate from the public username. */
+    val realName: String = ""
 )
 
 /**

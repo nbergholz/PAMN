@@ -443,7 +443,11 @@ fun AddEntryScreen(
             SectionTitle("Photos")
             photos.forEachIndexed { index, photo ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PhotoThumb(photo = photo, modifier = Modifier.size(64.dp))
+                    PhotoThumb(
+                        photo = photo,
+                        modifier = Modifier.size(64.dp),
+                        contentDescription = "Photo ${index + 1} for ${placeName.ifBlank { "this stop" }}"
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
                     // Optional caption of this single photo.
                     OutlinedTextField(

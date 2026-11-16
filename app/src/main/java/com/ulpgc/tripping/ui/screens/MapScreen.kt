@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -189,6 +190,8 @@ fun MapScreen(
             val trip = trips.find { it.id == sheetSelection.tripId }
             // key: every selection starts scrolled to the top.
             key(sheetSelection) {
+                // SCROLL: the selected trip or place details can exceed the
+                // sheet height, especially in landscape or with large text.
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -695,8 +698,12 @@ private fun TripOverviewSheet(
         val photos = trip.allPhotos
         if (photos.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(photos, key = { it.id }) { photo ->
-                    PhotoThumb(photo = photo, modifier = Modifier.size(96.dp))
+                itemsIndexed(photos, key = { _, photo -> photo.id }) { index, photo ->
+                    PhotoThumb(
+                        photo = photo,
+                        modifier = Modifier.size(96.dp),
+                        contentDescription = "Photo ${index + 1} of ${photos.size} from ${trip.name}"
+                    )
                 }
             }
         }
@@ -822,7 +829,11 @@ private fun EntryDetailSheet(
                     photo = photo,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(180.dp)
+                        .height(180.dp),
+                    contentDescription = buildString {
+                        append("Photo at ${place.name}")
+                        photo.description.takeIf { it.isNotBlank() }?.let { append(": $it") }
+                    }
                 )
                 if (photo.description.isNotBlank()) {
                     Text(

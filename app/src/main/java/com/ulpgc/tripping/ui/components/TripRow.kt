@@ -21,11 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.allPhotos
 import com.ulpgc.tripping.data.model.placesLabel
 import com.ulpgc.tripping.data.model.startDate
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
  * Compact trip row for the list of a profile (mockup: name on the left,
@@ -92,7 +95,8 @@ fun TripRow(
             PhotoThumb(
                 photo = thumb,
                 modifier = Modifier.size(56.dp),
-                cornerRadius = 12.dp
+                cornerRadius = 12.dp,
+                contentDescription = "Photo from ${trip.name}"
             )
         }
         // The pencil sits at the far right of the row.
@@ -105,5 +109,13 @@ fun TripRow(
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun TripRowPreview() {
+    PAMNTheme {
+        TripRow(trip = PreviewData.trips.first(), onClick = {}, onEditClick = {})
     }
 }
