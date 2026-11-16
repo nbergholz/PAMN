@@ -29,6 +29,10 @@ private val LightColorScheme = lightColorScheme(
     onSecondaryContainer = Navy,
     tertiary = Amber,
     onTertiary = Navy,
+    // Own-trip bubbles in the feed (point 11): your trips get a tinted
+    // bubble, everyone else's keep the neutral surfaceVariant.
+    tertiaryContainer = OrangeContainer,
+    onTertiaryContainer = OrangeDark,
     background = Cream,
     onBackground = Navy,
     surface = Cream,
@@ -54,6 +58,11 @@ private val DarkColorScheme = darkColorScheme(
     onSecondaryContainer = CreamOnDark,
     tertiary = Amber,
     onTertiary = Navy,
+    // Own-trip bubbles in the feed (point 11): the light peach would
+    // wash out the muted text in the dark theme, so a warm dark tone
+    // keeps it at 5.4:1.
+    tertiaryContainer = OwnTripContainerDark,
+    onTertiaryContainer = CreamOnDark,
     background = NavyBackground,
     onBackground = CreamOnDark,
     surface = NavyBackground,

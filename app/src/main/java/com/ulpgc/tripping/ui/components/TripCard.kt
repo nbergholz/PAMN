@@ -71,8 +71,9 @@ fun PhotoThumb(
  * Trip card for the Explore feed, drawn as a **speech bubble** so the
  * feed reads like a conversation of trips: the avatar of the author sits
  * next to the bubble and your own trips float to the right side, like
- * your own messages in a chat. The corner next to the avatar is pointy,
- * the "tail" of the bubble.
+ * your own messages in a chat. Your own bubbles are also **tinted** so
+ * they are told apart from the rest at a glance (point 11). The corner
+ * next to the avatar is pointy, the "tail" of the bubble.
  *
  * The whole bubble opens the trip detail; only the avatar opens the
  * author's profile.
@@ -160,7 +161,14 @@ fun TripCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = bubbleShape,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    // Your trips get a tinted bubble so they are told
+                    // apart from the rest at a glance; everyone else's
+                    // keep the neutral surface (Fase 4, point 11).
+                    containerColor = if (isOwnTrip) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    }
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {

@@ -44,8 +44,16 @@ val PinPalette = listOf(
     Color(0xFF243A4F)  // navy
 )
 
+// Own-trip bubble of the feed (point 11): a warm dark brown, dark
+// enough that the muted text keeps AA on top of it (5.4:1). The light
+// theme uses the peachy OrangeContainer instead.
+val OwnTripContainerDark = Color(0xFF4A382C)
+
 // Text and lines
-val TextMuted = Color(0xFF5E6C79)       // 4.7:1 on cream (WCAG AA)
+// Darkened from 0xFF5E6C79 so the muted text also passes AA on top of
+// the orange own-trip bubble (4.2:1 -> 4.8:1); on cream it goes from
+// 4.7:1 to 5.3:1 (Fase 4, point 11).
+val TextMuted = Color(0xFF566470)       // 5.3:1 on cream (WCAG AA)
 val OutlineWarm = Color(0xFFD9D1BF)
 
 // Dark theme surfaces (deep navy, keeps the same brand feel)
