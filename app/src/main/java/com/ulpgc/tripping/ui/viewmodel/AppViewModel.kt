@@ -13,13 +13,11 @@ import com.ulpgc.tripping.data.remote.AppDataRepository
 import com.ulpgc.tripping.data.remote.AuthRepository
 import com.ulpgc.tripping.data.remote.FirebaseAppDataRepository
 import com.ulpgc.tripping.data.remote.FirebaseAuthRepository
-import com.ulpgc.tripping.data.remote.FirebasePhotoStore
 import com.ulpgc.tripping.data.remote.NominatimGeocoder
 import com.ulpgc.tripping.data.remote.PlaceGeocoder
 import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.PlaceSearch
 import com.ulpgc.tripping.data.remote.PhotonPlaceSearch
-import com.ulpgc.tripping.data.remote.PhotoStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +45,6 @@ class AppViewModel(
     private val repository: AppDataRepository = FirebaseAppDataRepository(),
     private val geocoder: PlaceGeocoder = NominatimGeocoder(),
     private val placeSearch: PlaceSearch = PhotonPlaceSearch(),
-    private val photoStore: PhotoStore = FirebasePhotoStore(),
     private val authRepository: AuthRepository = FirebaseAuthRepository()
 ) : ViewModel() {
 
@@ -195,52 +192,55 @@ class AppViewModel(
     // --- Photos of trips ---
 
     /**
-     * URL under which a photo can be loaded from any device: http(s)
-     * URLs are already in the cloud, local picker URIs (content://...)
-     * are compressed and uploaded to the photo store first.
+     * Stores the photos of [places] that are not in the cloud yet as
+     * blobs of the trip document and returns the places with the URL to
+     * display. An http(s) URL is already shared and a file:// URL is
+     * this device's copy of a blob already stored, so both are kept as
+     * they are; a photo that cannot be stored is dropped instead of
+     * being kept with a local picker URI (those die when the phone
+     * restarts) and the failure is reported through the global warning.
      */
-    private suspend fun uploadPhoto(url: String): String =
-        if (url.startsWith("http")) url
-        else photoStore.upload(_uiState.value.currentUserId, url)
-
-    /**
-     * Uploads the photos of [places] that are still local picker URIs and
-     * returns the places with their cloud URLs. A photo that cannot be
-     * uploaded is dropped instead of being stored with a local URI (those
-     * die when the phone restarts) and the failure is reported through
-     * the global warning.
-     */
-    private suspend fun uploadPlaces(places: List<TripPlace>): List<TripPlace> {
+    private suspend fun preparePlaces(
+        tripId: String,
+        places: List<TripPlace>
+    ): List<TripPlace> {
         var failed = false
-        val uploaded = places.map { place ->
+        val prepared = places.map { place ->
             place.copy(
                 photos = place.photos.mapNotNull { photo ->
-                    val url = try {
-                        uploadPhoto(photo.url)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        failed = true
-                        null
+                    if (photo.url.startsWith("http") || photo.url.startsWith("file:")) photo
+                    else {
+                        val url = try {
+                            repository.setTripPhoto(tripId, photo.id, photo.url)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            failed = true
+                            null
+                        }
+                        url?.let { photo.copy(url = it) }
                     }
-                    url?.let { photo.copy(url = it) }
                 }
             )
         }
         if (failed) reportWriteError()
-        return uploaded
+        return prepared
     }
 
     /**
      * Attaches a photo picked with the system photo picker to one place of
      * a trip. Each stop of an itinerary keeps its own gallery. The photo
-     * is uploaded first, so only the cloud URL lands in the state and in
-     * Firestore: the local content:// URI dies when the phone restarts.
+     * is stored as a blob of the trip document first, so only its
+     * display URL lands in the state: the local content:// URI dies when
+     * the phone restarts.
      */
     fun addTripPhoto(tripId: String, placeIndex: Int, localUri: String) {
         viewModelScope.launch {
-            val url = try {
-                uploadPhoto(localUri)
+            // The id is chosen first: it is the key of the blob in the
+            // document and of the local copy on every device.
+            val photoId = "up_${System.currentTimeMillis()}"
+            val url = if (localUri.startsWith("http")) localUri else try {
+                repository.setTripPhoto(tripId, photoId, localUri)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -248,7 +248,7 @@ class AppViewModel(
                 reportWriteError()
                 return@launch
             }
-            val photo = TripPhoto(id = "up_${System.currentTimeMillis()}", url = url)
+            val photo = TripPhoto(id = photoId, url = url)
             mutateTrip(tripId) { trip ->
                 trip.copy(
                     places = trip.places.mapIndexed { index, place ->
@@ -266,15 +266,15 @@ class AppViewModel(
     /**
      * Saves the edited content of a trip from the edit screen: name and
      * the whole list of stops (places with their photos and captions).
-     * Draft photos are uploaded before anything is stored, so a local
-     * picker URI never reaches Firestore.
+     * Draft photos are stored as blobs before anything is saved, so a
+     * local picker URI never reaches Firestore.
      */
     fun updateTrip(tripId: String, name: String, places: List<TripPlace>) {
         viewModelScope.launch {
-            val uploaded = uploadPlaces(places)
+            val prepared = preparePlaces(tripId, places)
             // Only the name and the stops are rewritten: the transaction
             // keeps the likes and anything else another device changed.
-            mutateTrip(tripId) { it.copy(name = name, places = uploaded) }
+            mutateTrip(tripId) { it.copy(name = name, places = prepared) }
             // A selected stop that no longer exists falls back to its trip.
             _uiState.update { state ->
                 val selection = state.mapSelection
@@ -282,7 +282,7 @@ class AppViewModel(
                     mapSelection = if (
                         selection is MapSelection.EntrySelected &&
                         selection.tripId == tripId &&
-                        selection.placeIndex >= uploaded.size
+                        selection.placeIndex >= prepared.size
                     ) {
                         MapSelection.TripSelected(tripId)
                     } else {
@@ -388,9 +388,9 @@ class AppViewModel(
     fun createTrip(name: String, pinColorHex: String, firstPlace: TripPlace): String {
         val tripId = "t_${System.currentTimeMillis()}"
         viewModelScope.launch {
-            // The draft's photos are uploaded before the trip is stored,
-            // so a local picker URI never reaches Firestore.
-            val places = uploadPlaces(listOf(firstPlace))
+            // The draft's photos are stored as blobs before the trip is
+            // saved, so a local picker URI never reaches Firestore.
+            val places = preparePlaces(tripId, listOf(firstPlace))
             val trip = Trip(
                 id = tripId,
                 name = name.trim(),
@@ -443,12 +443,12 @@ class AppViewModel(
      */
     fun addPlaceToTrip(tripId: String, place: TripPlace) {
         viewModelScope.launch {
-            // Photos of the draft stop are uploaded before it is stored.
-            val uploaded = uploadPlaces(listOf(place)).first()
+            // Photos of the draft stop are stored as blobs before it is saved.
+            val prepared = preparePlaces(tripId, listOf(place)).first()
             // The creation date is written once and never rewritten:
             // bumping it here would send an old trip to the top of the
             // feed every time a stop is added to it.
-            mutateTrip(tripId) { it.copy(places = it.places + uploaded) }
+            mutateTrip(tripId) { it.copy(places = it.places + prepared) }
             _uiState.update { state ->
                 val trip = state.trips.find { it.id == tripId } ?: return@update state
                 // Select the new pin; the trip stays where it was.
