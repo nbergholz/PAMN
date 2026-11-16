@@ -401,7 +401,9 @@ private fun TripMap(
 
     LaunchedEffect(wantsLocation) {
         if (!wantsLocation) return@LaunchedEffect
-        if (hasLocation) {
+        // Checked again here: the dialog's answer and the granted state can
+        // drift apart when the user picks "Approximate" on Android 12+.
+        if (hasLocationPermission(context)) {
             userLocation = AndroidCurrentLocation(context).current()
                 ?.let { LatLng(it.latitude, it.longitude) }
         }

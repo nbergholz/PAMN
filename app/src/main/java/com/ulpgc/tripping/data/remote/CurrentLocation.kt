@@ -11,6 +11,7 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.ulpgc.tripping.data.model.GeoPoint
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
@@ -35,6 +36,9 @@ fun hasLocationPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     }
 
+/** How long to wait for a first fix before the map opens without it. */
+private const val FIX_TIMEOUT_MS = 8_000L
+
 /**
  * [CurrentLocation] backed by Android's [LocationManager]: the most recent
  * fix the device already knows about, or the first one it can produce when
@@ -42,8 +46,11 @@ fun hasLocationPermission(context: Context): Boolean =
  */
 class AndroidCurrentLocation(private val context: Context) : CurrentLocation {
 
+    override suspend fun current(): GeoPoint? =
+        withTimeoutOrNull(FIX_TIMEOUT_MS) { readFix() }
+
     @Suppress("MissingPermission", "DEPRECATION")
-    override suspend fun current(): GeoPoint? {
+    private suspend fun readFix(): GeoPoint? {
         val locationManager =
             context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
 
@@ -54,10 +61,13 @@ class AndroidCurrentLocation(private val context: Context) : CurrentLocation {
             .maxByOrNull { it.time }
         if (known != null) return known.toGeoPoint()
 
-        // No fix stored yet, so wait for the first one of the best provider.
-        val provider = locationManager.allProviders.firstOrNull {
+        // No fix stored yet: listen on *every* enabled provider at once and
+        // take the first answer, so a GPS waiting for satellites never holds
+        // up the network provider (which is the one emulators fill in).
+        val enabled = locationManager.allProviders.filter {
             runCatching { locationManager.isProviderEnabled(it) }.getOrDefault(false)
-        } ?: return null
+        }
+        if (enabled.isEmpty()) return null
 
         return suspendCancellableCoroutine { continuation ->
             fun finish(fix: GeoPoint?) {
@@ -70,19 +80,23 @@ class AndroidCurrentLocation(private val context: Context) : CurrentLocation {
                     finish(location.toGeoPoint())
                 }
 
-                override fun onProviderDisabled(provider: String) {
-                    runCatching { locationManager.removeUpdates(this) }
-                    finish(null)
-                }
-
-                // Abstract before API 30, so it has to be implemented.
+                // Abstract before API 30, so all of them have to be there.
                 @Deprecated("Deprecated in Java")
                 override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+
+                override fun onProviderEnabled(provider: String) = Unit
+
+                // The other providers may still answer, so nothing is
+                // finished here: the timeout does that if none does.
+                override fun onProviderDisabled(provider: String) = Unit
             }
 
-            runCatching {
-                locationManager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-            }.onFailure { finish(null) }
+            val started = enabled.map { provider ->
+                runCatching {
+                    locationManager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+                }.isSuccess
+            }
+            if (started.none()) finish(null)
 
             continuation.invokeOnCancellation {
                 runCatching { locationManager.removeUpdates(listener) }
