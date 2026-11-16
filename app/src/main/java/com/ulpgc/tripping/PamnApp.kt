@@ -192,7 +192,15 @@ fun PamnApp(
     // navigation in exactly one place.
     LaunchedEffect(authState.isLoggedIn) {
         if (authState.isLoggedIn) {
-            viewModel.load()
+            // A rotation recreates the Activity (and this effect) but the
+            // ViewModel keeps the session in memory. Reloading then would
+            // wipe the state, flash the loading screen over the open
+            // screen and close any dialog (e.g. the followers list, point
+            // 40). Only a session without data — first start or right
+            // after signing in — loads; a failed load keeps its error
+            // screen, which offers its own Retry.
+            val sessionLoaded = state.users.isNotEmpty() || state.loadError
+            if (!sessionLoaded) viewModel.load()
             if (isAuthScreen) {
                 navController.navigate(Routes.MAP) {
                     popUpTo(Routes.AUTH) { inclusive = true }
