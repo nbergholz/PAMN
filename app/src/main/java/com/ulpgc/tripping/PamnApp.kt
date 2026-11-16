@@ -459,6 +459,14 @@ fun PamnApp(
                 // Derived from the collected state on purpose: this is what
                 // makes Follow / Unfollow and the private lock re-compose.
                 val user = state.users.find { it.id == userId }
+                // The shared profile route can also be reached from an old
+                // back stack or a direct user/{id} link. Never show the
+                // visitor version (with its inert Follow button) for yourself.
+                LaunchedEffect(user?.id, state.currentUserId) {
+                    if (user != null && user.id == state.currentUserId) {
+                        navController.navigateToProfile(user.id, state.currentUserId)
+                    }
+                }
                 when {
                     state.isLoading -> LoadingState()
                     state.loadError -> ErrorState(
@@ -481,6 +489,7 @@ fun PamnApp(
                         message = "This profile doesn't exist anymore. It may have been deleted.",
                         onBack = { navController.popBackStack() }
                     )
+                    user.id == state.currentUserId -> LoadingState()
                     else -> ProfileScreen(
                         user = user,
                         trips = viewModel.tripsOf(user.id),
