@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- El mapa (MapLibre) comprueba la conexión antes de descargar los tiles -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Ubicación actual: el mapa se abre donde está el usuario (Fase 3, punto 1) -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Versión aproximada en Android 12+, si el usuario la elige en el diálogo -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
         android:allowBackup="true"

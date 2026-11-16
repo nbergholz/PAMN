@@ -69,6 +69,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -79,6 +81,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -226,7 +229,8 @@ fun AddEntryScreen(
     // wipe every photo already selected (point 25).
     var photos by rememberSaveable { mutableStateOf(emptyList<TripPhoto>()) }
 
-    var showLocationPicker by remember { mutableStateOf(false) }
+    // Saveable: rotating the device must not close the picker (Fase 3).
+    var showLocationPicker by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     // Suggests a name for a spot picked on the map (reverse geocoding).
@@ -654,11 +658,12 @@ private fun LocationPickerDialog(
     onConfirm: (PickedLocation) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
+    // Saveable so the search and the selection survive a rotation.
+    var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<PlaceResult>()) }
     var isSearching by remember { mutableStateOf(false) }
     // Last chosen result: names a town, or stands for a whole area.
-    var chosen by remember { mutableStateOf<PlaceResult?>(null) }
+    var chosen by rememberSaveable { mutableStateOf<PlaceResult?>(null) }
     val chosenArea = chosen?.takeIf { it.kind != PlaceKind.LOCALITY }
 
     Dialog(
@@ -670,6 +675,19 @@ private fun LocationPickerDialog(
             val focusManager = LocalFocusManager.current
             val keyboard = LocalSoftwareKeyboardController.current
             val density = LocalDensity.current
+            // Real window height: the fixed sizes below used to overflow it
+            // in landscape (Fase 3, point 45).
+            val windowHeight = LocalConfiguration.current.screenHeightDp.dp
+            // Measured pixel size of the map itself: inside a dialog the
+            // configuration can report a stale orientation, and padding
+            // larger than the viewport makes MapLibre zoom out to the whole
+            // world. This is the size the camera actually works with.
+            var mapSize by remember { mutableStateOf(IntSize.Zero) }
+            // Layout height: the measured map when it is available, else
+            // the configuration (fallback before the first measurement).
+            val dialogHeight = mapSize.height.takeIf { it > 0 }
+                ?.let { with(density) { it.toDp() } }
+                ?: windowHeight
             var map by remember { mutableStateOf<MapLibreMap?>(null) }
             val mapView = rememberTripMapView { readyMap ->
                 if (initialLatitude != null && initialLongitude != null) {
@@ -708,22 +726,36 @@ private fun LocationPickerDialog(
 
             // Moves the map to a chosen result. The short wait lets the
             // keyboard close first. A whole country is framed between the
-            // search bar on top and the buttons at the bottom.
-            LaunchedEffect(chosen) {
+            // search bar on top and the buttons at the bottom. Keyed on the
+            // map too, so a country picked before the style finished
+            // loading is framed as soon as it is ready.
+            LaunchedEffect(chosen, map) {
                 val result = chosen ?: return@LaunchedEffect
                 val readyMap = map ?: return@LaunchedEffect
                 delay(300)
                 val areaBounds = result.bounds?.toLatLngBounds()
                 val update = if (areaBounds != null) {
-                    with(density) {
-                        CameraUpdateFactory.newLatLngBounds(
-                            areaBounds,
-                            24.dp.roundToPx(),
-                            120.dp.roundToPx(),
-                            24.dp.roundToPx(),
-                            200.dp.roundToPx()
-                        )
-                    }
+                    // Insets measured on the real map (Fase 3, point 45):
+                    // together they may never cover more than 60% of it, or
+                    // MapLibre clamps the zoom out and shows the whole world.
+                    val topInset = with(density) { 120.dp.roundToPx() }
+                    val bottomInset = with(density) { 200.dp.roundToPx() }
+                    val sideInset = with(density) { 24.dp.roundToPx() }
+                    // Read here, after the keyboard has closed and the
+                    // window settled, so it is not a stale measurement.
+                    val heightPx = mapSize.height.takeIf { it > 0 }
+                        ?: with(density) { windowHeight.roundToPx() }
+                    val roomPx = (heightPx * 0.6f).toInt()
+                    val overlaysPx = topInset + bottomInset
+                    val scale =
+                        if (overlaysPx > roomPx) roomPx.toFloat() / overlaysPx else 1f
+                    CameraUpdateFactory.newLatLngBounds(
+                        areaBounds,
+                        (sideInset * scale).toInt(),
+                        (topInset * scale).toInt(),
+                        (sideInset * scale).toInt(),
+                        (bottomInset * scale).toInt()
+                    )
                 } else {
                     CameraUpdateFactory.newLatLngZoom(LatLng(result.latitude, result.longitude), 13.0)
                 }
@@ -735,6 +767,7 @@ private fun LocationPickerDialog(
                     factory = { mapView },
                     modifier = Modifier
                         .fillMaxSize()
+                        .onSizeChanged { mapSize = it }
                         .semantics { contentDescription = "Map to choose the location" }
                 )
 
@@ -801,7 +834,7 @@ private fun LocationPickerDialog(
                             )
                         }
                         if (results.isNotEmpty()) {
-                            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                            LazyColumn(modifier = Modifier.heightIn(max = minOf(320.dp, dialogHeight * 0.35f))) {
                                 items(results) { result ->
                                     SearchResultRow(result = result, onClick = { choose(result) })
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)

@@ -1,11 +1,14 @@
 package com.ulpgc.tripping.ui.screens
 
+import android.Manifest
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,12 +61,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ulpgc.tripping.data.PreviewData
@@ -75,6 +81,8 @@ import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.allPhotos
 import com.ulpgc.tripping.data.model.hasLocation
 import com.ulpgc.tripping.data.model.startDate
+import com.ulpgc.tripping.data.remote.AndroidCurrentLocation
+import com.ulpgc.tripping.data.remote.hasLocationPermission
 import com.ulpgc.tripping.ui.components.MapAttribution
 import com.ulpgc.tripping.ui.components.MapZoomControls
 import com.ulpgc.tripping.ui.components.PhotoThumb
@@ -101,6 +109,12 @@ import kotlin.math.max
 /** "28.12350, -15.43630" for spots without a name yet. */
 internal fun formatCoordinates(latitude: Double, longitude: Double): String =
     String.format(Locale.US, "%.5f, %.5f", latitude, longitude)
+
+/**
+ * Zoom the map opens at when the user's position is known: close enough to
+ * recognise the street, far enough to still see the pins of nearby trips.
+ */
+private const val USER_LOCATION_ZOOM = 12.0
 
 /**
  * Main page of the app (PLAN.md 5.3): a world map (MapLibre with
@@ -161,10 +175,15 @@ fun MapScreen(
         }
     }
 
+    // The sheet height is derived from the real window (Fase 3, point 45):
+    // a fixed 280dp sheet covers the whole map in landscape.
+    val windowHeight = LocalConfiguration.current.screenHeightDp.dp
+    val sheetPeekHeight = minOf(280.dp, windowHeight * 0.40f)
+
     BottomSheetScaffold(
         modifier = modifier,
         scaffoldState = scaffoldState,
-        sheetPeekHeight = 280.dp,
+        sheetPeekHeight = sheetPeekHeight,
         sheetContainerColor = MaterialTheme.colorScheme.surfaceVariant,
         sheetContent = {
             val trip = trips.find { it.id == sheetSelection.tripId }
@@ -215,6 +234,7 @@ fun MapScreen(
                 onMapLongPress = onMapLongPress,
                 // Hidden while a sheet is open: it would cover them.
                 showZoomControls = selection is MapSelection.None,
+                sheetPeekHeight = sheetPeekHeight,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -257,6 +277,8 @@ private fun TripMap(
     onMapClick: () -> Unit,
     onMapLongPress: (latitude: Double, longitude: Double) -> Unit,
     showZoomControls: Boolean,
+    /** Height the bottom sheet will take, so the camera keeps clear of it. */
+    sheetPeekHeight: Dp,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -356,19 +378,67 @@ private fun TripMap(
     }
 
     // Camera: once the map is ready it shows the selected stop (e.g. an
-    // entry that was just saved) or else every pin; afterwards selecting a
-    // stop moves onto it. The bottom padding keeps it above the sheet.
+    // entry that was just saved), else the user's own position, else every
+    // pin; afterwards selecting a stop moves onto it. The bottom padding
+    // keeps it above the sheet.
+    //
+    // The user's position needs the runtime location permission, which is
+    // asked for here (Fase 3, point 1). isLocationReady turns true as soon
+    // as there is a position or the request was answered, so the first
+    // framing never waits longer than the permission dialog.
+    var hasLocation by remember { mutableStateOf(hasLocationPermission(context)) }
+    var userLocation by remember { mutableStateOf<LatLng?>(null) }
+    var isLocationReady by remember { mutableStateOf(false) }
+    var wantsLocation by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        // "Approximate" on Android 12+ grants the coarse permission only,
+        // so both of them are checked again instead of trusting the flag.
+        hasLocation = hasLocationPermission(context)
+        wantsLocation = true
+    }
+
+    val isInPreview = LocalInspectionMode.current
+    LaunchedEffect(hasLocation, isInPreview) {
+        when {
+            isInPreview -> isLocationReady = true
+            hasLocation -> wantsLocation = true
+            else -> permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+    }
+
+    LaunchedEffect(wantsLocation) {
+        if (!wantsLocation) return@LaunchedEffect
+        // Checked again here: the dialog's answer and the granted state can
+        // drift apart when the user picks "Approximate" on Android 12+.
+        if (hasLocationPermission(context)) {
+            userLocation = AndroidCurrentLocation(context).current()
+                ?.let { LatLng(it.latitude, it.longitude) }
+        }
+        isLocationReady = true
+    }
+
     val edge = with(density) { 48.dp.roundToPx() }
-    val aboveSheet = with(density) { 300.dp.roundToPx() }
-    LaunchedEffect(map, selection) {
+    // Derived from the real sheet height instead of a fixed 300dp, so the
+    // framing matches it in landscape too (Fase 3, point 45).
+    val aboveSheet = with(density) { (sheetPeekHeight + 20.dp).roundToPx() }
+    LaunchedEffect(map, selection, isLocationReady) {
         val readyMap = map ?: return@LaunchedEffect
         val focused = selection.focusedPlace(trips)
         if (!isCameraPlaced) {
+            // A selected stop wins over the position; otherwise the map waits
+            // for it so it does not open on the middle of the ocean.
+            if (focused == null && !isLocationReady) return@LaunchedEffect
             isCameraPlaced = true
-            if (focused != null) {
-                readyMap.focusOn(focused, animated = false, edge = edge, bottom = aboveSheet)
-            } else {
-                readyMap.showAllPins(trips, edge)
+            val at = userLocation
+            when {
+                focused != null ->
+                    readyMap.focusOn(focused, animated = false, edge = edge, bottom = aboveSheet)
+                at != null ->
+                    readyMap.moveCamera(CameraUpdateFactory.newLatLngZoom(at, USER_LOCATION_ZOOM))
+                else -> readyMap.showAllPins(trips, edge)
             }
         } else if (focused != null) {
             readyMap.focusOn(focused, animated = true, edge = edge, bottom = aboveSheet)

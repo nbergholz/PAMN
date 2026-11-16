@@ -104,6 +104,12 @@ data class GeoBounds(
     val west: Double
 ) : Serializable
 
+/** A point of the planet, in degrees (e.g. the device's own position). */
+data class GeoPoint(
+    val latitude: Double,
+    val longitude: Double
+)
+
 /** True when the place can be drawn as a pin on the map. */
 val TripPlace.hasLocation: Boolean
     get() = latitude != null && longitude != null

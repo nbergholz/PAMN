@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -37,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -107,6 +110,14 @@ fun ProfileScreen(
     var listToShow by rememberSaveable { mutableStateOf("") }
     var showRequests by rememberSaveable { mutableStateOf(false) }
     var showPhoto by rememberSaveable { mutableStateOf(false) }
+
+    // Height budget for the lists of the two dialogs below: they laid
+    // every user out in a fixed Column, so a long list was cut off with
+    // no way to scroll it (Fase 4, point 40). Half the window (capped)
+    // keeps the title and the Close button on screen even in landscape.
+    // Read here, outside the dialog, so it is the activity's own
+    // configuration and never a stale one.
+    val dialogListMax = minOf(LocalConfiguration.current.screenHeightDp.dp * 0.48f, 400.dp)
 
     // The dialog hides itself when the last request is handled, but
     // showRequests would stay true behind it: a request arriving later
@@ -219,23 +230,33 @@ fun ProfileScreen(
                 if (isContentLocked) {
                     PrivateProfileNotice()
                 } else {
+                    // The stats sit in a centered block with a maximum
+                    // width: on a tablet they used to spread across the
+                    // whole screen (Fase 3, point 47). On phones the
+                    // block is the full width, exactly as before.
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        StatItem(count = postCount, label = "posts")
-                        StatItem(
-                            count = followers.size,
-                            label = "followers",
-                            onClick = { listToShow = "followers" }
-                        )
-                        StatItem(
-                            count = following.size,
-                            label = "following",
-                            onClick = { listToShow = "following" }
-                        )
+                        Row(
+                            modifier = Modifier
+                                .widthIn(max = 480.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            StatItem(count = postCount, label = "posts")
+                            StatItem(
+                                count = followers.size,
+                                label = "followers",
+                                onClick = { listToShow = "followers" }
+                            )
+                            StatItem(
+                                count = following.size,
+                                label = "following",
+                                onClick = { listToShow = "following" }
+                            )
+                        }
                     }
                 }
             }
@@ -323,8 +344,13 @@ fun ProfileScreen(
             onDismissRequest = { showRequests = false },
             title = { Text("Follow requests") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    pendingRequests.forEach { requester ->
+                // Scrollable: with many requests the fixed Column ran
+                // past the bottom of the dialog (Fase 4, point 40).
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = dialogListMax),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(pendingRequests, key = { it.id }) { requester ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Avatar(username = requester.username, size = 36.dp, photoUrl = requester.avatarUrl)
@@ -367,16 +393,18 @@ fun ProfileScreen(
             onDismissRequest = { listToShow = "" },
             title = { Text(title) },
             text = {
-                Column {
-                    if (list.isEmpty()) {
-                        Text(
-                            text = if (isFollowers) "No followers yet"
-                            else "Not following anyone yet",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        list.forEach { person ->
+                if (list.isEmpty()) {
+                    Text(
+                        text = if (isFollowers) "No followers yet"
+                        else "Not following anyone yet",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    // Scrollable: a long list of followers or following
+                    // used to be cut off at the dialog edge (point 40).
+                    LazyColumn(modifier = Modifier.heightIn(max = dialogListMax)) {
+                        items(list, key = { it.id }) { person ->
                             UserRow(
                                 user = person,
                                 onClick = {

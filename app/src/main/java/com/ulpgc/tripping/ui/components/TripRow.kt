@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.allPhotos
@@ -65,10 +66,23 @@ fun TripRow(
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.width(4.dp))
+                // The place name yields the leftover width (fill = false
+                // keeps the normal one-line layout) and truncates first,
+                // so at a large font scale the date keeps its tail and
+                // the thumb and the edit pencil stay in the row (point 46).
                 Text(
-                    text = "${trip.placesLabel} · ${trip.startDate}",
+                    text = trip.placesLabel,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    text = " · ${trip.startDate}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
         }
