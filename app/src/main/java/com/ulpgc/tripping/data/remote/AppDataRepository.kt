@@ -48,7 +48,7 @@ private const val TRIPS = "trips"
 private const val IN_QUERY_LIMIT = 30
 
 /**
- * Upper bound of a prefix search (`whereGreaterThanOrEqualTo` …
+ * Upper bound of a prefix search (`whereGreaterThanOrEqualTo` â€¦
  * `whereLessThan`): `\uf8ff` sorts after every practical character, so
  * the range covers every value that starts with the typed prefix.
  */
@@ -535,6 +535,7 @@ class FirebaseAppDataRepository(
                 mapOf("photo_blobs" to blobs + (photoId to Blob.fromBytes(bytes))),
                 SetOptions.merge()
             )
+            Unit
         }.await()
         // The copy this device displays; every other device builds its
         // own from the blob when it reads the trip.
