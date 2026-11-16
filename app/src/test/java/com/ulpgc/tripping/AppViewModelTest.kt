@@ -548,16 +548,19 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `setProfilePhoto saves the URL returned by the photo store`() {
-        val store = PhotoStore { userId, localUri -> "https://photos.test/$userId?from=$localUri" }
-        val vm = AppViewModel(repository = FakeAppDataRepository(), photoStore = store)
+    fun `setProfilePhoto stores the picked photo and shows it in the state`() {
+        val fake = FakeAppDataRepository()
+        val vm = AppViewModel(repository = fake)
         vm.load()
         val me = vm.currentUser()!!
         val othersBefore = vm.uiState.value.users.filter { it.id != me.id }
 
         runBlocking { vm.setProfilePhoto("content://picked/1") }
 
-        assertEquals("https://photos.test/${me.id}?from=content://picked/1", vm.currentUser()!!.avatarUrl)
+        // The repository received the picked URI and the state shows the
+        // URL it returned to display on this device.
+        assertEquals(listOf("content://picked/1"), fake.avatarPhotos)
+        assertEquals("file:///fake/avatars/${me.id}.jpg", vm.currentUser()!!.avatarUrl)
         // Only the logged-in user changes.
         assertEquals(othersBefore, vm.uiState.value.users.filter { it.id != me.id })
     }
@@ -565,7 +568,7 @@ class AppViewModelTest {
     @Test
     fun `removeProfilePhoto goes back to the initial avatar`() {
         runBlocking { viewModel.setProfilePhoto("content://picked/1") }
-        assertEquals("https://photos.test/u_daniela/1", viewModel.currentUser()!!.avatarUrl)
+        assertEquals("file:///fake/avatars/u_daniela.jpg", viewModel.currentUser()!!.avatarUrl)
 
         viewModel.removeProfilePhoto()
 
@@ -573,14 +576,15 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `a profile photo that cannot be uploaded keeps the old one and warns`() {
-        photos.fail = true
-        val before = viewModel.currentUser()!!.avatarUrl
+    fun `a profile photo that cannot be saved keeps the old one and warns`() {
+        val failing = AppViewModel(repository = FakeAppDataRepository(failWrites = true))
+        failing.load()
+        val before = failing.currentUser()!!.avatarUrl
 
-        runBlocking { viewModel.setProfilePhoto("content://picked/2") }
+        runBlocking { failing.setProfilePhoto("content://picked/2") }
 
-        assertEquals(before, viewModel.currentUser()!!.avatarUrl)
-        assertTrue(viewModel.uiState.value.writeError)
+        assertEquals(before, failing.currentUser()!!.avatarUrl)
+        assertTrue(failing.uiState.value.writeError)
     }
 
     @Test

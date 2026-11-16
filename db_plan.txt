@@ -10,7 +10,11 @@ users/{uid}
 - username: string            (login identifier, unique per account)
 - email: string               (mirrors the Firebase Auth email; changed with reauthenticate +
                                updateEmail in Auth first, then written here)
-- avatar_url: string?         (nullable; download URL of the copy in Firebase Storage)
+- avatar_url: string?         (nullable; external photo URL: legacy data and preview fixtures)
+- avatar_photo: blob?         (nullable; the profile photo itself: the JPEG bytes stored inside
+                               the document, Fase 4 - Cloud Storage is not used. Every device
+                               materialises a local file:// copy of these bytes for Coil and never
+                               writes that copy back, so the blob stays the source of truth)
 - is_private: bool            (visibility switch, managed from Settings)
 - follower_ids: [uid]         (profiles that follow this user, accepted)
 - following_ids: [uid]        (profiles this user follows, accepted)
@@ -153,8 +157,12 @@ range on one field.
 ## Current limitations
 
 - Firestore and Storage rules are open for now (decision pending before release).
-- Photos added before Firebase Storage was connected still hold local picker URIs; add them again
-  to get a cloud copy.
+- The profile photo is a **blob inside the user document** (`avatar_photo`), not a Cloud Storage
+  object: the project does not enable Storage, so the photo travels with the document. The JPEG is
+  compressed to 1080 px / 80% (PLAN section 7.1) to stay far below the 1 MiB per-document limit.
+- Trip photos still go to Firebase Storage, which is not enabled: their upload fails and the photo
+  is dropped with the global warning. Photos added earlier still hold local picker URIs; add them
+  again once Storage is connected to get a cloud copy.
 - EXIF rotation is not applied to uploaded photos yet, so some camera shots may appear sideways.
 - The server-side searches (people and trips) are **case-sensitive prefix** queries: Firestore
   compares the stored value byte by byte, so "nic" finds "nicolas" but "NIC" finds nothing. Only

@@ -1,8 +1,11 @@
 package com.ulpgc.tripping.data.remote
 
+import android.net.Uri
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.AggregateSource
+import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -12,7 +15,9 @@ import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.Timestamp
+import java.io.File
 import java.util.Date
+import java.util.zip.CRC32
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.PlaceKind
 import com.ulpgc.tripping.data.model.Trip
@@ -20,12 +25,14 @@ import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.User
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
 /** Name of the users collection in Firestore. */
 private const val USERS = "users"
@@ -149,6 +156,18 @@ interface AppDataRepository {
     suspend fun updateUserBatch(transforms: Map<String, (User) -> User>)
 
     /**
+     * Saves the photo picked at [localUri] as the profile photo of [id]:
+     * the JPEG bytes are stored as a **blob inside the user document**
+     * (Fase 4: the project does not use Cloud Storage) and a local copy
+     * is written for Coil to load. Returns the URL to display on this
+     * device; every other device builds its own copy from the blob.
+     */
+    suspend fun setAvatarPhoto(id: String, localUri: String): String
+
+    /** Removes the profile photo of [id]: the avatar shows the initial again. */
+    suspend fun removeAvatarPhoto(id: String)
+
+    /**
      * Same for one trip document: likes, edits of the name or stops...
      * Only the fields the change touches are recomputed against the
      * latest copy, so a concurrent like survives an edit from another
@@ -183,7 +202,8 @@ internal fun recoverableUsername(displayName: String?, email: String?): String? 
  */
 class FirebaseAppDataRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val photoCompressor: PhotoCompressor = JpegPhotoCompressor()
 ) : AppDataRepository {
 
     override val currentUserId: String?
@@ -413,6 +433,78 @@ class FirebaseAppDataRepository(
         }.await()
     }
 
+    // --- Profile photo (Fase 4: blob in Firestore, no Cloud Storage) ---
+
+    override suspend fun setAvatarPhoto(id: String, localUri: String): String {
+        val bytes = photoCompressor.compress(localUri)
+        users.document(id).update(
+            // The blob is the source of truth; avatar_url is cleared so a
+            // legacy photo can never shadow the new one.
+            mapOf("avatar_photo" to Blob.fromBytes(bytes), "avatar_url" to null)
+        ).await()
+        return materializeAvatar(id, bytes)
+    }
+
+    override suspend fun removeAvatarPhoto(id: String) {
+        users.document(id).update(
+            mapOf("avatar_photo" to FieldValue.delete(), "avatar_url" to null)
+        ).await()
+        withContext(Dispatchers.IO) { localAvatars(id).forEach { it.delete() } }
+    }
+
+    /**
+     * Writes the local copy of the avatar that Coil loads and returns its
+     * `file://` URL. Firestore keeps only the bytes; this file is this
+     * device's materialisation of them, named with the CRC of the bytes
+     * so a new photo never reuses the file of the previous one.
+     */
+    private suspend fun materializeAvatar(id: String, bytes: ByteArray): String =
+        withContext(Dispatchers.IO) {
+            val file = avatarFile(id, bytes)
+            if (!file.exists()) {
+                file.parentFile?.mkdirs()
+                file.writeBytes(bytes)
+                // One copy per user: drop the files of a previous photo.
+                localAvatars(id).forEach { if (it != file) it.delete() }
+            }
+            Uri.fromFile(file).toString()
+        }
+
+    /**
+     * Photo to display for one user document: the local copy of the
+     * `avatar_photo` blob when there is one, or the plain `avatar_url`
+     * otherwise (legacy and preview photos). The write only happens the
+     * first time this device sees a photo, so every later read is just a
+     * stat against the file system.
+     */
+    private fun avatarUrlOf(id: String, data: Map<String, Any?>): String? {
+        val bytes = (data["avatar_photo"] as? Blob)?.toBytes()
+            ?: return data["avatar_url"] as? String
+        val file = avatarFile(id, bytes)
+        if (!file.exists()) {
+            runCatching {
+                file.parentFile?.mkdirs()
+                file.writeBytes(bytes)
+                localAvatars(id).forEach { if (it != file) it.delete() }
+            }
+        }
+        // A lost or unwritten file degrades to the initial letter, never
+        // to a crash: Coil just cannot load the URL.
+        return Uri.fromFile(file).toString()
+    }
+
+    /** Every local copy of the avatar of [id] on this device. */
+    private fun localAvatars(id: String): List<File> =
+        avatarDir().listFiles()?.filter { it.name.startsWith("$id-") } ?: emptyList()
+
+    private fun avatarDir(): File =
+        File(FirebaseApp.getInstance().applicationContext.cacheDir, "avatars")
+
+    private fun avatarFile(id: String, bytes: ByteArray): File {
+        val crc = CRC32().apply { update(bytes) }.value.toString(16)
+        return File(avatarDir(), "$id-$crc.jpg")
+    }
+
     /**
      * The transaction reads **all** the documents first (Firestore
      * requires every read to happen before the first write), applies
@@ -465,7 +557,7 @@ class FirebaseAppDataRepository(
             id = id,
             username = username,
             email = data["email"] as? String ?: "",
-            avatarUrl = data["avatar_url"] as? String,
+            avatarUrl = avatarUrlOf(id, data),
             isPrivate = data["is_private"] as? Boolean ?: false,
             followerIds = (data["follower_ids"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
             followingIds = (data["following_ids"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
@@ -526,7 +618,9 @@ class FirebaseAppDataRepository(
     private fun userToMap(user: User): Map<String, Any?> = mapOf(
         "username" to user.username,
         "email" to user.email,
-        "avatar_url" to user.avatarUrl,
+        // A file:// avatar is this device's local copy of the avatar_photo
+        // blob, never stored back: only setAvatarPhoto writes the photo.
+        "avatar_url" to user.avatarUrl?.takeIf { !it.startsWith("file:") },
         "is_private" to user.isPrivate,
         "follower_ids" to user.followerIds,
         "following_ids" to user.followingIds,

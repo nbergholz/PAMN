@@ -552,18 +552,22 @@ class AppViewModel(
 
     /**
      * Makes the photo picked at [localUri] the profile photo of the
-     * logged-in user. The [photoStore] saves it first and returns the URL
-     * every other user loads it from.
+     * logged-in user. The [repository] stores it as a blob in the user
+     * document (Fase 4: no Cloud Storage) and returns the URL to display
+     * on this device.
      */
     suspend fun setProfilePhoto(localUri: String) {
         val meId = _uiState.value.currentUserId
         try {
-            val url = photoStore.upload(meId, localUri)
-            updateUser(meId) { it.copy(avatarUrl = url) }
+            val url = repository.setAvatarPhoto(meId, localUri)
+            _uiState.update { s ->
+                s.users.find { it.id == meId }
+                    ?.let { s.replaceUser(it.copy(avatarUrl = url)) } ?: s
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // The upload failed: the avatar keeps its current photo and the
+            // Saving failed: the avatar keeps its current photo and the
             // user is warned instead of thinking the new one was saved.
             reportWriteError()
         }
@@ -571,7 +575,22 @@ class AppViewModel(
 
     /** Removes the profile photo; the avatar shows the initial again. */
     fun removeProfilePhoto() {
-        updateUser(_uiState.value.currentUserId) { it.copy(avatarUrl = null) }
+        val meId = _uiState.value.currentUserId
+        val me = _uiState.value.users.find { it.id == meId } ?: return
+        if (me.avatarUrl == null) return
+        // Optimistic: the initial comes back at once, like every other
+        // edit of the profile, and the old photo returns if the write fails.
+        _uiState.update { s -> s.replaceUser(me.copy(avatarUrl = null)) }
+        viewModelScope.launch {
+            try {
+                repository.removeAvatarPhoto(meId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { s -> s.replaceUser(me) }
+                reportWriteError()
+            }
+        }
     }
 
     /**
