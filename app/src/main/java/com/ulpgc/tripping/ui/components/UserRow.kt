@@ -17,8 +17,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.User
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
  * User row used in the "People" section of the Explore tab and inside
@@ -45,11 +48,18 @@ fun UserRow(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = user.username,
+                text = user.realName.takeIf { it.isNotBlank() } ?: user.username,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            if (user.realName.isNotBlank() && !user.realName.equals(user.username, ignoreCase = true)) {
+                Text(
+                    text = user.username,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
                 text = "${user.followerIds.size} followers",
                 style = MaterialTheme.typography.bodySmall,
@@ -65,5 +75,13 @@ fun UserRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun UserRowPreview() {
+    PAMNTheme {
+        UserRow(user = PreviewData.users.first(), onClick = {})
     }
 }

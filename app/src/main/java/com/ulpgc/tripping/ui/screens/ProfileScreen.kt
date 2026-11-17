@@ -92,7 +92,7 @@ fun ProfileScreen(
     onBack: () -> Unit,
     onUserClick: (String) -> Unit,
     onTripClick: (String) -> Unit,
-    onToggleFollow: () -> Unit,
+    onToggleFollow: (() -> Unit)? = null,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
     postCount: Int = trips.size,
@@ -203,6 +203,13 @@ fun ProfileScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        if (user.realName.isNotBlank() && !user.realName.equals(user.username, ignoreCase = true)) {
+                            Text(
+                                text = user.realName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                         Text(
                             text = user.email,
                             style = MaterialTheme.typography.bodyMedium,
@@ -262,12 +269,12 @@ fun ProfileScreen(
             }
 
             // Follow / unfollow / requested (only on other people's profiles)
-            if (!isOwnProfile) {
+            if (!isOwnProfile && onToggleFollow != null) {
                 item(key = "follow") {
                     Spacer(modifier = Modifier.size(4.dp))
                     when {
                         isFollowing -> OutlinedButton(
-                            onClick = onToggleFollow,
+                            onClick = { onToggleFollow?.invoke() },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
@@ -285,7 +292,7 @@ fun ProfileScreen(
                         }
 
                         else -> Button(
-                            onClick = onToggleFollow,
+                            onClick = { onToggleFollow?.invoke() },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)

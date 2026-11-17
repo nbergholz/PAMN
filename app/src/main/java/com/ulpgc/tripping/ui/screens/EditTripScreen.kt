@@ -374,7 +374,8 @@ private fun EditPlaceCard(
                     PhotoThumb(
                         photo = photo,
                         modifier = Modifier.size(64.dp),
-                        cornerRadius = 10.dp
+                        cornerRadius = 10.dp,
+                        contentDescription = "Photo ${photoIndex + 1} for ${place.name}"
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     // Optional caption of this single photo.

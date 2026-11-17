@@ -128,7 +128,7 @@ fun TripDetailScreen(
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Avatar(username = author?.username ?: "?", size = 40.dp, photoUrl = author?.avatarUrl)
+                    Avatar(username = author?.username ?: "T", size = 40.dp, photoUrl = author?.avatarUrl)
                     Spacer(modifier = Modifier.width(10.dp))
                     // Weighted so a long username shrinks (ellipsis)
                     // instead of pushing the hour and the like button
@@ -138,7 +138,7 @@ fun TripDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         Text(
-                            text = author?.username ?: "unknown",
+                            text = author?.username ?: "Traveler",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -186,6 +186,7 @@ fun TripDetailScreen(
                 item(key = "place_$index") {
                     PlaceSection(
                         place = place,
+                        tripName = trip.name,
                         date = place.date,
                         isOwner = trip.authorId == currentUserId,
                         onAddPhotoClick = {
@@ -211,6 +212,7 @@ fun TripDetailScreen(
 @Composable
 private fun PlaceSection(
     place: TripPlace,
+    tripName: String,
     date: String,
     isOwner: Boolean,
     onAddPhotoClick: () -> Unit,
@@ -267,7 +269,7 @@ private fun PlaceSection(
         }
 
         if (place.photos.isNotEmpty()) {
-            PhotoGallery(photos = place.photos)
+            PhotoGallery(photos = place.photos, placeName = place.name, tripName = tripName)
         } else if (isOwner) {
             Text(
                 text = "No photos here yet. Tap + to add the first one.",
@@ -285,12 +287,14 @@ private fun PlaceSection(
  * shows its own description right below it.
  */
 @Composable
-private fun PhotoGallery(photos: List<TripPhoto>) {
+private fun PhotoGallery(photos: List<TripPhoto>, placeName: String, tripName: String) {
     val pagerState = rememberPagerState(pageCount = { photos.size })
     val scope = rememberCoroutineScope()
 
     Column {
         Box {
+            // SCROLL: swipe this pager to browse a stop's photos; the trip
+            // content around it stays in the vertical list above.
             HorizontalPager(
                 state = pagerState,
                 pageSpacing = 8.dp
@@ -300,7 +304,11 @@ private fun PhotoGallery(photos: List<TripPhoto>) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(230.dp),
-                    cornerRadius = 16.dp
+                    cornerRadius = 16.dp,
+                    contentDescription = buildString {
+                        append("Photo ${page + 1} of ${photos.size} at $placeName on $tripName")
+                        photos[page].description.takeIf { it.isNotBlank() }?.let { append(": $it") }
+                    }
                 )
             }
 

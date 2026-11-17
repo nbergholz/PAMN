@@ -441,7 +441,6 @@ fun PamnApp(
                         onEditTripClick = { tripId ->
                             navController.navigate(Routes.tripEdit(tripId))
                         },
-                        onToggleFollow = {},
                         onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                         pendingRequests = viewModel.pendingRequestsForMe(),
                         onAcceptRequest = viewModel::acceptFollowRequest,

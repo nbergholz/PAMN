@@ -657,6 +657,7 @@ class FirebaseAppDataRepository(
             id = id,
             username = username,
             email = data["email"] as? String ?: "",
+            realName = data["realname"] as? String ?: "",
             avatarUrl = avatarUrlOf(id, data),
             isPrivate = data["is_private"] as? Boolean ?: false,
             followerIds = (data["follower_ids"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
@@ -724,6 +725,7 @@ class FirebaseAppDataRepository(
     private fun userToMap(user: User): Map<String, Any?> = mapOf(
         "username" to user.username,
         "email" to user.email,
+        "realname" to user.realName,
         // A file:// avatar is this device's local copy of the avatar_photo
         // blob, never stored back: only setAvatarPhoto writes the photo.
         "avatar_url" to user.avatarUrl?.takeIf { !it.startsWith("file:") },

@@ -3,7 +3,9 @@ package com.ulpgc.tripping.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,6 +35,7 @@ import coil.compose.AsyncImage
 import com.ulpgc.tripping.ui.theme.Amber
 import com.ulpgc.tripping.ui.theme.Maroon
 import com.ulpgc.tripping.ui.theme.Navy
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 import com.ulpgc.tripping.ui.theme.SteelBlueDeep
 
 /**
@@ -141,5 +145,28 @@ fun ProfilePhotoDialog(
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun AvatarPreview() {
+    PAMNTheme {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Avatar(username = "Daniela", size = 56.dp)
+            Avatar(username = "Nicolas", size = 56.dp, photoUrl = "https://example.com/avatar.jpg")
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF202020)
+@Composable
+private fun ProfilePhotoDialogPreview() {
+    PAMNTheme {
+        ProfilePhotoDialog(
+            photoUrl = "https://example.com/profile.jpg",
+            username = "Daniela",
+            onDismiss = {}
+        )
     }
 }

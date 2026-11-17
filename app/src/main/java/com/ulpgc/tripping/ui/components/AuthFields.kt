@@ -1,6 +1,9 @@
 package com.ulpgc.tripping.ui.components
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,10 +35,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.AuthFieldError
 import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /** Rounded corners of the auth text fields (the pill shape of the sketch). */
 private val AuthFieldShape = RoundedCornerShape(28.dp)
@@ -178,4 +183,21 @@ private fun AuthFieldError.message(): String = when (this) {
     AuthFieldError.PASSWORD_TOO_SHORT ->
         "The password needs at least ${AuthViewModel.MIN_PASSWORD_LENGTH} characters"
     AuthFieldError.PASSWORD_MISMATCH -> "The passwords do not match"
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun AuthFieldsPreview() {
+    PAMNTheme {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AuthTextField(value = "daniela", onValueChange = {}, label = "Username", error = null)
+            PasswordField(value = "password", onValueChange = {}, label = "Password", error = null)
+            AuthSwitchLink(prompt = "Already registered?", action = "Log in", onClick = {})
+            AuthSubmitButton(text = "Continue", isLoading = false, onClick = {})
+            AuthErrorMessage(error = AuthError.NETWORK)
+        }
+    }
 }
