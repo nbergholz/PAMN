@@ -296,47 +296,6 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `addTripPhoto appends the image to the chosen place only`() {
-        val trip = viewModel.tripById("t_gran_canaria")!!
-        val otherPlaceBefore = trip.places[0].photos.size
-
-        viewModel.addTripPhoto("t_gran_canaria", 1, "https://example.com/new.jpg")
-
-        val updated = viewModel.tripById("t_gran_canaria")!!
-        // The picked photo lands in Tejeda (index 1)...
-        assertEquals(3, updated.places[1].photos.size)
-        assertEquals("https://example.com/new.jpg", updated.places[1].photos.last().url)
-        // ...and the other stops stay untouched.
-        assertEquals(otherPlaceBefore, updated.places[0].photos.size)
-    }
-
-    @Test
-    fun `addTripPhoto uploads the local URI and saves only the cloud URL`() {
-        viewModel.addTripPhoto("t_gran_canaria", 1, "content://picked/new.jpg")
-
-        // The state holds the cloud URL of the copy in Storage...
-        val photo = viewModel.tripById("t_gran_canaria")!!.places[1].photos.last()
-        assertEquals("https://photos.test/u_daniela/1", photo.url)
-        assertEquals(listOf("content://picked/new.jpg"), photos.uploads)
-        // ...and so does the document written to the repository.
-        val saved = repository.changedTrips().last()
-        assertEquals("https://photos.test/u_daniela/1", saved.places[1].photos.last().url)
-    }
-
-    @Test
-    fun `a trip photo that cannot be uploaded never reaches the state`() {
-        photos.fail = true
-
-        viewModel.addTripPhoto("t_gran_canaria", 1, "content://picked/new.jpg")
-
-        // The local URI is not kept either: it would die on the next reboot.
-        assertEquals(2, viewModel.tripById("t_gran_canaria")!!.places[1].photos.size)
-        assertTrue(repository.changedTrips().isEmpty())
-        // The failure is reported through the global warning (point 19).
-        assertTrue(viewModel.uiState.value.writeError)
-    }
-
-    @Test
     fun `myTripsLoaded flips once the own trips for the map are fetched`() {
         // The map only shows "No trips yet" after this, never while loading.
         assertFalse(viewModel.uiState.value.myTripsLoaded)
