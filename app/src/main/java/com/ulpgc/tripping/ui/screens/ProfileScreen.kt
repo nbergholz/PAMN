@@ -21,7 +21,10 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -107,7 +110,9 @@ fun ProfileScreen(
     onDeclineRequest: (String) -> Unit = {},
     onCancelRequest: () -> Unit = {},
     showRequestsOnOpen: Boolean = false,
-    onRequestsShown: () -> Unit = {}
+    onRequestsShown: () -> Unit = {},
+    unreadActivity: Int = 0,
+    onActivityClick: () -> Unit = {}
 ) {
     var listToShow by rememberSaveable { mutableStateOf("") }
     var showRequests by rememberSaveable { mutableStateOf(false) }
@@ -137,8 +142,8 @@ fun ProfileScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Top bar: back arrow when browsing someone else's profile,
-        // settings gear on your own profile (top-right, like the mockup).
+        // Top bar: back arrow when browsing someone else's profile, activity
+        // bell and settings gear on your own profile (top-right, like the mockup).
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -155,6 +160,20 @@ fun ProfileScreen(
             }
             Spacer(modifier = Modifier.weight(1f))
             if (isOwnProfile) {
+                IconButton(onClick = onActivityClick) {
+                    BadgedBox(
+                        badge = {
+                            if (unreadActivity > 0) Badge { Text(if (unreadActivity > 99) "99+" else "$unreadActivity") }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Notifications,
+                            contentDescription =
+                                if (unreadActivity > 0) "Activity, $unreadActivity unread" else "Activity",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = Icons.Filled.Settings,

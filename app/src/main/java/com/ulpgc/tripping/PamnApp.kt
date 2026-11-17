@@ -52,6 +52,7 @@ import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.ErrorState
 import com.ulpgc.tripping.ui.components.ExitAppDialog
 import com.ulpgc.tripping.ui.components.LoadingState
+import com.ulpgc.tripping.ui.screens.ActivityScreen
 import com.ulpgc.tripping.ui.screens.AddEntryScreen
 import com.ulpgc.tripping.ui.screens.EditTripScreen
 import com.ulpgc.tripping.ui.screens.ExploreScreen
@@ -77,6 +78,7 @@ object Routes {
     const val TRIP = "trip/{tripId}"
     const val TRIP_EDIT = "trip/{tripId}/edit"
     const val SETTINGS = "settings"
+    const val ACTIVITY = "activity"
     const val ADD = "add?tripId={tripId}&lat={lat}&lon={lon}&name={name}"
 
     fun user(userId: String) = "user/$userId"
@@ -515,7 +517,9 @@ fun PamnApp(
                         onAcceptRequest = viewModel::acceptFollowRequest,
                         onDeclineRequest = viewModel::declineFollowRequest,
                         showRequestsOnOpen = showRequestsOnOpen,
-                        onRequestsShown = { showRequestsOnOpen = false }
+                        onRequestsShown = { showRequestsOnOpen = false },
+                        unreadActivity = viewModel.unreadActivityCount(),
+                        onActivityClick = { navController.navigateSingle(Routes.ACTIVITY) }
                     )
                 }
             }
@@ -699,6 +703,23 @@ fun PamnApp(
                 }
             }
 
+            composable(Routes.ACTIVITY) {
+                // Reading state here subscribes this destination to the StateFlow.
+                val me = state.users.find { it.id == state.currentUserId }
+                ActivityScreen(
+                    groups = viewModel.activityGroups(),
+                    avatarOf = { userId -> state.users.find { it.id == userId }?.avatarUrl },
+                    pendingRequestIds = me?.pendingFollowerRequestIds.orEmpty().toSet(),
+                    onBack = { navController.popBackStack() },
+                    onTripClick = { tripId -> navController.navigateSingle(Routes.trip(tripId)) },
+                    onUserClick = { userId -> navController.navigateToProfile(userId, state.currentUserId) },
+                    onAcceptRequest = viewModel::acceptFollowRequest,
+                    onDeclineRequest = viewModel::declineFollowRequest,
+                    onMarkRead = viewModel::markActivityRead,
+                    onMarkAllRead = viewModel::markAllActivityRead
+                )
+            }
+
             composable(Routes.SETTINGS) {
                 // Read from the collected state (not uiState.value) so the
                 // private/public switch recomposes as soon as it is tapped.
@@ -737,6 +758,8 @@ fun PamnApp(
                         onSetPrivate = viewModel::setProfilePrivate,
                         onPickPhoto = { uri -> scope.launch { viewModel.setProfilePhoto(uri) } },
                         onRemovePhoto = viewModel::removeProfilePhoto,
+                        notificationPrefs = state.notificationPrefs,
+                        onNotificationPrefsChange = viewModel::setNotificationPrefs,
                         onLogout = {
                             // The LaunchedEffect above sees isLoggedIn turn
                             // false and clears the whole back stack (incl.

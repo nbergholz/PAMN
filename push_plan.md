@@ -87,11 +87,18 @@ fan-out within the subrequest limit.
 users/{uid}/notifications/{id}
 - type: "NEW_TRIP" | "NEW_STOP" | "FOLLOW_REQUEST" | "LIKE"
 - actor_id: uid
+- actor_name: string            (username when the entry was created)
 - trip_id: string?
+- trip_name: string?
 - place_index: number?          (NEW_STOP only)
+- place_name: string?           (NEW_STOP only)
 - created_at: timestamp
 - read: bool
 ```
+
+The names are copied into the entry by the Worker, so the activity list needs no further reads
+(trips and users carry photo blobs). Entries written before the names were stored show
+"Someone" / "a trip".
 
 Deterministic ids prevent duplicates: `like_{tripId}_{actorId}`, `followRequest_{actorId}`,
 `trip_{tripId}`, `stop_{tripId}_{placeIndex}`. **Only the Worker creates these documents**, so the
@@ -192,8 +199,12 @@ geocoder.
    requests list is a dialog of the Profile tab, so that tab opens with the dialog showing.
 7. **Lock screen:** `VISIBILITY_PRIVATE` with a `publicVersion` ("New activity in Tripping").
 8. **Settings:** three switches writing `user_private/{uid}.notification_prefs`.
-9. **Activity screen:** bell icon with unread badge on the Friends screen, list of
-   `users/{uid}/notifications` (newest first, last 30 days), opening it marks entries as read.
+9. **Activity screen:** bell icon with unread badge on the **own profile**, next to the Settings
+   gear, opens the list of `users/{uid}/notifications` (newest first, last 30 days, at most 100).
+   Likes and stops of the same trip share a row ("anna and 2 others liked …"). Pending follow
+   requests can be accepted or declined in the row. A row is marked as read when it is used
+   (opened, avatar, accept / decline); the check mark in the top bar marks all as read. Leaving
+   the list changes nothing.
 
 ## 9. Worker project
 
@@ -273,7 +284,8 @@ clients:
         (`notifications/` package).
 *   [x] **Step 4: `NEW_TRIP` and `NEW_STOP`** (fan-out to followers, `stop:` dedupe, tag grouping;
     field masks so the Worker never reads photo blobs)
-*   [ ] **Step 5: Settings switches and Activity screen** (bell, badge, list, mark as read)
+*   [x] **Step 5: Settings switches and Activity screen** (bell on the own profile, badge, list,
+    mark as read)
 *   [ ] **Step 6: Security rules** for `user_private` and `notifications`.
 
 ## 13. Testing

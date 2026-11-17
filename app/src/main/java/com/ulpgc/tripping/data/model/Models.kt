@@ -245,5 +245,8 @@ data class AppUiState(
     val myTripsLoaded: Boolean = false,
     val isLoading: Boolean = true,
     val loadError: Boolean = false,
-    val writeError: Boolean = false
+    val writeError: Boolean = false,
+    /** Activity list of the logged-in user, newest first (live). */
+    val activity: List<ActivityEntry> = emptyList(),
+    val notificationPrefs: NotificationPrefs = NotificationPrefs()
 )

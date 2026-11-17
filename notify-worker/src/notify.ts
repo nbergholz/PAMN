@@ -39,8 +39,8 @@ interface Target {
   /** Repeats of the event within [dedupeSeconds] send nothing. */
   dedupeKey: string;
   dedupeSeconds: number;
-  fields: Doc;
-  data: Record<string, string>;
+  /** Stored in the activity entry and sent as push data (as strings). */
+  details: Record<string, string>;
 }
 
 /** Only these fields are read; documents also hold photo blobs of up to 1 MiB. */
@@ -77,10 +77,12 @@ export async function handleEvent(event: NotifyEvent, actorId: string, deps: Dep
     [`users/${actorId}`, ...recipients.map((id) => `user_private/${id}`)],
     RECIPIENT_FIELDS,
   );
+  // Names are stored with the entry, so the activity list needs no extra reads.
+  const data = { type: event.type, actor_id: actorId, actor_name: String(actor?.username ?? ""), ...target.details };
   const createdAt = deps.now();
   await deps.setAll(recipients.map((id) => ({
     path: `users/${id}/notifications/${target.notificationId}`,
-    data: { type: event.type, actor_id: actorId, ...target.fields, created_at: createdAt, read: false },
+    data: { ...data, ...indexField(event), created_at: createdAt, read: false },
   })));
 
   const devices = recipients.flatMap((userId, i) => {
@@ -91,7 +93,6 @@ export async function handleEvent(event: NotifyEvent, actorId: string, deps: Dep
   });
   if (devices.length > MAX_SENDS) console.warn(`${event.type}: ${devices.length - MAX_SENDS} devices skipped`);
 
-  const data = { type: event.type, actor_id: actorId, actor_name: String(actor?.username ?? ""), ...target.data };
   const sent = devices.slice(0, MAX_SENDS);
   const results = await Promise.all(sent.map(({ token }) => deps.send(token, data)));
   const invalid = new Map<string, string[]>();
@@ -112,8 +113,7 @@ async function targetOf(event: NotifyEvent, actorId: string, deps: Deps): Promis
         prefKey: "likes",
         dedupeKey: `like:${event.tripId}:${actorId}`,
         dedupeSeconds: HOUR,
-        fields: { trip_id: event.tripId },
-        data: { trip_id: event.tripId, trip_name: String(trip.name ?? "") },
+        details: { trip_id: event.tripId, trip_name: String(trip.name ?? "") },
       };
     }
     case "FOLLOW_REQUEST": {
@@ -125,8 +125,7 @@ async function targetOf(event: NotifyEvent, actorId: string, deps: Deps): Promis
         prefKey: "follow_requests",
         dedupeKey: `follow:${event.targetUserId}:${actorId}`,
         dedupeSeconds: HOUR,
-        fields: {},
-        data: {},
+        details: {},
       };
     }
     case "NEW_TRIP": {
@@ -137,8 +136,7 @@ async function targetOf(event: NotifyEvent, actorId: string, deps: Deps): Promis
         prefKey: "new_trips",
         dedupeKey: `trip:${event.tripId}`,
         dedupeSeconds: HOUR,
-        fields: { trip_id: event.tripId },
-        data: { trip_id: event.tripId, trip_name: String(trip.name ?? "") },
+        details: { trip_id: event.tripId, trip_name: String(trip.name ?? "") },
       };
     }
     case "NEW_STOP": {
@@ -152,8 +150,7 @@ async function targetOf(event: NotifyEvent, actorId: string, deps: Deps): Promis
         // Several stops added in a row produce one push per trip.
         dedupeKey: `stop:${event.tripId}`,
         dedupeSeconds: 10 * 60,
-        fields: { trip_id: event.tripId, place_index: event.placeIndex },
-        data: {
+        details: {
           trip_id: event.tripId,
           trip_name: String(trip.name ?? ""),
           place_index: String(event.placeIndex),
@@ -175,6 +172,11 @@ async function ownTripAndFollowers(tripId: string, actorId: string, deps: Deps) 
   const [trip, author] = await deps.getAll([`trips/${tripId}`, `users/${actorId}`], [...TRIP_FIELDS, "follower_ids"]);
   if (!trip || trip.author_id !== actorId) throw new ForbiddenError();
   return { trip, followers: stringList(author?.follower_ids) };
+}
+
+/** The stop index as a number field of the activity entry (push data only carries strings). */
+function indexField(event: NotifyEvent): Doc {
+  return event.type === "NEW_STOP" ? { place_index: event.placeIndex } : {};
 }
 
 function stringList(value: unknown): string[] {

@@ -94,7 +94,7 @@ describe("LIKE", () => {
     await handleEvent({ type: "LIKE", tripId: "t1" }, "bob", deps);
 
     expect(deps.written.get("users/anna/notifications/like_t1_bob")).toEqual({
-      type: "LIKE", actor_id: "bob", trip_id: "t1", created_at: NOW, read: false,
+      type: "LIKE", actor_id: "bob", actor_name: "bob", trip_id: "t1", trip_name: "Iceland", created_at: NOW, read: false,
     });
     expect(deps.sent).toEqual([{
       token: "anna-phone",
@@ -140,7 +140,7 @@ describe("FOLLOW_REQUEST", () => {
     await handleEvent({ type: "FOLLOW_REQUEST", targetUserId: "anna" }, "bob", deps);
 
     expect(deps.written.get("users/anna/notifications/followRequest_bob")).toEqual({
-      type: "FOLLOW_REQUEST", actor_id: "bob", created_at: NOW, read: false,
+      type: "FOLLOW_REQUEST", actor_id: "bob", actor_name: "bob", created_at: NOW, read: false,
     });
     expect(deps.sent.map((s) => s.data)).toEqual([{ type: "FOLLOW_REQUEST", actor_id: "bob", actor_name: "bob" }]);
   });
@@ -157,7 +157,8 @@ describe("NEW_TRIP", () => {
     await handleEvent({ type: "NEW_TRIP", tripId: "t1" }, "anna", deps);
 
     expect(deps.written.get("users/carl/notifications/trip_t1")).toEqual({
-      type: "NEW_TRIP", actor_id: "anna", trip_id: "t1", created_at: NOW, read: false,
+      type: "NEW_TRIP", actor_id: "anna", actor_name: "anna", trip_id: "t1", trip_name: "Iceland",
+      created_at: NOW, read: false,
     });
     expect(deps.sent.map((s) => s.token)).toEqual(["bob-phone", "carl-phone"]);
     expect(deps.sent[0].data).toEqual({
@@ -194,7 +195,8 @@ describe("NEW_STOP", () => {
     await handleEvent({ type: "NEW_STOP", tripId: "t1", placeIndex: 1 }, "anna", deps);
 
     expect(deps.written.get("users/bob/notifications/stop_t1_1")).toEqual({
-      type: "NEW_STOP", actor_id: "anna", trip_id: "t1", place_index: 1, created_at: NOW, read: false,
+      type: "NEW_STOP", actor_id: "anna", actor_name: "anna", trip_id: "t1", trip_name: "Iceland",
+      place_index: 1, place_name: "Vik", created_at: NOW, read: false,
     });
     expect(deps.sent[0].data).toEqual({
       type: "NEW_STOP", actor_id: "anna", actor_name: "anna",

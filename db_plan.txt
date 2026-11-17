@@ -120,7 +120,7 @@ user_private/{uid}
                                  session start and token refresh, removed by the notify Worker
                                  when FCM reports them as unregistered)
 - notification_prefs: map?      ({ new_trips, follow_requests, likes }: bool, missing = true;
-                                 no Settings switches yet)
+                                 written by the switches in Settings)
 - updated_at: timestamp
 ```
 
@@ -132,15 +132,19 @@ Kept out of `users/{uid}` because that document is readable by every logged-in u
 users/{uid}/notifications/{id}
 - type: "LIKE" | "FOLLOW_REQUEST" | "NEW_TRIP" | "NEW_STOP"
 - actor_id: uid
+- actor_name: string            (username at creation, so the list needs no extra reads)
 - trip_id: string?              (LIKE, NEW_TRIP, NEW_STOP)
+- trip_name: string?            (LIKE, NEW_TRIP, NEW_STOP)
 - place_index: number?          (NEW_STOP)
+- place_name: string?           (NEW_STOP)
 - created_at: timestamp
 - read: bool
 ```
 
 Ids are deterministic (`like_{tripId}_{actorId}`, `followRequest_{actorId}`, `trip_{tripId}`,
 `stop_{tripId}_{placeIndex}`). **Only the notify Worker writes them** (service account), never the
-app; there is no Activity screen reading them yet. See push_plan.md for the whole flow.
+app, which only reads them (Activity screen, last 30 days) and sets `read`. See push_plan.md
+for the whole flow.
 
 ## Server-side queries, pagination and indexes (points 7, 14 and 17)
 

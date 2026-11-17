@@ -1,5 +1,8 @@
 package com.ulpgc.tripping.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,9 +13,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -37,12 +42,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.ulpgc.tripping.data.PreviewData
+import com.ulpgc.tripping.data.model.NotificationPrefs
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.User
@@ -61,6 +70,9 @@ import kotlinx.coroutines.launch
  *   ViewModel and applied to the real account through Firebase Auth.
  * - **Private / public profile**: when private, only your followers can
  *   see your posts and followers.
+ * - **Notifications**: one switch per push type (new trips, follow
+ *   requests, likes). Turning one on asks for the notification permission
+ *   on Android 13+ if it is missing.
  * - **Log out**: back to the Login / Register screens.
  *
  * The screen is stateless; every action is a lambda wired to the ViewModel.
@@ -75,6 +87,8 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     onPickPhoto: (uri: String) -> Unit,
     onRemovePhoto: () -> Unit,
+    notificationPrefs: NotificationPrefs,
+    onNotificationPrefsChange: (NotificationPrefs) -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Photo Picker: no storage permission needed.
@@ -331,6 +345,33 @@ fun SettingsScreen(
                 }
             }
 
+            // --- Notifications ---
+            item(key = "notifications") {
+                val context = LocalContext.current
+                val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+                val change = { prefs: NotificationPrefs, turnedOn: Boolean ->
+                    onNotificationPrefsChange(prefs)
+                    if (turnedOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader("Notifications")
+                    SettingSwitch("New trips from people you follow", notificationPrefs.newTrips) {
+                        change(notificationPrefs.copy(newTrips = it), it)
+                    }
+                    SettingSwitch("Follow requests", notificationPrefs.followRequests) {
+                        change(notificationPrefs.copy(followRequests = it), it)
+                    }
+                    SettingSwitch("Likes", notificationPrefs.likes) {
+                        change(notificationPrefs.copy(likes = it), it)
+                    }
+                }
+            }
+
             // --- Account ---
             item(key = "account") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -352,6 +393,27 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+/** A labelled switch row; the whole row is the toggle, so it is one 48dp target. */
+@Composable
+private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -391,7 +453,9 @@ private fun SettingsScreenPreview() {
             onSetPrivate = {},
             onLogout = {},
             onPickPhoto = {},
-            onRemovePhoto = {}
+            onRemovePhoto = {},
+            notificationPrefs = NotificationPrefs(likes = false),
+            onNotificationPrefsChange = {}
         )
     }
 }
