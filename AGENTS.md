@@ -31,7 +31,7 @@ APKs and test reports there, not in `app/build/`. Do not remove this workaround.
 4. Instrumented tests (`app/src/androidTest`, `connectedAndroidTest`) need a running emulator, so the
    same rule applies to them.
 5. To log in when testing in the emulator, use the test account: username **`test`**, password
-   **`passwort`**. Do not use or create other accounts for testing.
+   **`passwort`**. A second test account can be accessed via: username **`test2`**, password **`passwort`**. Do not use or create other accounts for testing unless told to.
 
 ## Git rules
 

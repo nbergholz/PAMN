@@ -106,7 +106,8 @@ client never writes into another user's data for notifications.
 
 Common rules for every type:
 - Never notify the caller about their own action.
-- Skip recipients whose `notification_prefs` switch for that type is off.
+- Skip the push for recipients whose `notification_prefs` switch for that type is off; the in-app
+  activity entry is still written.
 - Responses: `202` accepted (also when nothing had to be sent), `400` bad body, `401` invalid
   token, `403` event not found in Firestore. The app ignores the response apart from logging in
   debug builds.
@@ -137,13 +138,15 @@ The app builds the visible notification itself, which gives it control over chan
 
 ## 7. Spam and duplicate protection
 
-- **Like / unlike / like:** a KV key `like:{tripId}:{actorId}` with a TTL of 1 hour; while it
-  exists, further `LIKE` calls for the same pair send nothing.
+- **Like / unlike / like, request / cancel / request:** a KV key `{recipientId}:{notificationId}`
+  (e.g. `anna:like_t1_bob`) with a TTL of 1 hour; while it exists, repeated calls for the same
+  event send nothing.
 - **Many stops in a row:** `NEW_STOP` uses the notification tag `trip_{tripId}` on the device, so a
   new stop replaces the previous notification of that trip instead of stacking up. A KV key
   `stop:{tripId}` (TTL 10 minutes) limits it to one push per trip and 10 minutes.
-- **Invalid tokens:** when FCM answers `UNREGISTERED` or `INVALID_ARGUMENT` for a token, the
-  Worker removes it from `fcm_tokens`.
+- **Invalid tokens:** when FCM answers `404 UNREGISTERED` for a token, the Worker removes it from
+  `fcm_tokens`. (`400 INVALID_ARGUMENT` is not used for this: it can also mean a bad payload,
+  which must not delete valid tokens.)
 
 ## 8. App changes (Android)
 
@@ -184,15 +187,21 @@ ignores it.
 
 ```
 notify-worker/
-├── src/index.ts        # routing, request validation
+├── src/index.ts        # routing, auth check, wiring of the real dependencies
+├── src/notify.ts       # event parsing and checks (section 5), dedupe, activity entry, fan-out
 ├── src/auth.ts         # ID token verification (jose, Google JWKS)
-├── src/google.ts       # OAuth token from the service account (WebCrypto RS256), cached
-├── src/firestore.ts    # REST reads/writes (get, batchGet, patch)
-├── src/fcm.ts          # FCM HTTP v1 send, token cleanup
-├── test/               # vitest
-├── wrangler.toml       # KV binding, no secrets
+├── src/google.ts       # OAuth token from the service account (RS256 via jose), cached
+├── src/firestore.ts    # REST client (batchGet, patch, array remove)
+├── src/fcm.ts          # FCM HTTP v1 send
+├── test/               # vitest, runs notify.ts against in-memory fakes
+├── wrangler.toml       # project id, KV binding, no secrets
 └── .dev.vars           # local secrets, git-ignored
 ```
+
+Deployed at `https://tripping-notify.n1klasb.workers.dev/notify`. Commands (run inside
+`notify-worker/`): `npm test`, `npm run typecheck`, `npm run deploy`. On Windows, run `npm test`
+from a path with an upper-case drive letter (`C:\...`); with `c:\...` Vitest loads its runner twice
+and fails with "failed to find the runner".
 
 - **ID token check:** `jose.jwtVerify` with the JWKS
   `https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`,
@@ -200,8 +209,8 @@ notify-worker/
 - **OAuth token:** JWT signed with the service account's private key, scopes
   `https://www.googleapis.com/auth/datastore` and
   `https://www.googleapis.com/auth/firebase.messaging`, exchanged at
-  `https://oauth2.googleapis.com/token`; valid for 1 hour, cached in KV so it is not re-signed on
-  every request (saves CPU time and a subrequest).
+  `https://oauth2.googleapis.com/token`; valid for 1 hour and cached in memory per Worker isolate,
+  so it is not re-signed on every request (saves CPU time, a subrequest and KV writes).
 - **Endpoints used:** `https://firestore.googleapis.com/v1/projects/tripping-a4ced/databases/(default)/documents/...`
   and `https://fcm.googleapis.com/v1/projects/tripping-a4ced/messages:send`.
 - **Secrets:** the service account JSON is stored with `wrangler secret put SERVICE_ACCOUNT` and
@@ -230,15 +239,15 @@ clients:
 
 ## 12. Roadmap
 
-*   [ ] **Step 1: Preparation**
-    *   [ ] Team approval for `firebase-messaging`.
-    *   [ ] Decide who owns the Cloudflare account and the service account key.
-    *   [ ] Create a second test account (the agents' test account `test` alone cannot receive a
-        notification from itself).
-*   [ ] **Step 2: Worker with `LIKE` and `FOLLOW_REQUEST`** (one recipient each)
-    *   [ ] ID token verification, OAuth token cache, Firestore REST helpers, FCM send.
-    *   [ ] Event checks of section 5, KV dedupe, token cleanup, activity document.
-    *   [ ] vitest tests for the checks; deploy with `wrangler deploy`.
+*   [x] **Step 1: Preparation**
+    *   [x] Team approval for `firebase-messaging`.
+    *   [x] Cloudflare account (`n1klasb.workers.dev`) and service account key (kept outside the
+        repo by the account owner).
+    *   [x] Second test account `test2` (see AGENTS.md).
+*   [x] **Step 2: Worker with `LIKE` and `FOLLOW_REQUEST`** (one recipient each)
+    *   [x] ID token verification, OAuth token cache, Firestore REST helpers, FCM send.
+    *   [x] Event checks of section 5, KV dedupe, token cleanup, activity document.
+    *   [x] vitest tests for the checks; deployed with `wrangler deploy`.
 *   [ ] **Step 3: App basics**
     *   [ ] `user_private` document, token registration / removal.
     *   [ ] `PushNotifier` + fake, calls from `AppViewModel` after likes and follow requests,
