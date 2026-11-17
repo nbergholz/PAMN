@@ -112,6 +112,36 @@ URLs (sample data and previews still point at picsum); on every read each device
 own `file://` copy of the blob under `cacheDir/trip-photos/` for Coil. The blobs of a photo deleted
 from every stop are dropped in the same transaction that saves the edit.
 
+### `user_private` — one private document per user (push notifications)
+
+```
+user_private/{uid}
+- fcm_tokens: [string]          (FCM tokens of the user's devices; added by the app at every
+                                 session start and token refresh, removed by the notify Worker
+                                 when FCM reports them as unregistered)
+- notification_prefs: map?      ({ new_trips, follow_requests, likes }: bool, missing = true;
+                                 no Settings switches yet)
+- updated_at: timestamp
+```
+
+Kept out of `users/{uid}` because that document is readable by every logged-in user.
+
+### `users/{uid}/notifications` — in-app activity entries
+
+```
+users/{uid}/notifications/{id}
+- type: "LIKE" | "FOLLOW_REQUEST" | "NEW_TRIP" | "NEW_STOP"
+- actor_id: uid
+- trip_id: string?              (LIKE, NEW_TRIP, NEW_STOP)
+- place_index: number?          (NEW_STOP)
+- created_at: timestamp
+- read: bool
+```
+
+Ids are deterministic (`like_{tripId}_{actorId}`, `followRequest_{actorId}`, `trip_{tripId}`,
+`stop_{tripId}_{placeIndex}`). **Only the notify Worker writes them** (service account), never the
+app; there is no Activity screen reading them yet. See push_plan.md for the whole flow.
+
 ## Server-side queries, pagination and indexes (points 7, 14 and 17)
 
 The app never downloads a whole collection: `AppDataRepository` only exposes filtered, ordered

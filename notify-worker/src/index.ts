@@ -10,9 +10,6 @@ export interface Env {
   DEDUPE: KVNamespace;
 }
 
-/** How long a repeated event (like / unlike / like) stays silent. */
-const DEDUPE_TTL_SECONDS = 60 * 60;
-
 /**
  * POST /notify with `Authorization: Bearer <Firebase ID token>` and a JSON
  * event body. 202: handled (also when nothing had to be sent), 400: bad body,
@@ -44,13 +41,16 @@ async function dependencies(env: Env): Promise<Deps> {
   const token = await accessToken(env.SERVICE_ACCOUNT);
   const firestore = new Firestore(env.PROJECT_ID, token);
   return {
-    getAll: (paths) => firestore.getAll(paths),
-    set: (path, data) => firestore.set(path, data),
-    removeTokens: (userId, tokens) => firestore.removeFromArray(`user_private/${userId}`, "fcm_tokens", tokens),
+    getAll: (paths, fields) => firestore.getAll(paths, fields),
+    setAll: (docs) => firestore.setAll(docs),
+    removeTokens: (tokensByUser) => firestore.removeFromArrays(
+      "fcm_tokens",
+      [...tokensByUser].map(([userId, values]) => ({ path: `user_private/${userId}`, values })),
+    ),
     send: (deviceToken, data) => sendData(env.PROJECT_ID, token, deviceToken, data),
-    claimOnce: async (key) => {
+    claimOnce: async (key, ttlSeconds) => {
       if (await env.DEDUPE.get(key)) return false;
-      await env.DEDUPE.put(key, "1", { expirationTtl: DEDUPE_TTL_SECONDS });
+      await env.DEDUPE.put(key, "1", { expirationTtl: ttlSeconds });
       return true;
     },
     now: () => new Date(),

@@ -349,6 +349,7 @@ class AppViewModel(
     /**
      * Creates a trip of the logged-in user with its first stop. The trip
      * goes to the top of the feed and its new pin is selected on the map.
+     * Once saved, the followers are notified.
      *
      * @return the id of the new trip.
      */
@@ -379,6 +380,7 @@ class AppViewModel(
             try {
                 // A brand-new document: the whole trip is written at once.
                 repository.saveTrip(trip)
+                push(PushEvent.NewTrip(tripId))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -406,16 +408,19 @@ class AppViewModel(
     /**
      * Adds a new stop to an existing trip. The trip keeps its place in
      * the feed (ordered by creation date, point 38) and the new pin is
-     * selected on the map.
+     * selected on the map. Once saved, the followers are notified.
      */
     fun addPlaceToTrip(tripId: String, place: TripPlace) {
         viewModelScope.launch {
             // Photos of the draft stop are stored as blobs before it is saved.
             val prepared = preparePlaces(tripId, listOf(place)).first()
+            val index = _uiState.value.trips.find { it.id == tripId }?.places?.size ?: return@launch
             // The creation date is written once and never rewritten:
             // bumping it here would send an old trip to the top of the
             // feed every time a stop is added to it.
-            mutateTrip(tripId) { it.copy(places = it.places + prepared) }
+            mutateTrip(tripId, onSaved = { push(PushEvent.NewStop(tripId, index)) }) {
+                it.copy(places = it.places + prepared)
+            }
             _uiState.update { state ->
                 val trip = state.trips.find { it.id == tripId } ?: return@update state
                 // Select the new pin; the trip stays where it was.

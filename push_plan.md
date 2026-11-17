@@ -49,11 +49,15 @@ pushes to anybody.
 | Firestore (Spark) | 50,000 reads / 20,000 writes per day | 2–4 reads + 1 write per recipient-event |
 
 **The 50-subrequest limit** caps the fan-out of `NEW_TRIP` / `NEW_STOP`: every Firestore REST call
-and every FCM send is one subrequest. With the data layout of section 4 an event needs about
-4 fixed calls, which leaves roughly **45 devices per event**. That is enough for the course
-project; if a user ever has more follower devices, the Worker sends to the most recently updated
-tokens first and logs the rest as skipped (a later step could split the fan-out over several
-Worker calls).
+and every FCM send is one subrequest. The Worker therefore batches: it reads the recipients'
+private documents with one `batchGet`, writes all activity entries with one `commit` and removes
+invalid tokens with one more. That leaves about 6 fixed calls, so one event sends at most
+**40 pushes** (`MAX_SENDS`). That is enough for the course project; further devices are skipped
+and logged (a later step could split the fan-out over several Worker calls).
+
+**The 10 ms CPU limit** is why the Worker reads documents with a **field mask** (only the fields
+it needs): trips and users carry their photos as blobs of up to 1 MiB (`photo_blobs`,
+`avatar_photo`, see db_plan.txt), and downloading and parsing them would exceed it.
 
 ## 4. Data model additions
 
@@ -138,12 +142,19 @@ The app builds the visible notification itself, which gives it control over chan
 
 ## 7. Spam and duplicate protection
 
-- **Like / unlike / like, request / cancel / request:** a KV key `{recipientId}:{notificationId}`
-  (e.g. `anna:like_t1_bob`) with a TTL of 1 hour; while it exists, repeated calls for the same
-  event send nothing.
-- **Many stops in a row:** `NEW_STOP` uses the notification tag `trip_{tripId}` on the device, so a
-  new stop replaces the previous notification of that trip instead of stacking up. A KV key
-  `stop:{tripId}` (TTL 10 minutes) limits it to one push per trip and 10 minutes.
+Every event claims a KV key before anything is written or sent; while the key exists, repeated
+calls send nothing:
+
+| Event | KV key | TTL |
+|---|---|---|
+| `LIKE` (like / unlike / like) | `like:{tripId}:{actorId}` | 1 hour |
+| `FOLLOW_REQUEST` (request / cancel / request) | `follow:{targetUserId}:{actorId}` | 1 hour |
+| `NEW_TRIP` | `trip:{tripId}` | 1 hour |
+| `NEW_STOP` (several stops in a row) | `stop:{tripId}` | 10 minutes |
+
+On the device, `NEW_TRIP` and `NEW_STOP` share the notification tag `trip_{tripId}`, so a new stop
+replaces the previous notification of that trip instead of stacking up.
+
 - **Invalid tokens:** when FCM answers `404 UNREGISTERED` for a token, the Worker removes it from
   `fcm_tokens`. (`400 INVALID_ARGUMENT` is not used for this: it can also mean a bad payload,
   which must not delete valid tokens.)
@@ -236,7 +247,9 @@ clients:
   is not repeated. If the device is offline at that moment, no push and no activity entry is
   created. Acceptable for the course project; a later fix is a WorkManager retry (another
   library).
-- **Fan-out cap** of roughly 45 devices per `NEW_TRIP` / `NEW_STOP` (section 3).
+- **Fan-out cap** of 40 devices per `NEW_TRIP` / `NEW_STOP` (section 3).
+- Only stops added with "Add location to this trip" (`addPlaceToTrip`) notify; stops added on the
+  Edit Trip screen do not.
 - **Second project to maintain** (TypeScript, deployment, one secret).
 - Manufacturer battery optimizations (Xiaomi, Huawei, some Samsung settings) can still delay
   high-priority data messages on individual devices.
@@ -258,7 +271,8 @@ clients:
         unit tests.
     *   [x] Messaging service, channels, permission, deep links, lock screen visibility
         (`notifications/` package).
-*   [ ] **Step 4: `NEW_TRIP` and `NEW_STOP`** (fan-out to followers, `stop:` dedupe, tag grouping)
+*   [x] **Step 4: `NEW_TRIP` and `NEW_STOP`** (fan-out to followers, `stop:` dedupe, tag grouping;
+    field masks so the Worker never reads photo blobs)
 *   [ ] **Step 5: Settings switches and Activity screen** (bell, badge, list, mark as read)
 *   [ ] **Step 6: Security rules** for `user_private` and `notifications`.
 

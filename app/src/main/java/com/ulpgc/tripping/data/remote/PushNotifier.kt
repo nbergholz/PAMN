@@ -17,6 +17,8 @@ private const val TIMEOUT_MS = 10_000
 sealed interface PushEvent {
     data class Like(val tripId: String) : PushEvent
     data class FollowRequest(val targetUserId: String) : PushEvent
+    data class NewTrip(val tripId: String) : PushEvent
+    data class NewStop(val tripId: String, val placeIndex: Int) : PushEvent
 }
 
 /**
@@ -38,6 +40,9 @@ class WorkerPushNotifier : PushNotifier {
             is PushEvent.Like -> JSONObject().put("type", "LIKE").put("tripId", event.tripId)
             is PushEvent.FollowRequest ->
                 JSONObject().put("type", "FOLLOW_REQUEST").put("targetUserId", event.targetUserId)
+            is PushEvent.NewTrip -> JSONObject().put("type", "NEW_TRIP").put("tripId", event.tripId)
+            is PushEvent.NewStop ->
+                JSONObject().put("type", "NEW_STOP").put("tripId", event.tripId).put("placeIndex", event.placeIndex)
         }
         withContext(Dispatchers.IO) {
             val connection = URL(NOTIFY_URL).openConnection() as HttpURLConnection

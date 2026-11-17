@@ -73,9 +73,9 @@ of the plan:
   **security rules are still open**, the composite index `trips (author_id ASC, created_at DESC)`
   has to exist in the Firebase console, and EXIF rotation is not applied to uploaded photos.
 - **Push notifications are in progress** following [push_plan.md](push_plan.md): FCM plus the
-  Cloudflare Worker in `notify-worker/` (TypeScript, deployed with Wrangler). Likes and follow
-  requests are pushed; new trips/stops, the Settings switches and the Activity screen are not built
-  yet. The app side lives in `data/remote/PushNotifier.kt`, `data/remote/DeviceTokens.kt` and the
+  Cloudflare Worker in `notify-worker/` (TypeScript, deployed with Wrangler). Likes, follow
+  requests, new trips and new stops are pushed; the Settings switches and the Activity screen are
+  not built yet. The Worker reads Firestore with field masks only (documents hold photo blobs). The app side lives in `data/remote/PushNotifier.kt`, `data/remote/DeviceTokens.kt` and the
   `notifications/` package. The Worker's service account key is a Cloudflare secret and must never
   be committed.
 - Not built yet: onboarding screen, language selector, mini-map on the trip detail screen.

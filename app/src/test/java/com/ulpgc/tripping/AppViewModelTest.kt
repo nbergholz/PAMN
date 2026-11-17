@@ -467,6 +467,34 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `a saved new trip notifies the followers`() {
+        val tripId = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+
+        assertEquals(listOf<PushEvent>(PushEvent.NewTrip(tripId)), pushes.events)
+    }
+
+    @Test
+    fun `a new stop notifies the followers with its index`() {
+        val tripId = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+
+        viewModel.addPlaceToTrip(tripId, TripPlace(name = "Vik"))
+
+        assertEquals(PushEvent.NewStop(tripId, 1), pushes.events.last())
+    }
+
+    @Test
+    fun `a trip or stop that could not be saved notifies nobody`() {
+        val notifier = FakePushNotifier()
+        val vm = AppViewModel(repository = FakeAppDataRepository(failWrites = true), pushNotifier = notifier)
+        vm.load()
+
+        val tripId = vm.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+        vm.addPlaceToTrip(tripId, TripPlace(name = "Vik"))
+
+        assertTrue(notifier.events.isEmpty())
+    }
+
+    @Test
     fun `a follow request notifies the private profile, following a public one does not`() {
         viewModel.ensureProfile("u_mark")
 
