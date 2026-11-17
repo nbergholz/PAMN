@@ -4,6 +4,7 @@ Guidance for coding agents working on **Tripping**, a native Android travel diar
 (Kotlin, Jetpack Compose, Material 3) built for the PAMN course at ULPGC.
 
 - Product vision and target architecture: [PLAN.md](PLAN.md)
+- Implemented Firestore data model, queries and known limitations: [db_plan.txt](db_plan.txt)
 - Setup, team and Git Flow details (Spanish): [README.md](README.md)
 
 ## Commands
@@ -29,6 +30,8 @@ APKs and test reports there, not in `app/build/`. Do not remove this workaround.
    tested manually in the emulator (API 24+), and say what to check there (screens, flows).
 4. Instrumented tests (`app/src/androidTest`, `connectedAndroidTest`) need a running emulator, so the
    same rule applies to them.
+5. To log in when testing in the emulator, use the test account: username **`test`**, password
+   **`passwort`**. Do not use or create other accounts for testing.
 
 ## Git rules
 
@@ -46,7 +49,10 @@ The team uses **Git Flow** (see README). These rules are strict:
   `feat(map): cluster trip pins`.
 - PRs (only when asked) target `develop` from `feature/*` and fill in
   [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) (Spanish).
-- Never commit `local.properties`, keystores, `google-services.json` or any API keys.
+- Never commit `local.properties`, keystores, service account keys or other secrets.
+  `app/google-services.json` is committed **on purpose**: the repository is private, and the file
+  only holds the Firebase client configuration, which ships inside every APK anyway. Data access is
+  protected by the Firebase security rules, not by this file.
 
 ## Current state vs. PLAN.md
 
@@ -56,9 +62,17 @@ of the plan:
 
 - Package is `com.ulpgc.tripping`; the current layout is in PLAN.md section 2.2.
 - No Hilt, no Room, no `domain` layer yet. Do not add new libraries or layers without asking.
-- App data is mocked: initial state comes from `data/PreviewData.kt`. Photos (profile and trips) are
-  compressed and uploaded to Firebase Storage. Firestore integration is in progress (`feature/*`
-  branches).
+- **Firebase is connected** (Spark plan, no Cloud Functions): Auth (`FirebaseAuthRepository`),
+  Firestore (`FirebaseAppDataRepository`) and Storage (`FirebasePhotoStore`, photos compressed to
+  1080 px / JPEG 80 %). They are the default implementations passed to the ViewModels. The data
+  model that is actually stored differs from PLAN.md section 4; the source of truth is
+  [db_plan.txt](db_plan.txt).
+- `data/PreviewData.kt` only feeds `@Preview`s; the app itself never reads it.
+- Open points of the backend (see db_plan.txt, "Current limitations"): Firestore and Storage
+  **security rules are still open**, the composite index `trips (author_id ASC, created_at DESC)`
+  has to exist in the Firebase console, and EXIF rotation is not applied to uploaded photos.
+- Not built yet: notifications (PLAN.md section 5.7, delivery option not decided), onboarding
+  screen, language selector, mini-map on the trip detail screen.
 
 ## Architecture and code conventions
 
@@ -69,8 +83,9 @@ of the plan:
   business logic and no network/database calls. Add `@Preview`s for new UI.
 - `data/remote/`: every external service sits behind a small interface (`fun interface`) with a real
   implementation (e.g. `NominatimGeocoder`, `PhotonPlaceSearch`) or a mock. ViewModels receive them
-  as constructor parameters with defaults, so tests can pass fakes. Keep this pattern for new
-  services (e.g. Firestore).
+  as constructor parameters with defaults, so tests can pass fakes (e.g. `FakeAppDataRepository`,
+  `FakeAuthRepository` in the tests). Larger services may use a regular `interface`
+  (`AppDataRepository`, `AuthRepository`). Keep this pattern for new services (e.g. notifications).
 - `ui/theme/`: use theme colors and typography, no hard-coded colors in screens.
 - Code, identifiers and comments and PR texts in **English**. README in **Spanish**.
 - No leftover `println` / `Log` debug output.

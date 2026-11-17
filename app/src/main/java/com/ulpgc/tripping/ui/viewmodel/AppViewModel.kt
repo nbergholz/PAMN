@@ -6,7 +6,6 @@ import com.ulpgc.tripping.data.model.AppUiState
 import com.ulpgc.tripping.data.model.MapSelection
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.Trip
-import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.data.remote.AppDataRepository
@@ -229,38 +228,6 @@ class AppViewModel(
         }
         if (failed) reportWriteError()
         return uploaded
-    }
-
-    /**
-     * Attaches a photo picked with the system photo picker to one place of
-     * a trip. Each stop of an itinerary keeps its own gallery. The photo
-     * is uploaded first, so only the cloud URL lands in the state and in
-     * Firestore: the local content:// URI dies when the phone restarts.
-     */
-    fun addTripPhoto(tripId: String, placeIndex: Int, localUri: String) {
-        viewModelScope.launch {
-            val url = try {
-                uploadPhoto(localUri)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Nothing was saved; the global warning explains why.
-                reportWriteError()
-                return@launch
-            }
-            val photo = TripPhoto(id = "up_${System.currentTimeMillis()}", url = url)
-            mutateTrip(tripId) { trip ->
-                trip.copy(
-                    places = trip.places.mapIndexed { index, place ->
-                        if (index == placeIndex) {
-                            place.copy(photos = place.photos + photo)
-                        } else {
-                            place
-                        }
-                    }
-                )
-            }
-        }
     }
 
     /**
@@ -1106,7 +1073,9 @@ class AppViewModel(
                 val page = repository.loadTripsOf(meId, MY_TRIPS_LIMIT, null)
                 myTripsLoaded = true
                 if (gen == sessionGen) {
-                    _uiState.update { s -> s.copy(trips = s.trips.withAllTrips(page.items)) }
+                    _uiState.update { s ->
+                        s.copy(trips = s.trips.withAllTrips(page.items), myTripsLoaded = true)
+                    }
                 }
             } catch (e: CancellationException) {
                 myTripsLoading = false
