@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavType
@@ -42,6 +43,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ulpgc.tripping.data.model.MapSelection
+import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.ErrorState
 import com.ulpgc.tripping.ui.components.ExitAppDialog
 import com.ulpgc.tripping.ui.components.LoadingState
@@ -216,7 +218,15 @@ fun PamnApp(
     // navigation in exactly one place.
     LaunchedEffect(authState.isLoggedIn) {
         if (authState.isLoggedIn) {
-            viewModel.load()
+            // A rotation recreates the Activity (and this effect) but the
+            // ViewModel keeps the session in memory. Reloading then would
+            // wipe the state, flash the loading screen over the open
+            // screen and close any dialog (e.g. the followers list, point
+            // 40). Only a session without data — first start or right
+            // after signing in — loads; a failed load keeps its error
+            // screen, which offers its own Retry.
+            val sessionLoaded = state.users.isNotEmpty() || state.loadError
+            if (!sessionLoaded) viewModel.load()
             if (isAuthScreen) {
                 navController.navigate(Routes.MAP) {
                     popUpTo(Routes.AUTH) { inclusive = true }
@@ -251,7 +261,14 @@ fun PamnApp(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (!isAuthScreen) {
-                PamnBottomBar(selectedRoute = selectedTabRoute) { route ->
+                // Your own photo for the Profile tab of the bar, the same
+                // one the feed and the profile header show (point 8).
+                val me = state.users.find { it.id == state.currentUserId }
+                PamnBottomBar(
+                    selectedRoute = selectedTabRoute,
+                    profileUsername = me?.username,
+                    profilePhotoUrl = me?.avatarUrl
+                ) { route ->
                     // Opening the Friends tab from another screen starts the
                     // tab over: the previous search is dropped so the tab
                     // shows the feed again instead of stale results.
@@ -450,7 +467,6 @@ fun PamnApp(
                         onEditTripClick = { tripId ->
                             navController.navigate(Routes.tripEdit(tripId))
                         },
-                        onToggleFollow = {},
                         onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                         pendingRequests = viewModel.pendingRequestsForMe(),
                         onAcceptRequest = viewModel::acceptFollowRequest,
@@ -468,6 +484,14 @@ fun PamnApp(
                 // Derived from the collected state on purpose: this is what
                 // makes Follow / Unfollow and the private lock re-compose.
                 val user = state.users.find { it.id == userId }
+                // The shared profile route can also be reached from an old
+                // back stack or a direct user/{id} link. Never show the
+                // visitor version (with its inert Follow button) for yourself.
+                LaunchedEffect(user?.id, state.currentUserId) {
+                    if (user != null && user.id == state.currentUserId) {
+                        navController.navigateToProfile(user.id, state.currentUserId)
+                    }
+                }
                 when {
                     state.isLoading -> LoadingState()
                     state.loadError -> ErrorState(
@@ -490,6 +514,7 @@ fun PamnApp(
                         message = "This profile doesn't exist anymore. It may have been deleted.",
                         onBack = { navController.popBackStack() }
                     )
+                    user.id == state.currentUserId -> LoadingState()
                     else -> ProfileScreen(
                         user = user,
                         trips = viewModel.tripsOf(user.id),
@@ -684,6 +709,8 @@ fun PamnApp(
 @Composable
 private fun PamnBottomBar(
     selectedRoute: String?,
+    profileUsername: String?,
+    profilePhotoUrl: String?,
     onNavigate: (String) -> Unit
 ) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
@@ -692,10 +719,22 @@ private fun PamnBottomBar(
                 selected = selectedRoute == tab.route,
                 onClick = { onNavigate(tab.route) },
                 icon = {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = tab.contentDescription
-                    )
+                    // The Profile tab shows your circular photo instead of
+                    // the generic person icon (point 8); the Avatar falls
+                    // back to your initial while the photo loads or when
+                    // there is none yet.
+                    if (tab.route == Routes.PROFILE && profileUsername != null) {
+                        Avatar(
+                            username = profileUsername,
+                            size = 24.dp,
+                            photoUrl = profilePhotoUrl
+                        )
+                    } else {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.contentDescription
+                        )
+                    }
                 },
                 label = { Text(tab.label) },
                 colors = NavigationBarItemDefaults.colors(

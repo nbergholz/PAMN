@@ -62,17 +62,9 @@ of the plan:
 
 - Package is `com.ulpgc.tripping`; the current layout is in PLAN.md section 2.2.
 - No Hilt, no Room, no `domain` layer yet. Do not add new libraries or layers without asking.
-- **Firebase is connected** (Spark plan, no Cloud Functions): Auth (`FirebaseAuthRepository`),
-  Firestore (`FirebaseAppDataRepository`) and Storage (`FirebasePhotoStore`, photos compressed to
-  1080 px / JPEG 80 %). They are the default implementations passed to the ViewModels. The data
-  model that is actually stored differs from PLAN.md section 4; the source of truth is
-  [db_plan.txt](db_plan.txt).
-- `data/PreviewData.kt` only feeds `@Preview`s; the app itself never reads it.
-- Open points of the backend (see db_plan.txt, "Current limitations"): Firestore and Storage
-  **security rules are still open**, the composite index `trips (author_id ASC, created_at DESC)`
-  has to exist in the Firebase console, and EXIF rotation is not applied to uploaded photos.
-- Not built yet: notifications (PLAN.md section 5.7, delivery option not decided), onboarding
-  screen, language selector, mini-map on the trip detail screen.
+- App data is mocked: initial state comes from `data/PreviewData.kt`. Photos (profile and trips) are
+  compressed and stored as **blobs in Firestore** (Cloud Storage is not enabled; Fase 4). Firestore
+  integration is in progress (`feature/*` branches).
 
 ## Architecture and code conventions
 

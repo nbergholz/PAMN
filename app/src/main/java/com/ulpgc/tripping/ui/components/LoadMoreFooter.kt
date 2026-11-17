@@ -14,7 +14,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
  * Footer of a paginated list (audit point 14): a spinner while the next
@@ -61,5 +63,13 @@ fun LoadMoreFooter(
             }
             else -> TextButton(onClick = onLoadMore) { Text("Load more trips") }
         }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun LoadMoreFooterPreview() {
+    PAMNTheme {
+        LoadMoreFooter(loading = false, error = false, onLoadMore = {})
     }
 }

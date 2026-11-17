@@ -94,6 +94,7 @@ object PreviewData {
             id = "u_daniela",
             username = "daniela",
             email = "daniela.melian102@alu.ulpgc.es",
+            realName = "Daniela Melián",
             followerIds = listOf("u_nicolas", "u_lucia", "u_mark"),
             followingIds = listOf("u_nicolas", "u_sofia"),
             // Follow requests only exist on private profiles. Daniela is
@@ -107,6 +108,7 @@ object PreviewData {
             id = "u_nicolas",
             username = "nicolas",
             email = "nbergholz@alu.ulpgc.es",
+            realName = "Niklas Bergholz",
             followerIds = listOf("u_daniela", "u_sofia"),
             followingIds = listOf("u_daniela", "u_mark", "u_lucia")
         ),

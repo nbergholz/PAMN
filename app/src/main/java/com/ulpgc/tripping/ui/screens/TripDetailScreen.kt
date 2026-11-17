@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ulpgc.tripping.data.PreviewData
@@ -120,14 +121,22 @@ fun TripDetailScreen(
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Avatar(username = author?.username ?: "?", size = 40.dp, photoUrl = author?.avatarUrl)
+                    Avatar(username = author?.username ?: "T", size = 40.dp, photoUrl = author?.avatarUrl)
                     Spacer(modifier = Modifier.width(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    // Weighted so a long username shrinks (ellipsis)
+                    // instead of pushing the hour and the like button
+                    // out of the row at a large font scale (point 46).
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
                         Text(
-                            text = author?.username ?: "unknown",
+                            text = author?.username ?: "Traveler",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "View profile",
@@ -170,6 +179,7 @@ fun TripDetailScreen(
                 item(key = "place_$index") {
                     PlaceSection(
                         place = place,
+                        tripName = trip.name,
                         date = place.date
                     )
                 }
@@ -186,6 +196,7 @@ fun TripDetailScreen(
 @Composable
 private fun PlaceSection(
     place: TripPlace,
+    tripName: String,
     date: String,
     modifier: Modifier = Modifier
 ) {
@@ -198,12 +209,16 @@ private fun PlaceSection(
                 tint = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.width(4.dp))
+            // Weighted with an ellipsis: the name yields the space so
+            // the date on the right never disappears (point 46).
             Text(
                 text = place.name,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(modifier = Modifier.weight(1f))
             if (date.isNotBlank()) {
                 Text(
                     text = date,
@@ -222,7 +237,7 @@ private fun PlaceSection(
         }
 
         if (place.photos.isNotEmpty()) {
-            PhotoGallery(photos = place.photos)
+            PhotoGallery(photos = place.photos, placeName = place.name, tripName = tripName)
         }
     }
 }
@@ -234,12 +249,14 @@ private fun PlaceSection(
  * shows its own description right below it.
  */
 @Composable
-private fun PhotoGallery(photos: List<TripPhoto>) {
+private fun PhotoGallery(photos: List<TripPhoto>, placeName: String, tripName: String) {
     val pagerState = rememberPagerState(pageCount = { photos.size })
     val scope = rememberCoroutineScope()
 
     Column {
         Box {
+            // SCROLL: swipe this pager to browse a stop's photos; the trip
+            // content around it stays in the vertical list above.
             HorizontalPager(
                 state = pagerState,
                 pageSpacing = 8.dp
@@ -249,7 +266,11 @@ private fun PhotoGallery(photos: List<TripPhoto>) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(230.dp),
-                    cornerRadius = 16.dp
+                    cornerRadius = 16.dp,
+                    contentDescription = buildString {
+                        append("Photo ${page + 1} of ${photos.size} at $placeName on $tripName")
+                        photos[page].description.takeIf { it.isNotBlank() }?.let { append(": $it") }
+                    }
                 )
             }
 

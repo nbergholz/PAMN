@@ -21,10 +21,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 import com.ulpgc.tripping.ui.theme.Navy
 import org.maplibre.android.MapLibre
 import org.maplibre.android.maps.MapLibreMap
@@ -182,4 +184,15 @@ fun MapAttribution(modifier: Modifier = Modifier) {
             .background(Color.White.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp)
     )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFFFFCF4)
+@Composable
+private fun MapControlsPreview() {
+    PAMNTheme {
+        Column {
+            MapZoomControls(onZoomIn = {}, onZoomOut = {}, canZoomIn = true, canZoomOut = false)
+            MapAttribution()
+        }
+    }
 }

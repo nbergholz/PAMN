@@ -17,7 +17,9 @@ data class User(
     /** Private profiles are only visible to their followers. */
     val isPrivate: Boolean = false,
     /** Users that asked to follow this profile and wait for an answer. */
-    val pendingFollowerRequestIds: List<String> = emptyList()
+    val pendingFollowerRequestIds: List<String> = emptyList(),
+    /** Full name entered at registration, separate from the public username. */
+    val realName: String = ""
 )
 
 /**
@@ -103,6 +105,12 @@ data class GeoBounds(
     val east: Double,
     val west: Double
 ) : Serializable
+
+/** A point of the planet, in degrees (e.g. the device's own position). */
+data class GeoPoint(
+    val latitude: Double,
+    val longitude: Double
+)
 
 /** True when the place can be drawn as a pin on the map. */
 val TripPlace.hasLocation: Boolean
