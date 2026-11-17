@@ -1,8 +1,5 @@
 package com.ulpgc.tripping.ui.screens
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,19 +21,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -59,8 +52,9 @@ import kotlinx.coroutines.launch
  * photos sits right below it, so every stop of the itinerary shows the
  * pictures taken there.
  *
- * On your own trips each place also has an "add photo" button that opens
- * the system photo picker and attaches the image to that place.
+ * On your own trips the top bar also shows a pencil that opens the
+ * editor (where photos are added and the trip can be deleted); the detail
+ * itself is read-only.
  *
  * Opened from any trip card (Explore) or trip row (Profile).
  */
@@ -71,25 +65,15 @@ fun TripDetailScreen(
     currentUserId: String,
     isLiked: Boolean,
     onLikeClick: () -> Unit,
-    onAddPhoto: (placeIndex: Int, localUri: String) -> Unit,
+    onEditClick: () -> Unit,
     onBack: () -> Unit,
     onAuthorClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Index of the place that is waiting for a photo from the picker.
-    var pendingPlaceIndex by remember { mutableIntStateOf(-1) }
-    val photoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        val placeIndex = pendingPlaceIndex
-        if (uri != null && placeIndex >= 0) {
-            onAddPhoto(placeIndex, uri.toString())
-        }
-        pendingPlaceIndex = -1
-    }
+    val isOwner = trip.authorId == currentUserId
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Top bar with the back arrow.
+        // Top bar with the back arrow and, on your own trips, the pencil.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -106,8 +90,17 @@ fun TripDetailScreen(
                 text = "Trip",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
             )
+            if (isOwner) {
+                IconButton(onClick = onEditClick) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = "Edit trip ${trip.name}"
+                    )
+                }
+            }
         }
 
         // SCROLL: the author row, the trip title and one section per
@@ -177,16 +170,7 @@ fun TripDetailScreen(
                 item(key = "place_$index") {
                     PlaceSection(
                         place = place,
-                        date = place.date,
-                        isOwner = trip.authorId == currentUserId,
-                        onAddPhotoClick = {
-                            pendingPlaceIndex = index
-                            photoPicker.launch(
-                                PickVisualMediaRequest(
-                                    ActivityResultContracts.PickVisualMedia.ImageOnly
-                                )
-                            )
-                        }
+                        date = place.date
                     )
                 }
             }
@@ -195,16 +179,14 @@ fun TripDetailScreen(
 }
 
 /**
- * One stop of the trip: the name of the place, its own date and an
- * "add photo" button for the owner; below the name, the description of
- * the place and the gallery with the photos taken there.
+ * One stop of the trip: the name of the place and its own date; below
+ * the name, the description of the place and the gallery with the photos
+ * taken there.
  */
 @Composable
 private fun PlaceSection(
     place: TripPlace,
     date: String,
-    isOwner: Boolean,
-    onAddPhotoClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -228,20 +210,6 @@ private fun PlaceSection(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-            if (isOwner) {
-                IconButton(
-                    onClick = onAddPhotoClick,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "Add photo to ${place.name}",
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
             }
         }
 
@@ -255,12 +223,6 @@ private fun PlaceSection(
 
         if (place.photos.isNotEmpty()) {
             PhotoGallery(photos = place.photos)
-        } else if (isOwner) {
-            Text(
-                text = "No photos here yet. Tap + to add the first one.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
@@ -382,7 +344,7 @@ private fun TripDetailScreenPreview() {
             currentUserId = trip.authorId,
             isLiked = true,
             onLikeClick = {},
-            onAddPhoto = { _, _ -> },
+            onEditClick = {},
             onBack = {},
             onAuthorClick = {}
         )

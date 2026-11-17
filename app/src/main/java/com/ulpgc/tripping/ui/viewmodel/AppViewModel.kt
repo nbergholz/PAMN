@@ -1106,7 +1106,9 @@ class AppViewModel(
                 val page = repository.loadTripsOf(meId, MY_TRIPS_LIMIT, null)
                 myTripsLoaded = true
                 if (gen == sessionGen) {
-                    _uiState.update { s -> s.copy(trips = s.trips.withAllTrips(page.items)) }
+                    _uiState.update { s ->
+                        s.copy(trips = s.trips.withAllTrips(page.items), myTripsLoaded = true)
+                    }
                 }
             } catch (e: CancellationException) {
                 myTripsLoading = false

@@ -337,6 +337,15 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `myTripsLoaded flips once the own trips for the map are fetched`() {
+        // The map only shows "No trips yet" after this, never while loading.
+        assertFalse(viewModel.uiState.value.myTripsLoaded)
+        viewModel.ensureMyTrips()
+        assertTrue(viewModel.uiState.value.myTripsLoaded)
+        assertTrue(viewModel.tripsOf("u_daniela").isNotEmpty())
+    }
+
+    @Test
     fun `tripById returns the trip with that id`() {
         assertEquals("Gran Canaria", viewModel.tripById("t_gran_canaria")?.name)
         assertEquals(null, viewModel.tripById("nope"))

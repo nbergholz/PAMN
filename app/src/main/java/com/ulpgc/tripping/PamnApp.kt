@@ -320,8 +320,9 @@ fun PamnApp(
                 // Only the logged-in user's own trips are drawn on the map;
                 // they are fetched on demand (up to a cap, see ensureMyTrips).
                 LaunchedEffect(Unit) { viewModel.ensureMyTrips() }
+                val myTrips = viewModel.tripsOf(state.currentUserId)
                 MapScreen(
-                    trips = viewModel.tripsOf(state.currentUserId),
+                    trips = myTrips,
                     selection = state.mapSelection,
                     onPinClick = viewModel::onPinClick,
                     onMapClick = viewModel::clearMapSelection,
@@ -333,7 +334,8 @@ fun PamnApp(
                     onAddEntry = { tripId, lat, lon, name ->
                         navController.navigate(Routes.add(tripId, lat, lon, name))
                     },
-                    lookUpPlaceName = viewModel::lookUpPlaceName
+                    lookUpPlaceName = viewModel::lookUpPlaceName,
+                    showNoTripsHint = state.myTripsLoaded && myTrips.isEmpty()
                 )
             }
 
@@ -540,8 +542,8 @@ fun PamnApp(
                         currentUserId = state.currentUserId,
                         isLiked = viewModel.hasLiked(trip),
                         onLikeClick = { viewModel.toggleLike(trip.id) },
-                        onAddPhoto = { placeIndex, localUri ->
-                            viewModel.addTripPhoto(trip.id, placeIndex, localUri)
+                        onEditClick = {
+                            navController.navigate(Routes.tripEdit(trip.id))
                         },
                         onBack = { navController.popBackStack() },
                         onAuthorClick = {
@@ -553,7 +555,7 @@ fun PamnApp(
 
             composable(Routes.TRIP_EDIT) { entry ->
                 // Editor of a trip: reached from the pencil icon next to
-                // each trip of your own profile.
+                // each trip of your own profile or in the trip detail.
                 val tripId = entry.arguments?.getString("tripId")
                 LaunchedEffect(tripId) { viewModel.ensureTrip(tripId ?: "") }
                 val trip = state.trips.find { it.id == tripId }
@@ -589,6 +591,15 @@ fun PamnApp(
                         onDelete = {
                             viewModel.deleteTrip(trip.id)
                             navController.popBackStack()
+                            // Opened from the detail of this trip: that
+                            // screen would now show "Trip not found", so
+                            // leave it as well.
+                            val previous = navController.currentBackStackEntry
+                            if (previous?.destination?.route == Routes.TRIP &&
+                                previous.arguments?.getString("tripId") == trip.id
+                            ) {
+                                navController.popBackStack()
+                            }
                         }
                     )
                 }
