@@ -1,8 +1,12 @@
 package com.ulpgc.tripping
 
+import android.Manifest
 import android.app.Activity
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -42,6 +46,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ulpgc.tripping.data.model.MapSelection
+import com.ulpgc.tripping.notifications.PushTarget
 import com.ulpgc.tripping.ui.components.ErrorState
 import com.ulpgc.tripping.ui.components.ExitAppDialog
 import com.ulpgc.tripping.ui.components.LoadingState
@@ -158,9 +163,14 @@ private fun tabRouteOf(route: String?): String? =
  *
  * While nobody is signed in, the app starts on the auth graph (Login /
  * Register) without the bottom bar instead.
+ *
+ * [pushTarget] is the screen of a tapped notification; it is opened once
+ * somebody is signed in, then reported back with [onPushTargetOpened].
  */
 @Composable
 fun PamnApp(
+    pushTarget: PushTarget? = null,
+    onPushTargetOpened: () -> Unit = {},
     viewModel: AppViewModel = viewModel(),
     authViewModel: AuthViewModel = viewModel()
 ) {
@@ -206,6 +216,11 @@ fun PamnApp(
         )
     }
 
+    // Push notifications need the user's consent on Android 13+. Asking when
+    // it is already granted (or denied for good) shows nothing.
+    val notificationPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
     // Login / Register finish asynchronously: once Firebase signed the user
     // in, leave the auth graph for the Map, so Back cannot return to Login.
     // The data of the session is loaded from Firestore once somebody is in.
@@ -217,6 +232,9 @@ fun PamnApp(
     LaunchedEffect(authState.isLoggedIn) {
         if (authState.isLoggedIn) {
             viewModel.load()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
             if (isAuthScreen) {
                 navController.navigate(Routes.MAP) {
                     popUpTo(Routes.AUTH) { inclusive = true }
@@ -232,6 +250,27 @@ fun PamnApp(
                 }
             }
         }
+    }
+
+    // A tapped notification opens its screen once the main graph is shown
+    // (after Login, if nobody was signed in). Follow requests are a dialog of
+    // the Profile tab, so that tab is opened with the dialog showing.
+    var showRequestsOnOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(pushTarget, authState.isLoggedIn, isAuthScreen, currentRoute == null) {
+        if (pushTarget == null || !authState.isLoggedIn || isAuthScreen || currentRoute == null) {
+            return@LaunchedEffect
+        }
+        when (pushTarget) {
+            is PushTarget.Trip -> navController.navigateSingle(Routes.trip(pushTarget.tripId))
+            PushTarget.FollowRequests -> {
+                showRequestsOnOpen = true
+                navController.navigate(Routes.PROFILE) {
+                    popUpTo(Routes.MAP)
+                    launchSingleTop = true
+                }
+            }
+        }
+        onPushTargetOpened()
     }
 
     // One warning for every optimistic write that could not reach Firestore
@@ -454,7 +493,9 @@ fun PamnApp(
                         onSettingsClick = { navController.navigate(Routes.SETTINGS) },
                         pendingRequests = viewModel.pendingRequestsForMe(),
                         onAcceptRequest = viewModel::acceptFollowRequest,
-                        onDeclineRequest = viewModel::declineFollowRequest
+                        onDeclineRequest = viewModel::declineFollowRequest,
+                        showRequestsOnOpen = showRequestsOnOpen,
+                        onRequestsShown = { showRequestsOnOpen = false }
                     )
                 }
             }

@@ -102,7 +102,9 @@ fun ProfileScreen(
     isRequestPending: Boolean = false,
     onAcceptRequest: (String) -> Unit = {},
     onDeclineRequest: (String) -> Unit = {},
-    onCancelRequest: () -> Unit = {}
+    onCancelRequest: () -> Unit = {},
+    showRequestsOnOpen: Boolean = false,
+    onRequestsShown: () -> Unit = {}
 ) {
     var listToShow by rememberSaveable { mutableStateOf("") }
     var showRequests by rememberSaveable { mutableStateOf(false) }
@@ -114,6 +116,13 @@ fun ProfileScreen(
     // flag when the list empties leaves the banner as the only way in.
     LaunchedEffect(pendingRequests.isEmpty()) {
         if (pendingRequests.isEmpty()) showRequests = false
+    }
+    // Opened from a follow request notification.
+    LaunchedEffect(showRequestsOnOpen) {
+        if (showRequestsOnOpen) {
+            showRequests = true
+            onRequestsShown()
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {

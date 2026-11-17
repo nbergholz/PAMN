@@ -154,9 +154,12 @@ New library (needs team approval, see AGENTS.md): `com.google.firebase:firebase-
 existing Firebase BoM. Nothing else is needed; the HTTP call uses `HttpURLConnection` like the
 geocoder.
 
-1. **Token registration:** after login and in `FirebaseMessagingService.onNewToken`, add the token
-   to `user_private/{uid}.fcm_tokens` (`arrayUnion`); on logout remove it (`arrayRemove`) before
-   signing out.
+1. **Token registration** (`DeviceTokens` in `data/remote/`): whenever a session starts and in
+   `FirebaseMessagingService.onNewToken`, add the token to `user_private/{uid}.fcm_tokens`
+   (`arrayUnion`). On logout the app calls `FirebaseMessaging.deleteToken()`, so the device gets no
+   more pushes; the stale entry is removed by the Worker the next time FCM answers `404` for it.
+   (Removing it from Firestore at logout would race with the sign-out: the write would wait in the
+   offline queue until the same user logs in again.)
 2. **`PushNotifier` interface** in `data/remote/` following the existing pattern:
    ```kotlin
    fun interface PushNotifier {
@@ -174,7 +177,8 @@ geocoder.
    (or when a switch in Settings is turned on).
 6. **Deep links:** the notification's `PendingIntent` opens `MainActivity` with extras
    (`type`, `trip_id`, `place_index`); `PamnApp` navigates to the trip detail or the follow
-   requests list (targets in PLAN.md 5.7). Logged out → Login first, then the target.
+   requests list (targets in PLAN.md 5.7). Logged out → Login first, then the target. The follow
+   requests list is a dialog of the Profile tab, so that tab opens with the dialog showing.
 7. **Lock screen:** `VISIBILITY_PRIVATE` with a `publicVersion` ("New activity in Tripping").
 8. **Settings:** three switches writing `user_private/{uid}.notification_prefs`.
 9. **Activity screen:** bell icon with unread badge on the Friends screen, list of
@@ -248,11 +252,12 @@ clients:
     *   [x] ID token verification, OAuth token cache, Firestore REST helpers, FCM send.
     *   [x] Event checks of section 5, KV dedupe, token cleanup, activity document.
     *   [x] vitest tests for the checks; deployed with `wrangler deploy`.
-*   [ ] **Step 3: App basics**
-    *   [ ] `user_private` document, token registration / removal.
-    *   [ ] `PushNotifier` + fake, calls from `AppViewModel` after likes and follow requests,
+*   [x] **Step 3: App basics**
+    *   [x] `user_private` document, token registration / invalidation (`DeviceTokens`).
+    *   [x] `PushNotifier` + fake, calls from `AppViewModel` after saved likes and follow requests,
         unit tests.
-    *   [ ] Messaging service, channels, permission, deep links, lock screen visibility.
+    *   [x] Messaging service, channels, permission, deep links, lock screen visibility
+        (`notifications/` package).
 *   [ ] **Step 4: `NEW_TRIP` and `NEW_STOP`** (fan-out to followers, `stop:` dedupe, tag grouping)
 *   [ ] **Step 5: Settings switches and Activity screen** (bell, badge, list, mark as read)
 *   [ ] **Step 6: Security rules** for `user_private` and `notifications`.

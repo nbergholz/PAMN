@@ -9,7 +9,9 @@ import com.ulpgc.tripping.data.model.LoginErrors
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.RegisterErrors
 import com.ulpgc.tripping.data.remote.AuthRepository
+import com.ulpgc.tripping.data.remote.DeviceTokens
 import com.ulpgc.tripping.data.remote.FirebaseAuthRepository
+import com.ulpgc.tripping.data.remote.FirebaseDeviceTokens
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,7 +34,8 @@ import kotlinx.coroutines.launch
  * (sign-out on another device) must log the UI out as well.
  */
 class AuthViewModel(
-    private val repository: AuthRepository = FirebaseAuthRepository()
+    private val repository: AuthRepository = FirebaseAuthRepository(),
+    private val deviceTokens: DeviceTokens = FirebaseDeviceTokens()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AuthUiState(isLoggedIn = repository.isSignedIn))
@@ -40,10 +43,12 @@ class AuthViewModel(
 
     init {
         // Every state of the Firebase session reaches the UI, including
-        // one that appears or disappears after startup.
+        // one that appears or disappears after startup. Every session also
+        // stores this device's push token, which may have changed meanwhile.
         viewModelScope.launch {
             repository.observeSignedIn().collect { signedIn ->
                 _uiState.update { it.copy(isLoggedIn = signedIn) }
+                if (signedIn) deviceTokens.register()
             }
         }
     }
@@ -99,8 +104,9 @@ class AuthViewModel(
         return errors
     }
 
-    /** Signs the user out (Settings → Log out). */
+    /** Signs the user out (Settings → Log out); the device stops receiving their pushes. */
     fun logout() {
+        deviceTokens.unregister()
         repository.signOut()
         _uiState.update { it.copy(isLoggedIn = false) }
     }

@@ -19,6 +19,9 @@ import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.PlaceSearch
 import com.ulpgc.tripping.data.remote.PhotonPlaceSearch
 import com.ulpgc.tripping.data.remote.PhotoStore
+import com.ulpgc.tripping.data.remote.PushEvent
+import com.ulpgc.tripping.data.remote.PushNotifier
+import com.ulpgc.tripping.data.remote.WorkerPushNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +50,8 @@ class AppViewModel(
     private val geocoder: PlaceGeocoder = NominatimGeocoder(),
     private val placeSearch: PlaceSearch = PhotonPlaceSearch(),
     private val photoStore: PhotoStore = FirebasePhotoStore(),
-    private val authRepository: AuthRepository = FirebaseAuthRepository()
+    private val authRepository: AuthRepository = FirebaseAuthRepository(),
+    private val pushNotifier: PushNotifier = WorkerPushNotifier()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -430,10 +434,11 @@ class AppViewModel(
     fun hasLiked(trip: Trip): Boolean =
         trip.likedBy.contains(_uiState.value.currentUserId)
 
-    /** Adds or removes the like of the logged-in user on a trip. */
+    /** Adds or removes the like of the logged-in user on a trip; a saved like notifies the author. */
     fun toggleLike(tripId: String) {
         val me = _uiState.value.currentUserId
-        mutateTrip(tripId) { trip ->
+        val isLike = _uiState.value.trips.find { it.id == tripId }?.likedBy?.contains(me) == false
+        mutateTrip(tripId, onSaved = { if (isLike) push(PushEvent.Like(tripId)) }) { trip ->
             trip.copy(
                 likedBy = if (trip.likedBy.contains(me)) {
                     trip.likedBy - me
@@ -648,7 +653,7 @@ class AppViewModel(
             if (!target.pendingFollowerRequestIds.contains(meId)) {
                 // distinct(): two quick taps must not queue the same
                 // request twice (the owner would see it in the dialog).
-                updateUser(targetId) {
+                updateUser(targetId, onSaved = { push(PushEvent.FollowRequest(targetId)) }) {
                     it.copy(pendingFollowerRequestIds = (it.pendingFollowerRequestIds + meId).distinct())
                 }
             }
@@ -1230,14 +1235,17 @@ class AppViewModel(
      *
      * The trip lives in the feed, in the cache and in the search results
      * at the same time, so the change is applied to all three.
+     *
+     * @param onSaved runs after the change really reached Firestore.
      */
-    private fun mutateTrip(tripId: String, transform: (Trip) -> Trip) {
+    private fun mutateTrip(tripId: String, onSaved: (() -> Unit)? = null, transform: (Trip) -> Trip) {
         val before = _uiState.value.trips.find { it.id == tripId } ?: return
         val after = transform(before)
         _uiState.update { s -> s.replaceTrip(after) }
         viewModelScope.launch {
             try {
                 repository.updateTrip(tripId, transform)
+                onSaved?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1257,14 +1265,17 @@ class AppViewModel(
      * while the other accepts), so writing the whole local copy would
      * drop the change of the other device. Reverts the optimistic
      * change and warns when the write fails.
+     *
+     * @param onSaved runs after the change really reached Firestore.
      */
-    private fun updateUser(id: String, transform: (User) -> User) {
+    private fun updateUser(id: String, onSaved: (() -> Unit)? = null, transform: (User) -> User) {
         val before = _uiState.value.users.find { it.id == id } ?: return
         val after = transform(before)
         _uiState.update { s -> s.replaceUser(after) }
         viewModelScope.launch {
             try {
                 repository.updateUser(id, transform)
+                onSaved?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1371,6 +1382,23 @@ class AppViewModel(
      * Flags that a background save failed (no network, permissions...), so
      * the app can show a warning instead of pretending it was stored.
      */
+    /**
+     * Reports a saved [event] to the notify Worker. A failed report is not
+     * shown: the change itself is stored, only the push to the other user
+     * is lost.
+     */
+    private fun push(event: PushEvent) {
+        viewModelScope.launch {
+            try {
+                pushNotifier.notify(event)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Lost push, see above.
+            }
+        }
+    }
+
     private fun reportWriteError() {
         _uiState.update { it.copy(writeError = true) }
     }

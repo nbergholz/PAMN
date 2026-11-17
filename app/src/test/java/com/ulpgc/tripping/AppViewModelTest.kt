@@ -11,6 +11,8 @@ import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.startDate
 import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.PhotoStore
+import com.ulpgc.tripping.data.remote.PushEvent
+import com.ulpgc.tripping.data.remote.PushNotifier
 import com.ulpgc.tripping.ui.viewmodel.AppViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -42,9 +44,19 @@ class AppViewModelTest {
         }
     }
 
+    /** Records the events reported to the notify Worker. */
+    private class FakePushNotifier : PushNotifier {
+        val events = mutableListOf<PushEvent>()
+
+        override suspend fun notify(event: PushEvent) {
+            events += event
+        }
+    }
+
     private lateinit var repository: FakeAppDataRepository
     private lateinit var photos: FakePhotoStore
     private lateinit var auth: FakeAuthRepository
+    private lateinit var pushes: FakePushNotifier
     private lateinit var viewModel: AppViewModel
 
     @Before
@@ -55,10 +67,12 @@ class AppViewModelTest {
         // The signed-in account of the fixtures, so profile edits that
         // change the e-mail go through Firebase Auth like in production.
         auth = FakeAuthRepository(currentEmail = "daniela.melian102@alu.ulpgc.es")
+        pushes = FakePushNotifier()
         viewModel = AppViewModel(
             repository = repository,
             photoStore = photos,
-            authRepository = auth
+            authRepository = auth,
+            pushNotifier = pushes
         )
         viewModel.load()
     }
@@ -442,6 +456,40 @@ class AppViewModelTest {
 
         assertEquals(before, vm.tripById("t_rome"))
         assertTrue(vm.uiState.value.writeError)
+    }
+
+    // --- Push notifications (push_plan.md) ---
+
+    @Test
+    fun `a saved like notifies the trip author, an unlike does not`() {
+        viewModel.ensureTrip("t_rome")
+
+        viewModel.toggleLike("t_rome")
+        viewModel.toggleLike("t_rome")
+
+        assertEquals(listOf<PushEvent>(PushEvent.Like("t_rome")), pushes.events)
+    }
+
+    @Test
+    fun `a like that could not be saved notifies nobody`() {
+        val notifier = FakePushNotifier()
+        val vm = AppViewModel(repository = FakeAppDataRepository(failWrites = true), pushNotifier = notifier)
+        vm.load()
+        vm.ensureTrip("t_rome")
+
+        vm.toggleLike("t_rome")
+
+        assertTrue(notifier.events.isEmpty())
+    }
+
+    @Test
+    fun `a follow request notifies the private profile, following a public one does not`() {
+        viewModel.ensureProfile("u_mark")
+
+        viewModel.toggleFollow("u_mark")
+        viewModel.toggleFollow("u_lucia")
+
+        assertEquals(listOf<PushEvent>(PushEvent.FollowRequest("u_mark")), pushes.events)
     }
 
     @Test
