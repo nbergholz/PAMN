@@ -97,6 +97,7 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -261,6 +262,8 @@ fun MapScreen(
 /** GeoJSON source and symbol layer that hold every pin of the map. */
 private const val PIN_SOURCE = "trip-pins"
 private const val PIN_LAYER = "trip-pins-layer"
+private const val USER_LOCATION_SOURCE = "user-location"
+private const val USER_LOCATION_LAYER = "user-location-layer"
 
 /**
  * The MapLibre map wrapped for Compose. Every pin is a feature of one
@@ -299,6 +302,7 @@ private fun TripMap(
     val mapView = rememberTripMapView { readyMap ->
         readyMap.style?.let { style ->
             style.addSource(GeoJsonSource(PIN_SOURCE))
+            style.addSource(GeoJsonSource(USER_LOCATION_SOURCE))
             style.addLayer(
                 SymbolLayer(PIN_LAYER, PIN_SOURCE).withProperties(
                     PropertyFactory.iconImage(Expression.get("icon")),
@@ -323,6 +327,15 @@ private fun TripMap(
                     PropertyFactory.iconIgnorePlacement(true),
                     // Higher keys are drawn later, so selected pins stay on top.
                     PropertyFactory.symbolSortKey(Expression.get("sort"))
+                )
+            )
+            // Keep the device location above trip pins and visually distinct.
+            style.addLayer(
+                CircleLayer(USER_LOCATION_LAYER, USER_LOCATION_SOURCE).withProperties(
+                    PropertyFactory.circleRadius(7f),
+                    PropertyFactory.circleColor("#4285F4"),
+                    PropertyFactory.circleStrokeColor("#FFFFFF"),
+                    PropertyFactory.circleStrokeWidth(2f)
                 )
             )
         }
@@ -421,6 +434,15 @@ private fun TripMap(
                 ?.let { LatLng(it.latitude, it.longitude) }
         }
         isLocationReady = true
+    }
+
+    // Draw the latest device fix as a dedicated marker so it is not treated
+    // as a trip pin by the map's selection and hit-testing logic.
+    LaunchedEffect(map, userLocation) {
+        val location = userLocation ?: return@LaunchedEffect
+        map?.style?.getSourceAs<GeoJsonSource>(USER_LOCATION_SOURCE)?.setGeoJson(
+            Feature.fromGeometry(Point.fromLngLat(location.longitude, location.latitude))
+        )
     }
 
     val edge = with(density) { 48.dp.roundToPx() }
