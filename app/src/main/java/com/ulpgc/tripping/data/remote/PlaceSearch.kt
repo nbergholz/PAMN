@@ -5,12 +5,14 @@ import com.ulpgc.tripping.data.model.PlaceKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.Serializable
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
 
-/** One hit of a text search for places. */
+/** One hit of a text search for places. Serializable so the location
+ *  picker can restore it after the screen rotates. */
 data class PlaceResult(
     val name: String,
     /** Where the place is, e.g. "Las Palmas, Canary Islands, Spain". */
@@ -20,7 +22,7 @@ data class PlaceResult(
     val kind: PlaceKind,
     /** Only for regions and countries. */
     val bounds: GeoBounds? = null
-)
+) : Serializable
 
 /** Text search for places (towns, regions, countries…). */
 fun interface PlaceSearch {

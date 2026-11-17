@@ -21,7 +21,7 @@ La app se llama **tripping** (icono y nombre en el launcher) y está pensada par
 * **Acceso**: registro e inicio de sesión con validación de campos (usuario, correo, contraseña).
 * **Feed (pestaña Friends / Explore)**: los viajes se dibujan como **bocadillos** con el avatar del autor, **"me gusta"** con contador y buscador con búsqueda por prefijo.
 * **Detalle de viaje**: autor, paradas ordenadas, cada una con **su fecha y su galería de fotos con descripción**.
-* **Perfil**: estadísticas (publicaciones, seguidores, siguiendo), listas de seguidores/seguidos en diálogo y tus viajes con acceso directo al editor.
+* **Perfil**: nombre real y nombre de usuario, estadísticas (publicaciones, seguidores, siguiendo), listas de seguidores/seguidos en diálogo y tus viajes con acceso directo al editor.
 * **Editor de viajes**: cambiar el nombre, editar fechas, añadir/quitar paradas y fotos; **toda acción destructiva pide confirmación**.
 * **Configuración**: editar perfil, cambiar contraseña y conmutador de **perfil privado/público** con **solicitudes de seguimiento** (aceptar/rechazar).
 * **Mapa**: mapa interactivo (**MapLibre**) con los pines de tus viajes, buscador de lugares y selección de ubicación para nuevas entradas.

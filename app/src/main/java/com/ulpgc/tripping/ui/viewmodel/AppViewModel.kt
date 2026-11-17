@@ -12,13 +12,11 @@ import com.ulpgc.tripping.data.remote.AppDataRepository
 import com.ulpgc.tripping.data.remote.AuthRepository
 import com.ulpgc.tripping.data.remote.FirebaseAppDataRepository
 import com.ulpgc.tripping.data.remote.FirebaseAuthRepository
-import com.ulpgc.tripping.data.remote.FirebasePhotoStore
 import com.ulpgc.tripping.data.remote.NominatimGeocoder
 import com.ulpgc.tripping.data.remote.PlaceGeocoder
 import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.PlaceSearch
 import com.ulpgc.tripping.data.remote.PhotonPlaceSearch
-import com.ulpgc.tripping.data.remote.PhotoStore
 import com.ulpgc.tripping.data.remote.PushEvent
 import com.ulpgc.tripping.data.remote.PushNotifier
 import com.ulpgc.tripping.data.remote.WorkerPushNotifier
@@ -49,7 +47,6 @@ class AppViewModel(
     private val repository: AppDataRepository = FirebaseAppDataRepository(),
     private val geocoder: PlaceGeocoder = NominatimGeocoder(),
     private val placeSearch: PlaceSearch = PhotonPlaceSearch(),
-    private val photoStore: PhotoStore = FirebasePhotoStore(),
     private val authRepository: AuthRepository = FirebaseAuthRepository(),
     private val pushNotifier: PushNotifier = WorkerPushNotifier()
 ) : ViewModel() {
@@ -198,54 +195,53 @@ class AppViewModel(
     // --- Photos of trips ---
 
     /**
-     * URL under which a photo can be loaded from any device: http(s)
-     * URLs are already in the cloud, local picker URIs (content://...)
-     * are compressed and uploaded to the photo store first.
+     * Stores the photos of [places] that are not in the cloud yet as
+     * blobs of the trip document and returns the places with the URL to
+     * display. An http(s) URL is already shared and a file:// URL is
+     * this device's copy of a blob already stored, so both are kept as
+     * they are; a photo that cannot be stored is dropped instead of
+     * being kept with a local picker URI (those die when the phone
+     * restarts) and the failure is reported through the global warning.
      */
-    private suspend fun uploadPhoto(url: String): String =
-        if (url.startsWith("http")) url
-        else photoStore.upload(_uiState.value.currentUserId, url)
-
-    /**
-     * Uploads the photos of [places] that are still local picker URIs and
-     * returns the places with their cloud URLs. A photo that cannot be
-     * uploaded is dropped instead of being stored with a local URI (those
-     * die when the phone restarts) and the failure is reported through
-     * the global warning.
-     */
-    private suspend fun uploadPlaces(places: List<TripPlace>): List<TripPlace> {
+    private suspend fun preparePlaces(
+        tripId: String,
+        places: List<TripPlace>
+    ): List<TripPlace> {
         var failed = false
-        val uploaded = places.map { place ->
+        val prepared = places.map { place ->
             place.copy(
                 photos = place.photos.mapNotNull { photo ->
-                    val url = try {
-                        uploadPhoto(photo.url)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        failed = true
-                        null
+                    if (photo.url.startsWith("http") || photo.url.startsWith("file:")) photo
+                    else {
+                        val url = try {
+                            repository.setTripPhoto(tripId, photo.id, photo.url)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            failed = true
+                            null
+                        }
+                        url?.let { photo.copy(url = it) }
                     }
-                    url?.let { photo.copy(url = it) }
                 }
             )
         }
         if (failed) reportWriteError()
-        return uploaded
+        return prepared
     }
 
     /**
      * Saves the edited content of a trip from the edit screen: name and
      * the whole list of stops (places with their photos and captions).
-     * Draft photos are uploaded before anything is stored, so a local
-     * picker URI never reaches Firestore.
+     * Draft photos are stored as blobs before anything is saved, so a
+     * local picker URI never reaches Firestore.
      */
     fun updateTrip(tripId: String, name: String, places: List<TripPlace>) {
         viewModelScope.launch {
-            val uploaded = uploadPlaces(places)
+            val prepared = preparePlaces(tripId, places)
             // Only the name and the stops are rewritten: the transaction
             // keeps the likes and anything else another device changed.
-            mutateTrip(tripId) { it.copy(name = name, places = uploaded) }
+            mutateTrip(tripId) { it.copy(name = name, places = prepared) }
             // A selected stop that no longer exists falls back to its trip.
             _uiState.update { state ->
                 val selection = state.mapSelection
@@ -253,7 +249,7 @@ class AppViewModel(
                     mapSelection = if (
                         selection is MapSelection.EntrySelected &&
                         selection.tripId == tripId &&
-                        selection.placeIndex >= uploaded.size
+                        selection.placeIndex >= prepared.size
                     ) {
                         MapSelection.TripSelected(tripId)
                     } else {
@@ -359,9 +355,9 @@ class AppViewModel(
     fun createTrip(name: String, pinColorHex: String, firstPlace: TripPlace): String {
         val tripId = "t_${System.currentTimeMillis()}"
         viewModelScope.launch {
-            // The draft's photos are uploaded before the trip is stored,
-            // so a local picker URI never reaches Firestore.
-            val places = uploadPlaces(listOf(firstPlace))
+            // The draft's photos are stored as blobs before the trip is
+            // saved, so a local picker URI never reaches Firestore.
+            val places = preparePlaces(tripId, listOf(firstPlace))
             val trip = Trip(
                 id = tripId,
                 name = name.trim(),
@@ -414,12 +410,12 @@ class AppViewModel(
      */
     fun addPlaceToTrip(tripId: String, place: TripPlace) {
         viewModelScope.launch {
-            // Photos of the draft stop are uploaded before it is stored.
-            val uploaded = uploadPlaces(listOf(place)).first()
+            // Photos of the draft stop are stored as blobs before it is saved.
+            val prepared = preparePlaces(tripId, listOf(place)).first()
             // The creation date is written once and never rewritten:
             // bumping it here would send an old trip to the top of the
             // feed every time a stop is added to it.
-            mutateTrip(tripId) { it.copy(places = it.places + uploaded) }
+            mutateTrip(tripId) { it.copy(places = it.places + prepared) }
             _uiState.update { state ->
                 val trip = state.trips.find { it.id == tripId } ?: return@update state
                 // Select the new pin; the trip stays where it was.
@@ -524,18 +520,22 @@ class AppViewModel(
 
     /**
      * Makes the photo picked at [localUri] the profile photo of the
-     * logged-in user. The [photoStore] saves it first and returns the URL
-     * every other user loads it from.
+     * logged-in user. The [repository] stores it as a blob in the user
+     * document (Fase 4: no Cloud Storage) and returns the URL to display
+     * on this device.
      */
     suspend fun setProfilePhoto(localUri: String) {
         val meId = _uiState.value.currentUserId
         try {
-            val url = photoStore.upload(meId, localUri)
-            updateUser(meId) { it.copy(avatarUrl = url) }
+            val url = repository.setAvatarPhoto(meId, localUri)
+            _uiState.update { s ->
+                s.users.find { it.id == meId }
+                    ?.let { s.replaceUser(it.copy(avatarUrl = url)) } ?: s
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // The upload failed: the avatar keeps its current photo and the
+            // Saving failed: the avatar keeps its current photo and the
             // user is warned instead of thinking the new one was saved.
             reportWriteError()
         }
@@ -543,7 +543,22 @@ class AppViewModel(
 
     /** Removes the profile photo; the avatar shows the initial again. */
     fun removeProfilePhoto() {
-        updateUser(_uiState.value.currentUserId) { it.copy(avatarUrl = null) }
+        val meId = _uiState.value.currentUserId
+        val me = _uiState.value.users.find { it.id == meId } ?: return
+        if (me.avatarUrl == null) return
+        // Optimistic: the initial comes back at once, like every other
+        // edit of the profile, and the old photo returns if the write fails.
+        _uiState.update { s -> s.replaceUser(me.copy(avatarUrl = null)) }
+        viewModelScope.launch {
+            try {
+                repository.removeAvatarPhoto(meId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { s -> s.replaceUser(me) }
+                reportWriteError()
+            }
+        }
     }
 
     /**
@@ -1379,10 +1394,6 @@ class AppViewModel(
     }
 
     /**
-     * Flags that a background save failed (no network, permissions...), so
-     * the app can show a warning instead of pretending it was stored.
-     */
-    /**
      * Reports a saved [event] to the notify Worker. A failed report is not
      * shown: the change itself is stored, only the push to the other user
      * is lost.
@@ -1399,6 +1410,10 @@ class AppViewModel(
         }
     }
 
+    /**
+     * Flags that a background save failed (no network, permissions...), so
+     * the app can show a warning instead of pretending it was stored.
+     */
     private fun reportWriteError() {
         _uiState.update { it.copy(writeError = true) }
     }

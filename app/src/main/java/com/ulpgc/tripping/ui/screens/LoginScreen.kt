@@ -77,6 +77,7 @@ fun LoginScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
+        // SCROLL: keep the login fields and submit action reachable above the keyboard.
         Column(
             modifier = Modifier
                 .fillMaxSize()

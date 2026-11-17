@@ -72,7 +72,6 @@ dependencies {
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.messaging)
-    implementation(libs.firebase.storage)
     implementation(libs.kotlinx.coroutines.play.services)
     testImplementation(libs.junit)
     // Real org.json for unit tests (android.jar only ships empty stubs).

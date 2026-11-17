@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -40,6 +43,8 @@ import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.data.model.allPhotos
 import com.ulpgc.tripping.data.model.placesLabel
 import com.ulpgc.tripping.data.model.startDate
+import com.ulpgc.tripping.data.PreviewData
+import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
  * Rounded photo thumbnail. Shows a warm placeholder background while the
@@ -49,7 +54,8 @@ import com.ulpgc.tripping.data.model.startDate
 fun PhotoThumb(
     photo: TripPhoto,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 10.dp
+    cornerRadius: Dp = 10.dp,
+    contentDescription: String = photo.description.takeIf { it.isNotBlank() } ?: "Trip photo"
 ) {
     Box(
         modifier = modifier
@@ -58,7 +64,7 @@ fun PhotoThumb(
     ) {
         AsyncImage(
             model = photo.url,
-            contentDescription = "Trip photo",
+            contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
@@ -69,8 +75,9 @@ fun PhotoThumb(
  * Trip card for the Explore feed, drawn as a **speech bubble** so the
  * feed reads like a conversation of trips: the avatar of the author sits
  * next to the bubble and your own trips float to the right side, like
- * your own messages in a chat. The corner next to the avatar is pointy,
- * the "tail" of the bubble.
+ * your own messages in a chat. Your own bubbles are also **tinted** so
+ * they are told apart from the rest at a glance (point 11). The corner
+ * next to the avatar is pointy, the "tail" of the bubble.
  *
  * The whole bubble opens the trip detail; only the avatar opens the
  * author's profile.
@@ -106,7 +113,7 @@ fun TripCard(
     ) {
         if (!isOwnTrip) {
             Avatar(
-                username = author?.username ?: "?",
+                username = author?.username ?: "T",
                 size = 34.dp,
                 photoUrl = author?.avatarUrl,
                 modifier = Modifier.clickable(onClick = onAuthorClick)
@@ -115,16 +122,28 @@ fun TripCard(
         }
 
         Column(
-            modifier = Modifier.fillMaxWidth(0.82f),
+            // Capped so the bubble (and the photo strip inside it) does
+            // not stretch edge to edge on tablets (Fase 3, point 47).
+            // The cap sits outside the fraction, so on phones — where
+            // the screen is narrower than 480dp — nothing changes.
+            modifier = Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth(0.82f),
             horizontalAlignment = if (isOwnTrip) Alignment.End else Alignment.Start
         ) {
-            // Sender line above the bubble, like in a chat.
+            // Sender line above the bubble, like in a chat. The name
+            // yields the leftover width (fill = false keeps its normal
+            // size) so the hour is never pushed out by a long username
+            // or a large system font (point 46).
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = author?.username ?: "unknown",
+                    text = author?.username ?: "Traveler",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 // The hour is blank for documents without a creation
                 // date (point 38): nothing is shown instead of a
@@ -146,7 +165,14 @@ fun TripCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = bubbleShape,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    // Your trips get a tinted bubble so they are told
+                    // apart from the rest at a glance; everyone else's
+                    // keep the neutral surface (Fase 4, point 11).
+                    containerColor = if (isOwnTrip) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    }
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
@@ -170,12 +196,13 @@ fun TripCard(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        trip.allPhotos.take(3).forEach { photo ->
+                        trip.allPhotos.take(3).forEachIndexed { index, photo ->
                             PhotoThumb(
                                 photo = photo,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(84.dp)
+                                    .height(84.dp),
+                                contentDescription = "Photo ${index + 1} of ${trip.allPhotos.size} from ${trip.name}"
                             )
                         }
                     }
@@ -190,12 +217,16 @@ fun TripCard(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.width(4.dp))
+                        // Weighted so the start date on the right never
+                        // gets pushed out of the bubble (point 46).
                         Text(
                             text = trip.placesLabel,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(modifier = Modifier.weight(1f))
                         Text(
                             text = trip.startDate,
                             style = MaterialTheme.typography.bodySmall,
@@ -209,7 +240,7 @@ fun TripCard(
         if (isOwnTrip) {
             Spacer(modifier = Modifier.width(8.dp))
             Avatar(
-                username = author?.username ?: "?",
+                username = author?.username ?: "T",
                 size = 34.dp,
                 photoUrl = author?.avatarUrl,
                 modifier = Modifier.clickable(onClick = onAuthorClick)
@@ -270,5 +301,30 @@ fun EmptyState(message: String, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun TripCardComponentsPreview() {
+    PAMNTheme {
+        Column {
+            TripCard(
+                trip = PreviewData.trips.first(),
+                author = PreviewData.users.first(),
+                isLiked = true,
+                onLikeClick = {},
+                isOwnTrip = false,
+                onClick = {},
+                onAuthorClick = {}
+            )
+            LikeButton(isLiked = false, count = 3, onClick = {})
+            PhotoThumb(
+                photo = PreviewData.trips.first().allPhotos.first(),
+                modifier = Modifier.size(96.dp),
+                contentDescription = "Preview trip photo"
+            )
+            EmptyState(message = "No trips yet")
+        }
     }
 }

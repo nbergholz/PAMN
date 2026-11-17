@@ -21,12 +21,18 @@ private val LightColorScheme = lightColorScheme(
     onPrimary = Color.White,
     primaryContainer = OrangeContainer,
     onPrimaryContainer = OrangeDark,
-    secondary = SteelBlue,
+    // Deep steel blue: 4.7:1 on cream, so the success message passes
+    // WCAG AA (the plain SteelBlue only reached 3.1:1, point 33).
+    secondary = SteelBlueDeep,
     onSecondary = Color.White,
     secondaryContainer = SteelBlueContainer,
     onSecondaryContainer = Navy,
     tertiary = Amber,
     onTertiary = Navy,
+    // Own-trip bubbles in the feed (point 11): your trips get a tinted
+    // bubble, everyone else's keep the neutral surfaceVariant.
+    tertiaryContainer = OrangeContainer,
+    onTertiaryContainer = OrangeDark,
     background = Cream,
     onBackground = Navy,
     surface = Cream,
@@ -44,12 +50,19 @@ private val DarkColorScheme = darkColorScheme(
     onPrimary = Navy,
     primaryContainer = OrangeDark,
     onPrimaryContainer = OrangeContainer,
-    secondary = SteelBlue,
+    // Light steel blue: 6.9:1 on the navy background (the plain tone
+    // was 4.4:1) and navy initials stay at 5.3:1 on top of it (point 33).
+    secondary = SteelBlueLight,
     onSecondary = Navy,
     secondaryContainer = NavySurfaceVariant,
     onSecondaryContainer = CreamOnDark,
     tertiary = Amber,
     onTertiary = Navy,
+    // Own-trip bubbles in the feed (point 11): the light peach would
+    // wash out the muted text in the dark theme, so a warm dark tone
+    // keeps it at 5.4:1.
+    tertiaryContainer = OwnTripContainerDark,
+    onTertiaryContainer = CreamOnDark,
     background = NavyBackground,
     onBackground = CreamOnDark,
     surface = NavyBackground,

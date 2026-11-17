@@ -69,6 +69,8 @@ fun RegisterScreen(
         errors = onRegister(fullName, username, email, password, repeatPassword)
     }
 
+    // SCROLL: keep the registration fields and submit action reachable
+    // when the keyboard takes space or the device has a short window.
     Column(
         modifier = modifier
             .fillMaxSize()
