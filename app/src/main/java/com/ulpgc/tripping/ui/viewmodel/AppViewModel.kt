@@ -6,7 +6,6 @@ import com.ulpgc.tripping.data.model.AppUiState
 import com.ulpgc.tripping.data.model.MapSelection
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.Trip
-import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.data.remote.AppDataRepository
@@ -225,42 +224,6 @@ class AppViewModel(
         }
         if (failed) reportWriteError()
         return prepared
-    }
-
-    /**
-     * Attaches a photo picked with the system photo picker to one place of
-     * a trip. Each stop of an itinerary keeps its own gallery. The photo
-     * is stored as a blob of the trip document first, so only its
-     * display URL lands in the state: the local content:// URI dies when
-     * the phone restarts.
-     */
-    fun addTripPhoto(tripId: String, placeIndex: Int, localUri: String) {
-        viewModelScope.launch {
-            // The id is chosen first: it is the key of the blob in the
-            // document and of the local copy on every device.
-            val photoId = "up_${System.currentTimeMillis()}"
-            val url = if (localUri.startsWith("http")) localUri else try {
-                repository.setTripPhoto(tripId, photoId, localUri)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Nothing was saved; the global warning explains why.
-                reportWriteError()
-                return@launch
-            }
-            val photo = TripPhoto(id = photoId, url = url)
-            mutateTrip(tripId) { trip ->
-                trip.copy(
-                    places = trip.places.mapIndexed { index, place ->
-                        if (index == placeIndex) {
-                            place.copy(photos = place.photos + photo)
-                        } else {
-                            place
-                        }
-                    }
-                )
-            }
-        }
     }
 
     /**
@@ -1125,7 +1088,9 @@ class AppViewModel(
                 val page = repository.loadTripsOf(meId, MY_TRIPS_LIMIT, null)
                 myTripsLoaded = true
                 if (gen == sessionGen) {
-                    _uiState.update { s -> s.copy(trips = s.trips.withAllTrips(page.items)) }
+                    _uiState.update { s ->
+                        s.copy(trips = s.trips.withAllTrips(page.items), myTripsLoaded = true)
+                    }
                 }
             } catch (e: CancellationException) {
                 myTripsLoading = false

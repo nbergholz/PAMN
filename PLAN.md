@@ -24,11 +24,12 @@ The project is initialized in Android Studio and strictly follows the **Model–
 *   **UI Framework:** Jetpack Compose (Material 3)
 *   **Navigation:** Jetpack Navigation Compose (Single-Activity Architecture)
 *   **Asynchronous Programming:** Kotlin Coroutines & Flow (`StateFlow`, `SharedFlow`)
-*   **Dependency Injection:** Dagger Hilt (recommended for managing Firebase & Repository instances). *Current:* no DI library; ViewModels take their data sources (e.g. `PlaceGeocoder`, `PlaceSearch`, `ProfilePhotoStore`) as constructor parameters with default implementations, so tests can pass fakes.
+*   **Dependency Injection:** Dagger Hilt (recommended for managing Firebase & Repository instances). *Current:* no DI library; ViewModels take their data sources (`AppDataRepository`, `AuthRepository`, `PhotoStore`, `PlaceGeocoder`, `PlaceSearch`) as constructor parameters with the Firebase / OSM implementations as defaults, so tests can pass fakes.
 *   **Backend & Database:**
     *   *Firebase Authentication:* Email/Password authentication & password reset[cite: 3].
     *   *Firebase Cloud Firestore:* NoSQL document database for Users, Trips, Entries, and Social Graphs[cite: 3].
     *   *Firebase Cloud Storage:* Hosting compressed user-uploaded images (Entries & Profile Pictures).
+    *   *Current:* all three are connected (Firebase BoM, `google-services` plugin, `app/google-services.json`, project `tripping-a4ced`). The implemented collections and queries are documented in `db_plan.txt`.
     *   *No Cloud Functions:* the project stays on the free **Spark** plan (Cloud Functions need the Blaze plan with a credit card). Server-side work such as sending push messages therefore needs another free host, see section 5.7.
 *   **Notifications:** Android `NotificationCompat` with one channel per notification type. Delivery either by **WorkManager** polling (`androidx.work`, Option A) or by **Firebase Cloud Messaging** (`firebase-messaging`) plus a free serverless function, e.g. Cloudflare Workers (Option B). See section 5.7. *(Not decided yet; neither library is added.)*
 *   **Maps & Location:**
@@ -66,10 +67,12 @@ com.ulpgc.tripping
 ├── MainActivity.kt, PamnApp.kt   # Single activity, NavHost, routes, bottom bar
 ├── data
 │   ├── model          # UI/data models (User, Trip, TripPlace, MapSelection, AppUiState, auth form errors)
-│   ├── remote         # Service interfaces + implementations (Nominatim, Photon, profile photo store)
-│   └── SampleData.kt  # In-memory demo data used until Firestore is connected
+│   ├── remote         # Service interfaces + implementations: AppDataRepository (Firestore),
+│   │                  # AuthRepository (Firebase Auth), PhotoStore (Storage), Nominatim, Photon
+│   └── PreviewData.kt # Demo data for @Previews only
 └── ui
-    ├── components     # Avatar, TripCard, TripRow, TripMapView, UserRow, AuthFields
+    ├── components     # Avatar, TripCard, TripRow, TripMapView, UserRow, AuthFields, DataState,
+    │                  # LoadMoreFooter, ExitAppDialog
     ├── screens        # Login, Register, Explore, Map, AddEntry, TripDetail, EditTrip, Profile, Settings
     ├── theme          # Color.kt, Theme.kt, Type.kt
     └── viewmodel      # AppViewModel, AuthViewModel
@@ -108,6 +111,13 @@ Derived from the official brand logo[cite: 1]. Orange is the main brand color, s
 ---
 
 ## 4. Database Schema (Firebase Cloud Firestore)
+
+> **Current:** the schema below is the original target. The implemented model is documented in `db_plan.txt` and differs in these points:
+> *   `users` fields are snake_case (`username`, `realname`, `email`, `avatar_url`, `is_private`, `created_at`); there are no counter fields.
+> *   Follows and follow requests are **id arrays on the user document** (`follower_ids`, `following_ids`, `pending_requests`) instead of the `follows` / `followRequests` collections (4.2, 4.3 are not used).
+> *   Stops are an **ordered `places` array inside the trip document** instead of an `entries` collection (4.5 is not used); trips use `author_id`, `pin_color`, `created_at` and `liked_by`.
+> *   `usernames/{username}` exists as planned and is claimed in the same transaction that creates `users/{uid}`.
+> *   4.6 and 4.7 (notifications) are not created yet.
 
 ### 4.1. `users` Collection
 Document ID: `uid` (from Firebase Auth)
@@ -177,7 +187,7 @@ Document ID: Auto-generated `tripId`
   "updatedAt": "timestamp (used for chronological feed sorting)"
 }
 ```
-*Open point:* the app already supports likes on trips (in memory: `Trip.likedBy`, a list of user ids). Their Firestore storage is not decided yet (e.g. a `likedBy` array plus `likeCount` on the trip, or a `likes` collection).
+*Likes (implemented):* stored as a `liked_by` array of user ids on the trip document, changed inside a Firestore transaction; the count is the array size.
 
 ### 4.5. `entries` Collection (Top-level or Subcollection `trips/{tripId}/entries`)
 *Recommendation:* Top-level `entries` collection indexed by `tripId` and `ownerId` so all user pins can be loaded on the Main Map with a single query.
@@ -231,18 +241,18 @@ Written on app start and in `FirebaseMessagingService.onNewToken`; deleted on lo
 ## 5. Detailed Feature & Screen Specifications
 
 ### 5.1. Onboarding & Authentication Flow
-1.  **Splash / Session Check:** Check `FirebaseAuth.getInstance().currentUser`. *(Current: the login state is kept in memory by `AuthViewModel`, so the app starts on Login every time; there is no Onboarding screen yet.)*
+1.  **Splash / Session Check:** Check `FirebaseAuth.getInstance().currentUser`. *(Current: Firebase Auth keeps the session, so a logged-in user starts directly on the Map; there is no Onboarding screen yet.)*
     *   If logged in -> Navigate directly to **Main Page (Map)**.
     *   If first app launch ever (stored via `DataStorePreferences`) -> Show **Onboarding Screen**.
     *   Otherwise -> Show **Login Screen**.
 2.  **Onboarding Screen:** Single clean screen showcasing the logo[cite: 1], a brief value proposition ("Track your journeys. Share your adventures."), and a "Get Started" CTA button leading to Login/Register.
 3.  **Register Screen[cite: 3]:**
     *   **Fields:** Name and surname (one field), Username (live or on-submit uniqueness check), E-Mail, Password, Repeat Password[cite: 3].
-    *   **Validation:** Non-empty required fields, username without spaces, valid email format, password match & min length (8 chars), unique username check against Firestore. *(Current: client-side checks only; the uniqueness check comes with Firestore.)*
+    *   **Validation:** Non-empty required fields, username without spaces, valid email format, password match & min length (8 chars), unique username check against Firestore. *(Current: implemented; the username is claimed in `usernames/{username}` inside the same transaction that writes `users/{uid}`.)*
     *   **Actions:** "Create Account" button[cite: 3], "Already have an account? Log in" text link[cite: 3].
 4.  **Login Screen[cite: 3]:**
-    *   **Fields:** E-Mail OR Username, Password[cite: 3]. *(Note: If user enters a username, query `usernames/{username}` -> get `uid` -> get `email` from `users/{uid}`, then call `signInWithEmailAndPassword`)*.
-    *   **Actions:** "Log in" button[cite: 3], "Forgot password?" link (triggers Firebase password reset email dialog)[cite: 3], "Don't have an account? Register" link[cite: 3]. *(Current: "Forgot password?" only shows a "not available yet" snackbar.)*
+    *   **Fields:** E-Mail OR Username, Password[cite: 3]. *(Note: If user enters a username, the app resolves the e-mail first, then calls `signInWithEmailAndPassword`. Current: the username is resolved with a query on `users`.)*
+    *   **Actions:** "Log in" button[cite: 3], "Forgot password?" link (triggers Firebase password reset email dialog)[cite: 3], "Don't have an account? Register" link[cite: 3]. *(Current: "Forgot password?" sends the Firebase reset e-mail to the typed e-mail or username.)*
 
 ### 5.2. Global Bottom Navigation Bar
 Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Label**[cite: 2]. Selected tab receives a highlight background pill (`OrangeContainer` pill with `OrangeDark` icon/text)[cite: 2].
@@ -289,13 +299,13 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   **Date:** Date picker for the stop (default: today).
     *   **Media Upload:** Photo picker (`ActivityResultContracts.PickMultipleVisualMedia`) allowing selection of multiple photos from the device gallery.
     *   **Description:** Multi-line text field for the story/experience at this location – the default text of an entry. Each photo can additionally carry its own optional caption.
-    *   **Confirmation:** *(Current: saves into the in-memory state, moves the trip to the top of the feed and selects the new pin on the map.)* With the backend, tapping "Save" compresses the images, uploads them to Firebase Storage, writes the Trip/Entry documents to Firestore (automatically inheriting the user's global `isPrivate` setting), and immediately renders the new pin on the map.
+    *   **Confirmation:** *(Current: implemented as described below, except that privacy is not copied onto the trip — visibility is checked against the author's `is_private` and follower list.)* Tapping "Save" compresses the images, uploads them to Firebase Storage, writes the Trip/Entry documents to Firestore (automatically inheriting the user's global `isPrivate` setting), and immediately renders the new pin on the map.
 
 ### 5.5. Friends / Feed (Left Tab: `"Friends"`)
 *   **Top Bar:** Search bar (`"Search user or location"`)[cite: 2] allowing users to find other travelers by username (to follow them) or filter by location.
 *   **Messenger-Style Feed (`LazyColumn`)[cite: 2]:**
     *   Queries `trips` where `ownerId` is in the user's `following` list OR `ownerId == currentUserId`. (Private profiles are only in the `following` list after an accepted follow request, so no extra visibility filter is needed.)
-    *   Sorted chronologically by `updatedAt` descending (newest at the top).
+    *   Sorted chronologically by `updatedAt` descending (newest at the top). *(Current: sorted by `created_at`, loaded in pages of 20 and kept live with snapshot listeners; the network is queried in chunks of 30 ids.)*
     *   **Chat Bubble Layout[cite: 2]:**
         *   **Other Users' Trips:** Aligned to the **left** (`Alignment.Start`) with the author's avatar beside the bubble, styled with a pointed chat corner next to the avatar, `WarmWhite` background (`surfaceVariant`), showing Avatar, Username, Trip Name, 1–2 preview thumbnail images, a 2–3 line text snippet, and timestamp[cite: 2].
         *   **Own Trips:** Aligned to the **right** (`Alignment.End`) with the own avatar on the right, mirrored chat corner, showing Trip Name, 1–2 preview images, text snippet, and timestamp[cite: 2]. *(Current: same `WarmWhite` background as other trips; a tinted background is still open.)*
@@ -317,19 +327,19 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   Each row displays the **Trip Name** on the left (with a small colored dot indicating the trip's pin color) and a **preview thumbnail square/carousel** on the right[cite: 2].
     *   Tapping a row opens the **Full Trip Detail Screen** (with options to edit or delete the trip/entries).
 *   **Settings Screen (via Gear Icon):**
-    *   **Profile:** Choose, change or remove the profile photo (photo picker); edit username (must be unique) and e-mail.
+    *   **Profile:** Choose, change or remove the profile photo (photo picker); edit username (must be unique) and e-mail (changing the e-mail asks for the current password and updates Firebase Auth first).
     *   **Password:** Change password (current password, new password with min length, confirmation).
     *   **Private Profile (Global Privacy Setting):** A switch that toggles the entire account between:
         *   *Public* (switch off): Anyone can see trips and profile; anyone can follow immediately.
         *   *Private* (switch on): Only followers can see trips, stats and follower lists; new followers must send a follow request.
         *   Switching back to public accepts every pending follow request automatically.
-        *(Changing this setting updates `users.isPrivate` and batch-updates `ownerIsPrivate` on the user's `trips` documents).*
+        *(Target: changing this setting updates `users.isPrivate` and batch-updates `ownerIsPrivate` on the user's `trips` documents. Current: only `users.is_private` is stored; trips carry no copy of it.)*
     *   **Notifications:** One switch per type ("New trips from people you follow", "Follow requests", "Likes"), stored in `users.notificationPrefs` (section 5.7). *(Not built yet.)*
     *   **Language:** Dropdown/Selector (Currently locked to `English` for MVP). *(Not built yet.)*
     *   **Account Actions:** "Log Out" button.
 
 ### 5.7. Notifications (Push & In-App Activity)
-*(Not built yet. Requires the Firestore connection.)*
+*(Not built yet. The Firestore connection it depends on is in place; the delivery option, A or B below, still has to be decided.)*
 
 **Triggers** (never for the user's own actions):
 | Type | Event | Recipient |
@@ -376,14 +386,14 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
 ---
 
 ## 6. Performance & Low-End Device Optimization Strategy
-1.  **Client-Side Image Compression:** Before uploading any photo to Firebase Storage, downscale images to a maximum dimension of `1080px` and compress as WebP/JPEG at `80%` quality using Android's `Bitmap` APIs in `Dispatchers.IO`.
+1.  **Client-Side Image Compression:** Before uploading any photo to Firebase Storage, downscale images to a maximum dimension of `1080px` and compress as WebP/JPEG at `80%` quality using Android's `Bitmap` APIs in `Dispatchers.IO`. *(Implemented in `FirebasePhotoStore` as JPEG 80 %; EXIF rotation is not applied yet.)*
 2.  **Compose Stability & Lazy Lists:**
     *   Mark all domain models as `@Immutable` or `@Stable` to prevent unnecessary recompositions.
     *   Always supply a unique `key = { it.tripId }` in every `LazyColumn` (`Explore` and `Profile` screens).
 3.  **Map Pin Optimization:**
     *   Cache custom colored pin bitmaps (keyed by color, selected state and shape) instead of recreating them on every recomposition. *(Implemented: each bitmap is added once as a MapLibre style image; all pins are features of one GeoJSON source drawn by a single symbol layer.)*
     *   Use marker clustering if a user has > 100 pins in a zoomed-out view.
-4.  **Pagination:** Load the `Explore` feed and `Profile` trip list in pages of 15–20 items using Firestore cursors (`startAfter`).
+4.  **Pagination:** Load the `Explore` feed and `Profile` trip list in pages of 15–20 items using Firestore cursors (`startAfter`). *(Implemented with pages of 20; the map loads the newest 100 own trips.)*
 
 ---
 
@@ -397,25 +407,29 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   [x] Build `BottomNavigationBar` component with `Friends`, `Map` (default), and `Profile` tabs[cite: 2].
     *   [x] Create placeholder screens and verify WCAG AA contrast ratios.
 *   [ ] **Phase 2: Firebase Setup & Authentication**
-    *   [ ] Connect project to Firebase (Auth, Firestore, Storage)[cite: 3].
+    *   [x] Connect project to Firebase (Auth, Firestore, Storage)[cite: 3]. *(Live sync between devices, transactions for every update, load-error handling with retry.)*
     *   [ ] Build Onboarding screen (shown once via DataStore).
-    *   [ ] Build Login, Register (with unique username transaction), and Forgot Password screens[cite: 3]. *(Login and Register UI with client-side validation are done; Firebase Auth, the username check and password reset come with the backend.)*
-*   [ ] **Phase 3: Core Map & Data Creation (Trips & Entries)**
-    *   [x] Integrate Map SDK on the Main Page[cite: 2] (MapLibre with OpenFreeMap tiles, replacing the first osmdroid version; pins of the user's trips with sample coordinates).
-    *   [x] Build the `+` FAB and Long-Press flows opening the Add Trip / Add Entry menu[cite: 2] (in-memory only, no Firebase yet).
-    *   [ ] Implement Location Search (Geocoding API) & Photo Picker with image compression. *(Text search incl. regions/countries, reverse geocoding and the multi-photo picker are done; image compression comes with the backend.)*
+    *   [x] Build Login, Register (with unique username transaction), and Forgot Password screens[cite: 3]. *(Login with e-mail or username, persistent session, password reset e-mail.)*
+*   [ ] **Phase 2b: Backend hardening** *(open, see `db_plan.txt` "Current limitations")*
+    *   [ ] Write Firestore and Storage security rules (currently open) and keep them versioned in the repo.
+    *   [ ] Make sure the composite index `trips (author_id ASC, created_at DESC)` exists (ideally versioned as `firestore.indexes.json`).
+    *   [ ] Apply EXIF rotation before uploading photos.
+*   [x] **Phase 3: Core Map & Data Creation (Trips & Entries)**
+    *   [x] Integrate Map SDK on the Main Page[cite: 2] (MapLibre with OpenFreeMap tiles, replacing the first osmdroid version; pins of the user's trips, zoom buttons, zoom-dependent pin size).
+    *   [x] Build the `+` FAB and Long-Press flows opening the Add Trip / Add Entry menu[cite: 2] (saved to Firestore).
+    *   [x] Implement Location Search (Geocoding API) & Photo Picker with image compression. *(Photon text search incl. regions/countries, Nominatim reverse geocoding, multi-photo picker, compressed upload to Firebase Storage.)*
     *   [x] Implement single-tap (Trip highlight + overview sheet) and double-tap (Entry detail sheet) pin logic. *(Once a trip is highlighted, tapping any of its pins opens that stop.)*
-*   [ ] **Phase 4: Profile & Settings** *(UI and logic work on in-memory data; persistence comes with Firestore.)*
+*   [ ] **Phase 4: Profile & Settings** *(persisted in Firestore)*
     *   [x] Build Profile header (stats, avatar) and vertical Trip list[cite: 2]. *(Avatar and trip photos are compressed and uploaded to Firebase Storage.)*
     *   [x] Build Followers / Following lists and follow/unfollow logic[cite: 2].
     *   [x] Build follow requests for private profiles (send, cancel, accept, decline).
-    *   [ ] Build Settings screen (Private profile switch, Language selector & Logout). *(Done except the Language selector; also includes profile editing and password change.)*
-    *   [x] Trip detail screen and Edit Trip screen (edit places, add photos, delete trip).
-*   [ ] **Phase 5: Social Friends Feed**
-    *   [x] Build User Search bar in Friends screen[cite: 2].
+    *   [ ] Build Settings screen (Private profile switch, Language selector & Logout). *(Done except the Language selector; also includes profile photo, username / e-mail editing and password change.)*
+    *   [x] Trip detail screen and Edit Trip screen (edit places, add photos, delete trip). *(The mini-map on the detail screen is not built yet.)*
+*   [x] **Phase 5: Social Friends Feed**
+    *   [x] Build User Search bar in Friends screen[cite: 2]. *(Server-side, case-sensitive prefix search on `username` and trip `name`.)*
     *   [x] Build Messenger-style Feed UI (left-aligned for friends, right-aligned for self)[cite: 2], including likes.
-    *   [ ] Connect Firestore queries (respecting global `ownerIsPrivate` and accepted follows) and pagination.
-*   [ ] **Phase 5b: Notifications** (section 5.7)
+    *   [x] Connect Firestore queries (respecting private profiles and accepted follows) and pagination.
+*   [ ] **Phase 5b: Notifications** (section 5.7) *(not started)*
     *   [ ] Decide between Option A (WorkManager polling) and Option B (FCM + serverless function) and add the library after team approval.
     *   [ ] `Notification` model, mock data source, Activity screen with bell icon and unread badge, deep links to the targets.
     *   [ ] Firestore subcollection `users/{uid}/notifications` with security rules; derived new trips/stops.

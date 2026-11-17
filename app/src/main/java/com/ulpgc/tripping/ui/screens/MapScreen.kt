@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
@@ -69,6 +72,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -129,8 +133,13 @@ private const val USER_LOCATION_ZOOM = 12.0
  *   the sheet shows only that stop.
  * - Long press on the map: drops a preview pin, looks up the name of the
  *   place and asks whether to add a new entry there.
- * - Tap on an empty spot of the map or swipe the sheet away: deselects.
+ * - Tap on an empty spot of the map, swipe the sheet away or press the
+ *   system back button: deselects (back only leaves the screen once
+ *   nothing is selected).
  * - "+" button: opens the Add Trip / Entry menu.
+ *
+ * When [showNoTripsHint] is true (the own trips are loaded and there are
+ * none) a card over the map explains how to add the first trip.
  *
  * The sheet is a standard (non-modal) bottom sheet so the map stays
  * tappable while it is open.
@@ -147,8 +156,13 @@ fun MapScreen(
     onOpenTrip: (tripId: String) -> Unit,
     onAddEntry: (tripId: String?, latitude: Double?, longitude: Double?, placeName: String?) -> Unit,
     lookUpPlaceName: suspend (latitude: Double, longitude: Double) -> String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showNoTripsHint: Boolean = false
 ) {
+    // While a pin or the "New entry here?" sheet is open, the system back
+    // button only closes the sheet instead of leaving the app.
+    BackHandler(enabled = selection !is MapSelection.None) { onMapClick() }
+
     val sheetState = rememberStandardBottomSheetState(
         initialValue = SheetValue.Hidden,
         skipHiddenState = false
@@ -242,6 +256,14 @@ fun MapScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
+            if (showNoTripsHint && selection is MapSelection.None) {
+                NoTripsHint(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(16.dp)
+                )
+            }
+
             // "+" button: opens the Add Trip / Entry menu.
             if (selection is MapSelection.None) {
                 FloatingActionButton(
@@ -255,6 +277,44 @@ fun MapScreen(
                     Icon(imageVector = Icons.Filled.Add, contentDescription = "Add trip or location")
                 }
             }
+        }
+    }
+}
+
+/**
+ * Card shown over an empty map (the user has no trips yet), pointing to
+ * the two ways of adding the first one.
+ */
+@Composable
+private fun NoTripsHint(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 4.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Map,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "No trips yet",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Tap + to add your first trip, or long-press the map to start one there.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -972,6 +1032,16 @@ private fun EntryDetailSheetPreview() {
                 onBackToTrip = {},
                 onOpenTrip = {}
             )
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun NoTripsHintPreview() {
+    PAMNTheme {
+        Box(modifier = Modifier.padding(16.dp)) {
+            NoTripsHint()
         }
     }
 }

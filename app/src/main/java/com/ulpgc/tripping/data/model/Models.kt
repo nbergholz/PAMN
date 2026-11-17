@@ -217,6 +217,8 @@ enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH, FAILED }
  * @param loadError true when the data load failed (Firestore unreachable:
  * no network or permissions), so the screens can render an error instead
  * of a blank page.
+ * @param myTripsLoaded true once the own trips for the map have been
+ * fetched, so the map can tell "no trips yet" apart from "still loading".
  * @param writeError true when a background save failed (like, follow,
  * delete, privacy switch...); the app warns the user once and resets it
  * with `clearWriteError`.
@@ -240,6 +242,7 @@ data class AppUiState(
     val loadingIds: Set<String> = emptySet(),
     val failedIds: Set<String> = emptySet(),
     val mapSelection: MapSelection = MapSelection.None,
+    val myTripsLoaded: Boolean = false,
     val isLoading: Boolean = true,
     val loadError: Boolean = false,
     val writeError: Boolean = false

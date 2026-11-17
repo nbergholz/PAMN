@@ -1,6 +1,8 @@
 package com.ulpgc.tripping
 
+import android.app.Activity
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -28,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,8 +42,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.ulpgc.tripping.data.model.MapSelection
 import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.ErrorState
+import com.ulpgc.tripping.ui.components.ExitAppDialog
 import com.ulpgc.tripping.ui.components.LoadingState
 import com.ulpgc.tripping.ui.screens.AddEntryScreen
 import com.ulpgc.tripping.ui.screens.EditTripScreen
@@ -183,6 +188,25 @@ fun PamnApp(
     // handled by the LaunchedEffect below.
     val startDestination = remember { if (authState.isLoggedIn) Routes.MAP else Routes.AUTH }
     val isAuthScreen = currentRoute == Routes.LOGIN || currentRoute == Routes.REGISTER
+
+    // Back on the first screen of the stack (nothing left to pop) would
+    // close the app, so it asks first; a second Back while the dialog is
+    // open exits. On the Map, a selected pin or sheet is closed first by
+    // the Map's own back handler, so this one stays off meanwhile.
+    var showExitDialog by rememberSaveable { mutableStateOf(false) }
+    val isRootScreen = backStackEntry != null && navController.previousBackStackEntry == null
+    val mapHandlesBack = currentRoute == Routes.MAP && state.mapSelection !is MapSelection.None
+    BackHandler(enabled = isRootScreen && !mapHandlesBack) { showExitDialog = true }
+    if (showExitDialog) {
+        val context = LocalContext.current
+        ExitAppDialog(
+            onExit = {
+                showExitDialog = false
+                (context as? Activity)?.finish()
+            },
+            onCancel = { showExitDialog = false }
+        )
+    }
 
     // Login / Register finish asynchronously: once Firebase signed the user
     // in, leave the auth graph for the Map, so Back cannot return to Login.
@@ -337,8 +361,9 @@ fun PamnApp(
                 // Only the logged-in user's own trips are drawn on the map;
                 // they are fetched on demand (up to a cap, see ensureMyTrips).
                 LaunchedEffect(Unit) { viewModel.ensureMyTrips() }
+                val myTrips = viewModel.tripsOf(state.currentUserId)
                 MapScreen(
-                    trips = viewModel.tripsOf(state.currentUserId),
+                    trips = myTrips,
                     selection = state.mapSelection,
                     onPinClick = viewModel::onPinClick,
                     onMapClick = viewModel::clearMapSelection,
@@ -350,7 +375,8 @@ fun PamnApp(
                     onAddEntry = { tripId, lat, lon, name ->
                         navController.navigate(Routes.add(tripId, lat, lon, name))
                     },
-                    lookUpPlaceName = viewModel::lookUpPlaceName
+                    lookUpPlaceName = viewModel::lookUpPlaceName,
+                    showNoTripsHint = state.myTripsLoaded && myTrips.isEmpty()
                 )
             }
 
@@ -565,8 +591,8 @@ fun PamnApp(
                         currentUserId = state.currentUserId,
                         isLiked = viewModel.hasLiked(trip),
                         onLikeClick = { viewModel.toggleLike(trip.id) },
-                        onAddPhoto = { placeIndex, localUri ->
-                            viewModel.addTripPhoto(trip.id, placeIndex, localUri)
+                        onEditClick = {
+                            navController.navigate(Routes.tripEdit(trip.id))
                         },
                         onBack = { navController.popBackStack() },
                         onAuthorClick = {
@@ -578,7 +604,7 @@ fun PamnApp(
 
             composable(Routes.TRIP_EDIT) { entry ->
                 // Editor of a trip: reached from the pencil icon next to
-                // each trip of your own profile.
+                // each trip of your own profile or in the trip detail.
                 val tripId = entry.arguments?.getString("tripId")
                 LaunchedEffect(tripId) { viewModel.ensureTrip(tripId ?: "") }
                 val trip = state.trips.find { it.id == tripId }
@@ -614,6 +640,15 @@ fun PamnApp(
                         onDelete = {
                             viewModel.deleteTrip(trip.id)
                             navController.popBackStack()
+                            // Opened from the detail of this trip: that
+                            // screen would now show "Trip not found", so
+                            // leave it as well.
+                            val previous = navController.currentBackStackEntry
+                            if (previous?.destination?.route == Routes.TRIP &&
+                                previous.arguments?.getString("tripId") == trip.id
+                            ) {
+                                navController.popBackStack()
+                            }
                         }
                     )
                 }
