@@ -373,7 +373,8 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   The app registers its FCM token (section 4.7) and shows incoming messages in a `FirebaseMessagingService`.
     *   *Pros:* real time and reliable, also when the app is closed.
     *   *Cons:* a second project to maintain (TypeScript/JavaScript, deployment, secrets); no automatic Firestore triggers, so if the call fails (e.g. offline) the push is lost (the in-app activity entry stays).
-*   **Recommendation:** Option A for the course project (least risk, no server). The data model (sections 4.6 and 4.7) is the same for both, so switching to Option B later does not require schema changes.
+*   **Decision:** Option B, so notifications arrive in real time while the project stays free and on the Spark plan. The detailed plan is in `push_plan.md`.
+*   *Earlier recommendation:* Option A for the course project (least risk, no server). The data model (sections 4.6 and 4.7) is the same for both, so switching to Option B later does not require schema changes.
 
 **Common requirements (both options):**
 *   **Runtime permission:** `POST_NOTIFICATIONS` on Android 13+ (API 33), requested with a short explanation, e.g. after login or when the user enables notifications in Settings.
@@ -430,7 +431,7 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   [x] Build Messenger-style Feed UI (left-aligned for friends, right-aligned for self)[cite: 2], including likes.
     *   [x] Connect Firestore queries (respecting private profiles and accepted follows) and pagination.
 *   [ ] **Phase 5b: Notifications** (section 5.7) *(not started)*
-    *   [ ] Decide between Option A (WorkManager polling) and Option B (FCM + serverless function) and add the library after team approval.
+    *   [x] Decide between Option A (WorkManager polling) and Option B (FCM + serverless function). *(Option B, see `push_plan.md`; `firebase-messaging` still needs team approval.)*
     *   [ ] `Notification` model, mock data source, Activity screen with bell icon and unread badge, deep links to the targets.
     *   [ ] Firestore subcollection `users/{uid}/notifications` with security rules; derived new trips/stops.
     *   [ ] Notification channels, `POST_NOTIFICATIONS` permission, lock screen notifications (Option A or B).
