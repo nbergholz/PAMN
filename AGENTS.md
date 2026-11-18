@@ -31,7 +31,7 @@ APKs and test reports there, not in `app/build/`. Do not remove this workaround.
 4. Instrumented tests (`app/src/androidTest`, `connectedAndroidTest`) need a running emulator, so the
    same rule applies to them.
 5. To log in when testing in the emulator, use the test account: username **`test`**, password
-   **`passwort`**. Do not use or create other accounts for testing.
+   **`passwort`**. A second test account can be accessed via: username **`test2`**, password **`passwort`**. Do not use or create other accounts for testing unless told to.
 
 ## Git rules
 
@@ -62,9 +62,27 @@ of the plan:
 
 - Package is `com.ulpgc.tripping`; the current layout is in PLAN.md section 2.2.
 - No Hilt, no Room, no `domain` layer yet. Do not add new libraries or layers without asking.
-- App data is mocked: initial state comes from `data/PreviewData.kt`. Photos (profile and trips) are
-  compressed and stored as **blobs in Firestore** (Cloud Storage is not enabled; Fase 4). Firestore
-  integration is in progress (`feature/*` branches).
+- **Firebase is connected** (Spark plan, no Cloud Functions): Auth (`FirebaseAuthRepository`) and
+  Firestore (`FirebaseAppDataRepository`). Photos (profile and trips) are compressed
+  (`PhotoCompressor`) and stored as **blobs in Firestore**; Cloud Storage is not used. They are the
+  default implementations passed to the ViewModels. The data
+  model that is actually stored differs from PLAN.md section 4; the source of truth is
+  [db_plan.txt](db_plan.txt).
+- `data/PreviewData.kt` only feeds `@Preview`s; the app itself never reads it.
+- Open points of the backend (see db_plan.txt, "Current limitations"): Firestore
+  **security rules are still open**, the composite index `trips (author_id ASC, created_at DESC)`
+  has to exist in the Firebase console, and EXIF rotation is not applied to uploaded photos.
+- **Push notifications are in progress** following [push_plan.md](push_plan.md): FCM plus the
+  Cloudflare Worker in `notify-worker/` (TypeScript, deployed with Wrangler). Likes, follow
+  requests, new trips and new stops are pushed. The Activity screen (bell on the own profile) and
+  the notification switches in Settings are built. Security rules for the new collections are in
+  `firebase/firestore.rules` (tested with `npm test` in `firebase/` against the local emulator, published by
+  copying them into the Firebase console); the other collections are still open.
+  The Worker reads Firestore with field masks only (documents hold photo blobs). The app side lives
+  in `data/remote/PushNotifier.kt`, `DeviceTokens.kt`, `ActivityRepository.kt`, the `notifications/`
+  package and `ui/screens/ActivityScreen.kt`. The Worker's service account key is a Cloudflare secret and must never
+  be committed.
+- Not built yet: onboarding screen, language selector, mini-map on the trip detail screen.
 
 ## Architecture and code conventions
 

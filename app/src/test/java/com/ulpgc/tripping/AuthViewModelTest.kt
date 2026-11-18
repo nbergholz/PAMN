@@ -5,6 +5,7 @@ import com.ulpgc.tripping.data.model.AuthFieldError
 import com.ulpgc.tripping.data.model.LoginErrors
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.RegisterErrors
+import com.ulpgc.tripping.data.remote.DeviceTokens
 import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,7 +25,22 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthViewModelTest {
 
+    /** Counts how often the push token of the device is stored and invalidated. */
+    private class FakeDeviceTokens : DeviceTokens {
+        var registered = 0
+        var unregistered = 0
+
+        override fun register() {
+            registered++
+        }
+
+        override fun unregister() {
+            unregistered++
+        }
+    }
+
     private lateinit var repository: FakeAuthRepository
+    private lateinit var tokens: FakeDeviceTokens
     private lateinit var viewModel: AuthViewModel
 
     @Before
@@ -32,7 +48,8 @@ class AuthViewModelTest {
         // viewModelScope runs on Main; Unconfined runs the fake calls at once.
         Dispatchers.setMain(UnconfinedTestDispatcher())
         repository = FakeAuthRepository()
-        viewModel = AuthViewModel(repository)
+        tokens = FakeDeviceTokens()
+        viewModel = AuthViewModel(repository, tokens)
     }
 
     @After
@@ -48,7 +65,18 @@ class AuthViewModelTest {
     @Test
     fun `a remembered session starts logged in`() {
         repository.isSignedIn = true
-        assertTrue(AuthViewModel(repository).uiState.value.isLoggedIn)
+        assertTrue(AuthViewModel(repository, tokens).uiState.value.isLoggedIn)
+    }
+
+    @Test
+    fun `a session stores the push token and logging out invalidates it`() {
+        assertEquals(0, tokens.registered)
+
+        viewModel.login("test", "passwort")
+        assertEquals(1, tokens.registered)
+
+        viewModel.logout()
+        assertEquals(1, tokens.unregistered)
     }
 
     @Test

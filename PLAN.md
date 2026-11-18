@@ -356,7 +356,7 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
 *   `LIKE` → **Trip Detail Screen** of the own trip.
 *   If the user is logged out, the app shows Login first and then continues to the target. If the content is no longer visible (trip deleted, unfollowed, profile switched to private), the target shows "Not available anymore".
 
-**In-app activity list:** a bell icon with an unread badge in the top bar of the Friends screen opens an "Activity" screen (new route, no extra bottom tab). It lists `users/{uid}/notifications` plus the derived new trips, newest first. Opening the screen marks entries as read; tapping the actor's avatar opens their profile.
+**In-app activity list:** a bell icon with an unread badge in the top bar of the **own Profile**, next to the Settings gear, opens an "Activity" screen (new route, no extra bottom tab). It lists `users/{uid}/notifications` plus the derived new trips, newest first. Opening the screen marks entries as read; tapping the actor's avatar opens their profile.
 
 **Grouping:** to avoid spam, events are grouped per trip, e.g. "Anna and 4 others liked *Gran Canaria 2026*" or "Tom added 3 new stops to *Iceland*".
 
@@ -373,7 +373,8 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   The app registers its FCM token (section 4.7) and shows incoming messages in a `FirebaseMessagingService`.
     *   *Pros:* real time and reliable, also when the app is closed.
     *   *Cons:* a second project to maintain (TypeScript/JavaScript, deployment, secrets); no automatic Firestore triggers, so if the call fails (e.g. offline) the push is lost (the in-app activity entry stays).
-*   **Recommendation:** Option A for the course project (least risk, no server). The data model (sections 4.6 and 4.7) is the same for both, so switching to Option B later does not require schema changes.
+*   **Decision:** Option B, so notifications arrive in real time while the project stays free and on the Spark plan. The detailed plan is in `push_plan.md`.
+*   *Earlier recommendation:* Option A for the course project (least risk, no server). The data model (sections 4.6 and 4.7) is the same for both, so switching to Option B later does not require schema changes.
 
 **Common requirements (both options):**
 *   **Runtime permission:** `POST_NOTIFICATIONS` on Android 13+ (API 33), requested with a short explanation, e.g. after login or when the user enables notifications in Settings.
@@ -429,12 +430,12 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   [x] Build User Search bar in Friends screen[cite: 2]. *(Server-side, case-sensitive prefix search on `username` and trip `name`.)*
     *   [x] Build Messenger-style Feed UI (left-aligned for friends, right-aligned for self)[cite: 2], including likes.
     *   [x] Connect Firestore queries (respecting private profiles and accepted follows) and pagination.
-*   [ ] **Phase 5b: Notifications** (section 5.7) *(not started)*
-    *   [ ] Decide between Option A (WorkManager polling) and Option B (FCM + serverless function) and add the library after team approval.
-    *   [ ] `Notification` model, mock data source, Activity screen with bell icon and unread badge, deep links to the targets.
-    *   [ ] Firestore subcollection `users/{uid}/notifications` with security rules; derived new trips/stops.
-    *   [ ] Notification channels, `POST_NOTIFICATIONS` permission, lock screen notifications (Option A or B).
-    *   [ ] Notification switches in Settings (`notificationPrefs`).
+*   [ ] **Phase 5b: Notifications** (section 5.7, implemented as described in `push_plan.md`)
+    *   [x] Decide between Option A (WorkManager polling) and Option B (FCM + serverless function). *(Option B with a Cloudflare Worker.)*
+    *   [x] Activity model and data source, Activity screen with bell icon and unread badge (own Profile), deep links to the targets.
+    *   [ ] Firestore subcollection `users/{uid}/notifications` with security rules. *(The subcollection exists and is written by the Worker; the rules are Step 6 of `push_plan.md`.)*
+    *   [x] Notification channels, `POST_NOTIFICATIONS` permission, lock screen notifications.
+    *   [x] Notification switches in Settings (`user_private/{uid}.notification_prefs`).
 *   [ ] **Phase 6: Accessibility Audit & Performance Profiling**
     *   [ ] Run Android Accessibility Scanner on all screens (verify 48dp touch targets & TalkBack labels).
     *   [ ] Profile memory and frame rates on an emulated low-end device (e.g., 2GB RAM profile).

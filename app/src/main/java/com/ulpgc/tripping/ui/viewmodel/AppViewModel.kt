@@ -2,14 +2,19 @@ package com.ulpgc.tripping.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ulpgc.tripping.data.model.ActivityGroup
 import com.ulpgc.tripping.data.model.AppUiState
 import com.ulpgc.tripping.data.model.MapSelection
+import com.ulpgc.tripping.data.model.NotificationPrefs
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.User
+import com.ulpgc.tripping.data.model.groupActivity
+import com.ulpgc.tripping.data.remote.ActivityRepository
 import com.ulpgc.tripping.data.remote.AppDataRepository
 import com.ulpgc.tripping.data.remote.AuthRepository
+import com.ulpgc.tripping.data.remote.FirebaseActivityRepository
 import com.ulpgc.tripping.data.remote.FirebaseAppDataRepository
 import com.ulpgc.tripping.data.remote.FirebaseAuthRepository
 import com.ulpgc.tripping.data.remote.NominatimGeocoder
@@ -17,6 +22,9 @@ import com.ulpgc.tripping.data.remote.PlaceGeocoder
 import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.PlaceSearch
 import com.ulpgc.tripping.data.remote.PhotonPlaceSearch
+import com.ulpgc.tripping.data.remote.PushEvent
+import com.ulpgc.tripping.data.remote.PushNotifier
+import com.ulpgc.tripping.data.remote.WorkerPushNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +52,9 @@ class AppViewModel(
     private val repository: AppDataRepository = FirebaseAppDataRepository(),
     private val geocoder: PlaceGeocoder = NominatimGeocoder(),
     private val placeSearch: PlaceSearch = PhotonPlaceSearch(),
-    private val authRepository: AuthRepository = FirebaseAuthRepository()
+    private val authRepository: AuthRepository = FirebaseAuthRepository(),
+    private val pushNotifier: PushNotifier = WorkerPushNotifier(),
+    private val activityRepository: ActivityRepository = FirebaseActivityRepository()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -345,6 +355,7 @@ class AppViewModel(
     /**
      * Creates a trip of the logged-in user with its first stop. The trip
      * goes to the top of the feed and its new pin is selected on the map.
+     * Once saved, the followers are notified.
      *
      * @return the id of the new trip.
      */
@@ -375,6 +386,7 @@ class AppViewModel(
             try {
                 // A brand-new document: the whole trip is written at once.
                 repository.saveTrip(trip)
+                push(PushEvent.NewTrip(tripId))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -402,16 +414,19 @@ class AppViewModel(
     /**
      * Adds a new stop to an existing trip. The trip keeps its place in
      * the feed (ordered by creation date, point 38) and the new pin is
-     * selected on the map.
+     * selected on the map. Once saved, the followers are notified.
      */
     fun addPlaceToTrip(tripId: String, place: TripPlace) {
         viewModelScope.launch {
             // Photos of the draft stop are stored as blobs before it is saved.
             val prepared = preparePlaces(tripId, listOf(place)).first()
+            val index = _uiState.value.trips.find { it.id == tripId }?.places?.size ?: return@launch
             // The creation date is written once and never rewritten:
             // bumping it here would send an old trip to the top of the
             // feed every time a stop is added to it.
-            mutateTrip(tripId) { it.copy(places = it.places + prepared) }
+            mutateTrip(tripId, onSaved = { push(PushEvent.NewStop(tripId, index)) }) {
+                it.copy(places = it.places + prepared)
+            }
             _uiState.update { state ->
                 val trip = state.trips.find { it.id == tripId } ?: return@update state
                 // Select the new pin; the trip stays where it was.
@@ -422,14 +437,64 @@ class AppViewModel(
         }
     }
 
+    // --- Activity list and notification settings ---
+
+    /** Rows of the activity list: likes and new stops of the same trip are grouped. */
+    fun activityGroups(): List<ActivityGroup> = groupActivity(_uiState.value.activity)
+
+    fun unreadActivityCount(): Int = _uiState.value.activity.count { !it.read }
+
+    /** "Mark all as read" of the activity list. */
+    fun markAllActivityRead() = markActivityRead(_uiState.value.activity.map { it.id })
+
+    /** Marks the entries of a row as read once the user opened it. */
+    fun markActivityRead(group: ActivityGroup) = markActivityRead(group.entries.map { it.id })
+
+    /**
+     * Marks the unread entries among [ids] as read. A failed write needs no
+     * revert: the live query brings the stored state back.
+     */
+    private fun markActivityRead(ids: List<String>) {
+        val unread = _uiState.value.activity.filter { !it.read && it.id in ids }.map { it.id }
+        if (unread.isEmpty()) return
+        _uiState.update { s -> s.copy(activity = s.activity.map { if (it.id in unread) it.copy(read = true) else it }) }
+        viewModelScope.launch {
+            try {
+                activityRepository.markRead(_uiState.value.currentUserId, unread)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // See above.
+            }
+        }
+    }
+
+    /** Saves which kinds of push notifications the user wants (Settings). */
+    fun setNotificationPrefs(prefs: NotificationPrefs) {
+        val before = _uiState.value.notificationPrefs
+        if (prefs == before) return
+        _uiState.update { it.copy(notificationPrefs = prefs) }
+        viewModelScope.launch {
+            try {
+                activityRepository.savePrefs(_uiState.value.currentUserId, prefs)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { s -> if (s.notificationPrefs != prefs) s else s.copy(notificationPrefs = before) }
+                reportWriteError()
+            }
+        }
+    }
+
     /** True when the logged-in user liked the trip. */
     fun hasLiked(trip: Trip): Boolean =
         trip.likedBy.contains(_uiState.value.currentUserId)
 
-    /** Adds or removes the like of the logged-in user on a trip. */
+    /** Adds or removes the like of the logged-in user on a trip; a saved like notifies the author. */
     fun toggleLike(tripId: String) {
         val me = _uiState.value.currentUserId
-        mutateTrip(tripId) { trip ->
+        val isLike = _uiState.value.trips.find { it.id == tripId }?.likedBy?.contains(me) == false
+        mutateTrip(tripId, onSaved = { if (isLike) push(PushEvent.Like(tripId)) }) { trip ->
             trip.copy(
                 likedBy = if (trip.likedBy.contains(me)) {
                     trip.likedBy - me
@@ -663,7 +728,7 @@ class AppViewModel(
             if (!target.pendingFollowerRequestIds.contains(meId)) {
                 // distinct(): two quick taps must not queue the same
                 // request twice (the owner would see it in the dialog).
-                updateUser(targetId) {
+                updateUser(targetId, onSaved = { push(PushEvent.FollowRequest(targetId)) }) {
                     it.copy(pendingFollowerRequestIds = (it.pendingFollowerRequestIds + meId).distinct())
                 }
             }
@@ -1127,6 +1192,18 @@ class AppViewModel(
                                 refreshFeed()
                             }
                         }
+                    },
+                    viewModelScope.launch {
+                        activityRepository.observeEntries(meId).collect { entries ->
+                            _uiState.update { it.copy(activity = entries) }
+                            // The rows show the avatars of the actors.
+                            cacheMissingUsers(entries.map { it.actorId })
+                        }
+                    },
+                    viewModelScope.launch {
+                        activityRepository.observePrefs(meId).collect { prefs ->
+                            _uiState.update { it.copy(notificationPrefs = prefs) }
+                        }
                     }
                 )
             }
@@ -1245,14 +1322,17 @@ class AppViewModel(
      *
      * The trip lives in the feed, in the cache and in the search results
      * at the same time, so the change is applied to all three.
+     *
+     * @param onSaved runs after the change really reached Firestore.
      */
-    private fun mutateTrip(tripId: String, transform: (Trip) -> Trip) {
+    private fun mutateTrip(tripId: String, onSaved: (() -> Unit)? = null, transform: (Trip) -> Trip) {
         val before = _uiState.value.trips.find { it.id == tripId } ?: return
         val after = transform(before)
         _uiState.update { s -> s.replaceTrip(after) }
         viewModelScope.launch {
             try {
                 repository.updateTrip(tripId, transform)
+                onSaved?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1272,14 +1352,17 @@ class AppViewModel(
      * while the other accepts), so writing the whole local copy would
      * drop the change of the other device. Reverts the optimistic
      * change and warns when the write fails.
+     *
+     * @param onSaved runs after the change really reached Firestore.
      */
-    private fun updateUser(id: String, transform: (User) -> User) {
+    private fun updateUser(id: String, onSaved: (() -> Unit)? = null, transform: (User) -> User) {
         val before = _uiState.value.users.find { it.id == id } ?: return
         val after = transform(before)
         _uiState.update { s -> s.replaceUser(after) }
         viewModelScope.launch {
             try {
                 repository.updateUser(id, transform)
+                onSaved?.invoke()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1379,6 +1462,23 @@ class AppViewModel(
             if (gen != sessionGen || user == null) return@launch
             _uiState.update { s -> s.copy(users = s.users.withAllUsers(listOf(user))) }
             then(user)
+        }
+    }
+
+    /**
+     * Reports a saved [event] to the notify Worker. A failed report is not
+     * shown: the change itself is stored, only the push to the other user
+     * is lost.
+     */
+    private fun push(event: PushEvent) {
+        viewModelScope.launch {
+            try {
+                pushNotifier.notify(event)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Lost push, see above.
+            }
         }
     }
 

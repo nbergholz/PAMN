@@ -1,8 +1,11 @@
 package com.ulpgc.tripping
 
 import com.ulpgc.tripping.data.PreviewData
+import com.ulpgc.tripping.data.model.ActivityEntry
+import com.ulpgc.tripping.data.model.ActivityType
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.MapSelection
+import com.ulpgc.tripping.data.model.NotificationPrefs
 import com.ulpgc.tripping.data.model.PlaceKind
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.Trip
@@ -10,6 +13,8 @@ import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.startDate
 import com.ulpgc.tripping.data.remote.PlaceResult
+import com.ulpgc.tripping.data.remote.PushEvent
+import com.ulpgc.tripping.data.remote.PushNotifier
 import com.ulpgc.tripping.ui.viewmodel.AppViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -29,8 +34,19 @@ import org.junit.Test
  */
 class AppViewModelTest {
 
+    /** Records the events reported to the notify Worker. */
+    private class FakePushNotifier : PushNotifier {
+        val events = mutableListOf<PushEvent>()
+
+        override suspend fun notify(event: PushEvent) {
+            events += event
+        }
+    }
+
     private lateinit var repository: FakeAppDataRepository
     private lateinit var auth: FakeAuthRepository
+    private lateinit var pushes: FakePushNotifier
+    private lateinit var activity: FakeActivityRepository
     private lateinit var viewModel: AppViewModel
 
     @Before
@@ -40,9 +56,13 @@ class AppViewModelTest {
         // The signed-in account of the fixtures, so profile edits that
         // change the e-mail go through Firebase Auth like in production.
         auth = FakeAuthRepository(currentEmail = "daniela.melian102@alu.ulpgc.es")
+        pushes = FakePushNotifier()
+        activity = FakeActivityRepository()
         viewModel = AppViewModel(
             repository = repository,
-            authRepository = auth
+            authRepository = auth,
+            pushNotifier = pushes,
+            activityRepository = activity
         )
         viewModel.load()
     }
@@ -190,7 +210,7 @@ class AppViewModelTest {
     fun `the feed loads page by page and never the whole collection`() {
         // 35 trips in the database (10 samples + 25 extra of sofia)...
         val fake = FakeAppDataRepository(extraTrips = extraTrips("u_sofia", 25))
-        val vm = AppViewModel(repository = fake)
+        val vm = AppViewModel(repository = fake, activityRepository = FakeActivityRepository())
         vm.load()
 
         // ...but only the first page of 20 is downloaded (point 14)...
@@ -218,7 +238,7 @@ class AppViewModelTest {
     @Test
     fun `the profile loads its trips page by page with an exact post count`() {
         // Daniela has 27 trips in the database (2 samples + 25 extra).
-        val vm = AppViewModel(repository = FakeAppDataRepository(extraTrips = extraTrips("u_daniela", 25)))
+        val vm = AppViewModel(repository = FakeAppDataRepository(extraTrips = extraTrips("u_daniela", 25)), activityRepository = FakeActivityRepository())
         vm.load()
         vm.ensureProfile("u_daniela")
 
@@ -382,7 +402,8 @@ class AppViewModelTest {
         val fake = FakeAppDataRepository(failWrites = true)
         val vm = AppViewModel(
             repository = fake,
-            authRepository = FakeAuthRepository(currentEmail = "daniela.melian102@alu.ulpgc.es")
+            authRepository = FakeAuthRepository(currentEmail = "daniela.melian102@alu.ulpgc.es"),
+            activityRepository = FakeActivityRepository()
         )
         vm.load()
 
@@ -397,7 +418,7 @@ class AppViewModelTest {
     @Test
     fun `a failed background write flags writeError so the app can warn`() = runBlocking {
         val fake = FakeAppDataRepository(failWrites = true)
-        val vm = AppViewModel(repository = fake)
+        val vm = AppViewModel(repository = fake, activityRepository = FakeActivityRepository())
         vm.load()
 
         vm.toggleLike("t_gran_canaria")
@@ -417,7 +438,7 @@ class AppViewModelTest {
         // Offline: the like must not stay on the screen as if it had been
         // saved, otherwise the user believes a change that never happened.
         val fake = FakeAppDataRepository(failWrites = true)
-        val vm = AppViewModel(repository = fake)
+        val vm = AppViewModel(repository = fake, activityRepository = FakeActivityRepository())
         vm.load()
         vm.ensureTrip("t_rome")
         val before = vm.tripById("t_rome")!!
@@ -428,10 +449,112 @@ class AppViewModelTest {
         assertTrue(vm.uiState.value.writeError)
     }
 
+    // --- Push notifications (push_plan.md) ---
+
+    @Test
+    fun `a saved like notifies the trip author, an unlike does not`() {
+        viewModel.ensureTrip("t_rome")
+
+        viewModel.toggleLike("t_rome")
+        viewModel.toggleLike("t_rome")
+
+        assertEquals(listOf<PushEvent>(PushEvent.Like("t_rome")), pushes.events)
+    }
+
+    @Test
+    fun `a like that could not be saved notifies nobody`() {
+        val notifier = FakePushNotifier()
+        val vm = AppViewModel(repository = FakeAppDataRepository(failWrites = true), pushNotifier = notifier, activityRepository = FakeActivityRepository())
+        vm.load()
+        vm.ensureTrip("t_rome")
+
+        vm.toggleLike("t_rome")
+
+        assertTrue(notifier.events.isEmpty())
+    }
+
+    @Test
+    fun `a saved new trip notifies the followers`() {
+        val tripId = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+
+        assertEquals(listOf<PushEvent>(PushEvent.NewTrip(tripId)), pushes.events)
+    }
+
+    @Test
+    fun `a new stop notifies the followers with its index`() {
+        val tripId = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+
+        viewModel.addPlaceToTrip(tripId, TripPlace(name = "Vik"))
+
+        assertEquals(PushEvent.NewStop(tripId, 1), pushes.events.last())
+    }
+
+    @Test
+    fun `a trip or stop that could not be saved notifies nobody`() {
+        val notifier = FakePushNotifier()
+        val vm = AppViewModel(repository = FakeAppDataRepository(failWrites = true), pushNotifier = notifier, activityRepository = FakeActivityRepository())
+        vm.load()
+
+        val tripId = vm.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+        vm.addPlaceToTrip(tripId, TripPlace(name = "Vik"))
+
+        assertTrue(notifier.events.isEmpty())
+    }
+
+    @Test
+    fun `live activity entries stay unread until they are marked as read`() {
+        activity.entries.value = listOf(
+            ActivityEntry("like_t1_u_lucia", ActivityType.LIKE, "u_lucia", "lucia", "t1", "Iceland", createdAt = 2, read = false),
+            ActivityEntry("followRequest_u_mark", ActivityType.FOLLOW_REQUEST, "u_mark", "mark", createdAt = 1, read = true)
+        )
+        assertEquals(1, viewModel.unreadActivityCount())
+
+        viewModel.markAllActivityRead()
+
+        assertEquals(0, viewModel.unreadActivityCount())
+        assertEquals(listOf("like_t1_u_lucia"), activity.markedRead)
+    }
+
+    @Test
+    fun `opening one activity row marks only that row as read`() {
+        activity.entries.value = listOf(
+            ActivityEntry("like_t1_u_lucia", ActivityType.LIKE, "u_lucia", "lucia", "t1", "Iceland", createdAt = 3, read = false),
+            ActivityEntry("like_t1_u_mark", ActivityType.LIKE, "u_mark", "mark", "t1", "Iceland", createdAt = 2, read = false),
+            ActivityEntry("followRequest_u_sofia", ActivityType.FOLLOW_REQUEST, "u_sofia", "sofia", createdAt = 1, read = false)
+        )
+
+        viewModel.markActivityRead(viewModel.activityGroups().first())
+
+        assertEquals(1, viewModel.unreadActivityCount())
+        assertEquals(listOf("like_t1_u_lucia", "like_t1_u_mark"), activity.markedRead)
+    }
+
+    @Test
+    fun `notification settings are saved, and put back when the write fails`() {
+        viewModel.setNotificationPrefs(NotificationPrefs(likes = false))
+        assertEquals(NotificationPrefs(likes = false), activity.prefs.value)
+
+        activity.failWrites = true
+        viewModel.setNotificationPrefs(NotificationPrefs(likes = false, newTrips = false))
+
+        assertEquals(NotificationPrefs(likes = false), viewModel.uiState.value.notificationPrefs)
+        assertTrue(viewModel.uiState.value.writeError)
+    }
+
+    @Test
+    fun `a follow request notifies the private profile, following a public one does not`() {
+        viewModel.ensureProfile("u_mark")
+
+        viewModel.toggleFollow("u_mark")
+        viewModel.toggleFollow("u_lucia")
+
+        assertEquals(listOf<PushEvent>(PushEvent.FollowRequest("u_mark")), pushes.events)
+    }
+
     @Test
     fun `a failed delete brings the trip back and warns`() {
         val fake = FakeAppDataRepository(failWrites = true)
-        val vm = AppViewModel(repository = fake)
+        val vm = AppViewModel(repository = fake, activityRepository = FakeActivityRepository())
         vm.load()
         val before = vm.tripById("t_gran_canaria")!!
 
@@ -469,7 +592,7 @@ class AppViewModelTest {
         // The snapshot listener has not delivered anything yet, so the
         // screens hold a stale copy of the trip...
         val fake = FakeAppDataRepository(emitSnapshots = false)
-        val vm = AppViewModel(repository = fake)
+        val vm = AppViewModel(repository = fake, activityRepository = FakeActivityRepository())
         vm.load()
         val stale = vm.tripById("t_tenerife")!!
         // ...while another device already liked it in the database.
@@ -499,7 +622,7 @@ class AppViewModelTest {
     @Test
     fun `setProfilePhoto stores the picked photo and shows it in the state`() {
         val fake = FakeAppDataRepository()
-        val vm = AppViewModel(repository = fake)
+        val vm = AppViewModel(repository = fake, activityRepository = FakeActivityRepository())
         vm.load()
         val me = vm.currentUser()!!
         val othersBefore = vm.uiState.value.users.filter { it.id != me.id }
@@ -526,7 +649,7 @@ class AppViewModelTest {
 
     @Test
     fun `a profile photo that cannot be saved keeps the old one and warns`() {
-        val failing = AppViewModel(repository = FakeAppDataRepository(failWrites = true))
+        val failing = AppViewModel(repository = FakeAppDataRepository(failWrites = true), activityRepository = FakeActivityRepository())
         failing.load()
         val before = failing.currentUser()!!.avatarUrl
 
@@ -540,7 +663,7 @@ class AppViewModelTest {
     fun `load flags the error instead of crashing when the repository cannot be read`() {
         // A failing read (Firestore offline, permissions...) must not close
         // the app: the state keeps the session and flags the error.
-        val failing = AppViewModel(repository = FakeAppDataRepository(failLoads = true))
+        val failing = AppViewModel(repository = FakeAppDataRepository(failLoads = true), activityRepository = FakeActivityRepository())
         failing.load()
 
         assertTrue(failing.uiState.value.loadError)
@@ -565,7 +688,7 @@ class AppViewModelTest {
     fun `the state starts as loading until the session data arrives`() {
         // A fresh ViewModel has not read anything yet: the screens must show
         // the spinner, not a blank page, until load() finishes.
-        val vm = AppViewModel(repository = FakeAppDataRepository())
+        val vm = AppViewModel(repository = FakeAppDataRepository(), activityRepository = FakeActivityRepository())
         assertTrue(vm.uiState.value.isLoading)
 
         vm.load()
@@ -577,7 +700,7 @@ class AppViewModelTest {
     @Test
     fun `loading again after a failure clears the error`() {
         val fake = FakeAppDataRepository(failLoads = true)
-        val vm = AppViewModel(repository = fake)
+        val vm = AppViewModel(repository = fake, activityRepository = FakeActivityRepository())
         vm.load()
         assertTrue(vm.uiState.value.loadError)
 
@@ -1005,7 +1128,7 @@ class AppViewModelTest {
 
     @Test
     fun `lookUpPlaceName asks the geocoder`() = runBlocking {
-        val vm = AppViewModel(repository = FakeAppDataRepository(), geocoder = { lat, lon -> if (lat > 0 && lon < 0) "Tejeda" else null })
+        val vm = AppViewModel(repository = FakeAppDataRepository(), geocoder = { lat, lon -> if (lat > 0 && lon < 0) "Tejeda" else null }, activityRepository = FakeActivityRepository())
         assertEquals("Tejeda", vm.lookUpPlaceName(27.99, -15.61))
         assertEquals(null, vm.lookUpPlaceName(-1.0, 1.0))
     }
@@ -1017,7 +1140,7 @@ class AppViewModelTest {
         val vm = AppViewModel(repository = FakeAppDataRepository(), placeSearch = { q, lat, lon ->
             asked = Triple(q, lat, lon)
             listOf(sweden)
-        })
+        }, activityRepository = FakeActivityRepository())
         assertEquals(listOf(sweden), vm.searchPlaces("  Sweden ", 28.0, -15.6))
         assertEquals(Triple("Sweden", 28.0, -15.6), asked)
     }
