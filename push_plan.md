@@ -252,6 +252,12 @@ clients:
 - `users/{uid}/notifications/{id}`: read and delete only by `uid`; update only the `read` field;
   **no client creates** (only the Worker writes them).
 
+The rules live in `firebase/firestore.rules` and are published by copying them into the Firebase
+console (Firestore → Rules). `npm test` in `firebase/` checks them against the local Firestore
+emulator (project `demo-tripping`, never the real one; needs Java). Because rules are OR-combined,
+the still-open collections (`users`, `trips`, `usernames`) are listed one by one instead of with a
+recursive catch-all, which would open the protected paths again.
+
 ## 11. Known limitations
 
 - **Offline gap:** Firestore queues writes made offline and sends them later, but the Worker call
@@ -286,7 +292,8 @@ clients:
     field masks so the Worker never reads photo blobs)
 *   [x] **Step 5: Settings switches and Activity screen** (bell on the own profile, badge, list,
     mark as read)
-*   [ ] **Step 6: Security rules** for `user_private` and `notifications`.
+*   [x] **Step 6: Security rules** for `user_private` and `notifications` (`firebase/`, tested with
+    the emulator; published by copying them into the console).
 
 ## 13. Testing
 

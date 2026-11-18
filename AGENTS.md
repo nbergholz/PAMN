@@ -75,7 +75,9 @@ of the plan:
 - **Push notifications are in progress** following [push_plan.md](push_plan.md): FCM plus the
   Cloudflare Worker in `notify-worker/` (TypeScript, deployed with Wrangler). Likes, follow
   requests, new trips and new stops are pushed. The Activity screen (bell on the own profile) and
-  the notification switches in Settings are built; only the security rules (Step 6) are missing.
+  the notification switches in Settings are built. Security rules for the new collections are in
+  `firebase/firestore.rules` (tested with `npm test` in `firebase/` against the local emulator, published by
+  copying them into the Firebase console); the other collections are still open.
   The Worker reads Firestore with field masks only (documents hold photo blobs). The app side lives
   in `data/remote/PushNotifier.kt`, `DeviceTokens.kt`, `ActivityRepository.kt`, the `notifications/`
   package and `ui/screens/ActivityScreen.kt`. The Worker's service account key is a Cloudflare secret and must never

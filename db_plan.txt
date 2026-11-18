@@ -197,7 +197,10 @@ range on one field.
 
 ## Current limitations
 
-- Firestore rules are open for now (decision pending before release).
+- Firestore rules (`firebase/firestore.rules`) protect only `user_private` and
+  `users/{uid}/notifications`; `users`, `trips` and `usernames` still use the test-mode rule,
+  which **expires on 2026-12-03** — after that every request to them is denied, so they need their
+  own rules before then.
 - The profile photo is a **blob inside the user document** (`avatar_photo`) and the trip photos are
   **blobs inside their trip document** (`photo_blobs`): the project does not enable Cloud Storage,
   so the photos travel with their document. The JPEGs are compressed to 1080 px / 80% (profile) and

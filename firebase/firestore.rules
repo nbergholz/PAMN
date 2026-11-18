@@ -1,0 +1,48 @@
+rules_version = '2';
+
+// Firestore security rules of Tripping. Copy this file into the Firebase console
+// (Firestore -> Rules) to publish it; `npm test` in this folder checks it locally.
+//
+// Rules are OR-combined: a recursive catch-all (match /{document=**}) would open the
+// protected collections below again, so the open collections are listed one by one.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Existing collections: the test-mode rule the project was created with, so
+    // publishing this file changes nothing for them. It EXPIRES on 2026-12-03; before
+    // that, these collections need their own rules (PLAN.md Phase 2b).
+    function openAccess() {
+      return request.time < timestamp.date(2026, 12, 30);
+    }
+
+    match /users/{uid} {
+      allow read, write: if openAccess();
+    }
+
+    match /trips/{tripId} {
+      allow read, write: if openAccess();
+    }
+
+    match /usernames/{username} {
+      allow read, write: if openAccess();
+    }
+
+    // FCM tokens and notification preferences: private to their user.
+    match /user_private/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Activity entries. Only the notify Worker creates them (its service account
+    // bypasses these rules); the owner reads them, marks them as read and deletes them.
+    match /users/{uid}/notifications/{entryId} {
+      allow read, delete: if isOwner(uid);
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+    }
+  }
+}
