@@ -307,7 +307,7 @@ fun AddEntryScreen(
                 Icon(imageVector = Icons.Filled.Close, contentDescription = "Discard")
             }
             Text(
-                text = "New entry",
+                text = if (isNewTrip) "New entry" else "Add stop to trip",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
