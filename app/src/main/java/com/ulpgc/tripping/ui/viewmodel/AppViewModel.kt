@@ -352,6 +352,9 @@ class AppViewModel(
 
     // --- Creating trips and entries (Add Trip / Entry menu) ---
 
+    /** Id of a trip whose save is still in flight; swallows a double tap. */
+    private var pendingTripId: String? = null
+
     /**
      * Creates a trip of the logged-in user with its first stop. The trip
      * goes to the top of the feed and its new pin is selected on the map.
@@ -360,52 +363,60 @@ class AppViewModel(
      * @return the id of the new trip.
      */
     fun createTrip(name: String, pinColorHex: String, firstPlace: TripPlace): String {
+        // A double tap while the first save is still in flight must not
+        // create a second trip: the second tap works on the same one.
+        pendingTripId?.let { return it }
         val tripId = "t_${System.currentTimeMillis()}"
+        pendingTripId = tripId
         viewModelScope.launch {
-            // The draft's photos are stored as blobs before the trip is
-            // saved, so a local picker URI never reaches Firestore.
-            val places = preparePlaces(tripId, listOf(firstPlace))
-            val trip = Trip(
-                id = tripId,
-                name = name.trim(),
-                places = places,
-                authorId = _uiState.value.currentUserId,
-                createdAt = System.currentTimeMillis(),
-                pinColorHex = pinColorHex
-            )
-            _uiState.update { state ->
-                state.copy(
-                    // The own trip belongs in the feed and in the profile
-                    // list (both read the same cache) from the start.
-                    trips = listOf(trip) + state.trips,
-                    feed = listOf(trip) + state.feed,
-                    postCounts = state.postCounts.plusPost(trip),
-                    mapSelection = MapSelection.EntrySelected(tripId, 0)
-                )
-            }
             try {
-                // A brand-new document: the whole trip is written at once.
-                repository.saveTrip(trip)
-                push(PushEvent.NewTrip(tripId))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // The trip only exists on this screen: remove it again so
-                // the feed never shows a trip the database does not have.
-                _uiState.update { s ->
-                    if (s.trips.find { it.id == tripId } != trip) s
-                    else s.copy(
-                        trips = s.trips.filterNot { it.id == tripId },
-                        feed = s.feed.filterNot { it.id == tripId },
-                        postCounts = s.postCounts.minusPost(trip),
-                        mapSelection = if (s.mapSelection.tripId == tripId) {
-                            MapSelection.None
-                        } else {
-                            s.mapSelection
-                        }
+                // The draft's photos are stored as blobs before the trip is
+                // saved, so a local picker URI never reaches Firestore.
+                val places = preparePlaces(tripId, listOf(firstPlace))
+                val trip = Trip(
+                    id = tripId,
+                    name = name.trim(),
+                    places = places,
+                    authorId = _uiState.value.currentUserId,
+                    createdAt = System.currentTimeMillis(),
+                    pinColorHex = pinColorHex
+                )
+                _uiState.update { state ->
+                    state.copy(
+                        // The own trip belongs in the feed and in the profile
+                        // list (both read the same cache) from the start.
+                        trips = listOf(trip) + state.trips,
+                        feed = listOf(trip) + state.feed,
+                        postCounts = state.postCounts.plusPost(trip),
+                        mapSelection = MapSelection.EntrySelected(tripId, 0)
                     )
                 }
-                reportWriteError()
+                try {
+                    // A brand-new document: the whole trip is written at once.
+                    repository.saveTrip(trip)
+                    push(PushEvent.NewTrip(tripId))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // The trip only exists on this screen: remove it again so
+                    // the feed never shows a trip the database does not have.
+                    _uiState.update { s ->
+                        if (s.trips.find { it.id == tripId } != trip) s
+                        else s.copy(
+                            trips = s.trips.filterNot { it.id == tripId },
+                            feed = s.feed.filterNot { it.id == tripId },
+                            postCounts = s.postCounts.minusPost(trip),
+                            mapSelection = if (s.mapSelection.tripId == tripId) {
+                                MapSelection.None
+                            } else {
+                                s.mapSelection
+                            }
+                        )
+                    }
+                    reportWriteError()
+                }
+            } finally {
+                pendingTripId = null
             }
         }
         return tripId
@@ -1338,7 +1349,24 @@ class AppViewModel(
             } catch (e: Exception) {
                 _uiState.update { s ->
                     if (s.trips.find { it.id == tripId } != after) s
-                    else s.replaceTrip(before)
+                    else {
+                        val restored = s.replaceTrip(before)
+                        // A pin selected while the change was still
+                        // optimistic can point past the restored trip
+                        // (the rollback of a just added stop): fall back
+                        // to the trip, like updateTrip does for a stop
+                        // that no longer exists.
+                        val selection = restored.mapSelection
+                        if (
+                            selection is MapSelection.EntrySelected &&
+                            selection.tripId == tripId &&
+                            selection.placeIndex >= before.places.size
+                        ) {
+                            restored.copy(mapSelection = MapSelection.TripSelected(tripId))
+                        } else {
+                            restored
+                        }
+                    }
                 }
                 reportWriteError()
             }

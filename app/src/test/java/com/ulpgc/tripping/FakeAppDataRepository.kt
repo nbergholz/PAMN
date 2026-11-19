@@ -5,6 +5,7 @@ import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.data.remote.AppDataRepository
 import com.ulpgc.tripping.data.remote.Page
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -210,6 +211,12 @@ class FakeAppDataRepository(
     /** Local URIs whose photo was saved as the profile photo, in order. */
     val avatarPhotos = mutableListOf<String>()
 
+    /**
+     * When set, [saveTrip] waits on it before storing anything, so a test
+     * can hold a write in flight (e.g. to simulate a double tap).
+     */
+    var holdSaveTrip: CompletableDeferred<Unit>? = null
+
     override suspend fun setAvatarPhoto(id: String, localUri: String): String {
         if (failWrites) throw IOException("network unreachable")
         avatarPhotos += localUri
@@ -264,6 +271,7 @@ class FakeAppDataRepository(
 
     override suspend fun saveTrip(trip: Trip) {
         if (failWrites) throw IOException("network unreachable")
+        holdSaveTrip?.await()
         changedTrips.add(trip)
         trips.update { list ->
             if (list.any { it.id == trip.id }) {

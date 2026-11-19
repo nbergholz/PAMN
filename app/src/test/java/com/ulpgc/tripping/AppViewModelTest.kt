@@ -16,6 +16,7 @@ import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.PushEvent
 import com.ulpgc.tripping.data.remote.PushNotifier
 import com.ulpgc.tripping.ui.viewmodel.AppViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -1206,6 +1207,34 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `a double tap on Save stores a single trip`() {
+        // The write is held in flight, like a Firestore save that has not
+        // answered yet when the second tap of a double tap arrives.
+        val hold = CompletableDeferred<Unit>()
+        repository.holdSaveTrip = hold
+
+        val first = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+        val second = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+
+        // The second tap works on the same trip instead of creating a
+        // duplicate one.
+        assertEquals(first, second)
+        hold.complete(Unit)
+
+        // One trip in the database, in the feed and in the profile...
+        assertEquals(1, repository.changedTrips().count { it.id == first })
+        assertEquals(1, viewModel.uiState.value.feed.count { it.id == first })
+        assertEquals(1, viewModel.tripsOf("u_daniela").count { it.id == first })
+        // ...and the followers are notified exactly once.
+        assertEquals(listOf<PushEvent>(PushEvent.NewTrip(first)), pushes.events)
+        // The guard is released once the save finished: the next Save
+        // creates a new trip as usual.
+        viewModel.createTrip("Second", "#DB6637", TripPlace(name = "Reykjavik"))
+        hold.complete(Unit)
+        assertEquals("Second", repository.changedTrips().last().name)
+    }
+
+    @Test
     fun `addPlaceToTrip appends the stop and keeps the trip in place`() {
         val orderBefore = viewModel.uiState.value.trips.map { it.id }
         val createdBefore = viewModel.tripById("t_tenerife")!!.createdAt
@@ -1240,14 +1269,9 @@ class AppViewModelTest {
         assertEquals(before, fake.storedTrip("t_tenerife"))
         assertTrue(fake.changedTrips().isEmpty())
         assertTrue(vm.uiState.value.writeError)
-        // Known wart: the pin selection set while the stop was still
-        // optimistic keeps its index after the rollback, pointing past
-        // the end of the restored trip. The map tolerates it because it
-        // reads stops with `getOrNull` (MapScreen.focusedPlace), so it
-        // must not crash or select another stop here.
-        val selected = vm.uiState.value.mapSelection
-        assertTrue(selected is MapSelection.EntrySelected)
-        assertEquals("t_tenerife", (selected as MapSelection.EntrySelected).tripId)
+        // The pin selection falls back to the trip: the index set while
+        // the stop was still optimistic points past the restored trip.
+        assertEquals(MapSelection.TripSelected("t_tenerife"), vm.uiState.value.mapSelection)
     }
 
     @Test
