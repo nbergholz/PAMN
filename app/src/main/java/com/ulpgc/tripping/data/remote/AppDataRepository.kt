@@ -55,6 +55,16 @@ private const val IN_QUERY_LIMIT = 30
 private const val PREFIX_TOP = "\uf8ff"
 
 /**
+ * Cursor for the page after [documents]: its last document, or null when
+ * the page came back shorter than [pageSize]. Firestore does not say when
+ * a query is exhausted, and without this rule every short list (a profile
+ * with a few trips) would offer "Load more" and need one extra, empty
+ * read to find out there is nothing left.
+ */
+internal fun <T> nextPageCursor(documents: List<T>, pageSize: Int): T? =
+    if (documents.size < pageSize) null else documents.lastOrNull()
+
+/**
  * One page of a paginated query (points 14 and 17).
  *
  * @param cursor opaque handle of the last item of the page; pass it back
@@ -310,7 +320,7 @@ class FirebaseAppDataRepository(
      * [pageSize] trips: sorted by creation date (newest first) and
      * without duplicates, because one trip can only belong to one chunk.
      * The cursor of the page is its last document, ready to be fed back
-     * to `startAfter`.
+     * to `startAfter` (see [nextPageCursor]).
      */
     private fun pageOf(pages: List<QuerySnapshot>, pageSize: Int): Page<Trip> {
         val documents = pages.flatten()
@@ -323,7 +333,7 @@ class FirebaseAppDataRepository(
             .take(pageSize)
         return Page(
             items = documents.mapNotNull { doc -> doc.data?.let { tripOf(doc.id, it) } },
-            cursor = documents.lastOrNull()
+            cursor = nextPageCursor(documents, pageSize)
         )
     }
 
@@ -341,7 +351,7 @@ class FirebaseAppDataRepository(
         val snapshot = query.get().await()
         return Page(
             items = snapshot.documents.mapNotNull { doc -> doc.data?.let { tripOf(doc.id, it) } },
-            cursor = snapshot.documents.lastOrNull()
+            cursor = nextPageCursor(snapshot.documents, pageSize)
         )
     }
 
