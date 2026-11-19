@@ -104,6 +104,7 @@ import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -131,6 +132,9 @@ private const val USER_LOCATION_ZOOM = 12.0
  *   rest fade, and the trip overview sheet slides up.
  * - Tap on a pin of the highlighted trip: the camera centers on it and
  *   the sheet shows only that stop.
+ * - Pins close to each other are grouped into a bubble with their number;
+ *   a tap on it zooms in until the group splits. The pins of the
+ *   highlighted trip are never grouped.
  * - Long press on the map: drops a preview pin, looks up the name of the
  *   place and asks whether to add a new entry there.
  * - Tap on an empty spot of the map, swipe the sheet away or press the
@@ -319,9 +323,31 @@ private fun NoTripsHint(modifier: Modifier = Modifier) {
     }
 }
 
-/** GeoJSON source and symbol layer that hold every pin of the map. */
+/**
+ * Pins that are never grouped: the highlighted trip and the preview pin
+ * of a long press, drawn above everything else.
+ */
 private const val PIN_SOURCE = "trip-pins"
 private const val PIN_LAYER = "trip-pins-layer"
+
+/**
+ * Pins of every other trip, in a clustered source: close pins become one
+ * bubble ([CLUSTER_LAYER]) with their number ([CLUSTER_COUNT_LAYER]);
+ * [CLUSTER_PIN_LAYER] draws the pins that are not part of a bubble.
+ */
+private const val CLUSTER_SOURCE = "trip-pins-clustered"
+private const val CLUSTER_PIN_LAYER = "trip-pins-clustered-layer"
+private const val CLUSTER_LAYER = "trip-clusters-layer"
+private const val CLUSTER_COUNT_LAYER = "trip-cluster-counts-layer"
+
+/** Pins closer than this on screen (in pixels of the map) are grouped. */
+private const val CLUSTER_RADIUS = 40
+
+/** From this zoom on nothing is grouped any more (street level). */
+private const val CLUSTER_MAX_ZOOM = 14
+
+/** Opacity of the pins and bubbles of the other trips while one is selected. */
+private const val FADED_OPACITY = 0.5f
 private const val USER_LOCATION_SOURCE = "user-location"
 private const val USER_LOCATION_LAYER = "user-location-layer"
 
@@ -361,34 +387,57 @@ private fun TripMap(
 
     val mapView = rememberTripMapView { readyMap ->
         readyMap.style?.let { style ->
-            style.addSource(GeoJsonSource(PIN_SOURCE))
-            style.addSource(GeoJsonSource(USER_LOCATION_SOURCE))
-            style.addLayer(
-                SymbolLayer(PIN_LAYER, PIN_SOURCE).withProperties(
-                    PropertyFactory.iconImage(Expression.get("icon")),
-                    PropertyFactory.iconAnchor(Expression.get("anchor")),
-                    PropertyFactory.iconOpacity(Expression.get("opacity")),
-                    // Pins shrink with the map when it is zoomed out, so a
-                    // few pins do not hide whole islands; close up they
-                    // reach their full size. They cannot scale fully with
-                    // the map (it halves with every zoom level), so they
-                    // stop at a quarter, still visible as small dots.
-                    PropertyFactory.iconSize(
-                        Expression.interpolate(
-                            Expression.linear(),
-                            Expression.zoom(),
-                            Expression.stop(2, 0.25),
-                            Expression.stop(5, 0.4),
-                            Expression.stop(8, 0.7),
-                            Expression.stop(11, 1.0)
-                        )
-                    ),
-                    PropertyFactory.iconAllowOverlap(true),
-                    PropertyFactory.iconIgnorePlacement(true),
-                    // Higher keys are drawn later, so selected pins stay on top.
-                    PropertyFactory.symbolSortKey(Expression.get("sort"))
+            style.addSource(
+                GeoJsonSource(
+                    CLUSTER_SOURCE,
+                    GeoJsonOptions()
+                        .withCluster(true)
+                        .withClusterRadius(CLUSTER_RADIUS)
+                        .withClusterMaxZoom(CLUSTER_MAX_ZOOM)
                 )
             )
+            style.addSource(GeoJsonSource(PIN_SOURCE))
+            style.addSource(GeoJsonSource(USER_LOCATION_SOURCE))
+            // Bottom to top: single pins of the other trips, bubbles with
+            // their numbers, the highlighted trip, the device location.
+            style.addLayer(
+                pinLayer(CLUSTER_PIN_LAYER, CLUSTER_SOURCE)
+                    .withFilter(Expression.not(Expression.has("point_count")))
+            )
+            style.addLayer(
+                CircleLayer(CLUSTER_LAYER, CLUSTER_SOURCE)
+                    .withFilter(Expression.has("point_count"))
+                    .withProperties(
+                        // Navy with white text and ring: readable on land
+                        // and water, and apart from the trip colors.
+                        PropertyFactory.circleColor(Navy.toArgb()),
+                        PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
+                        PropertyFactory.circleStrokeWidth(2f),
+                        // Bigger groups get a bigger bubble (radius in dp).
+                        PropertyFactory.circleRadius(
+                            Expression.step(
+                                Expression.get("point_count"),
+                                Expression.literal(16),
+                                Expression.stop(10, 20),
+                                Expression.stop(50, 24)
+                            )
+                        )
+                    )
+            )
+            style.addLayer(
+                SymbolLayer(CLUSTER_COUNT_LAYER, CLUSTER_SOURCE)
+                    .withFilter(Expression.has("point_count"))
+                    .withProperties(
+                        PropertyFactory.textField(Expression.get("point_count_abbreviated")),
+                        // A font the OpenFreeMap style serves glyphs for.
+                        PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+                        PropertyFactory.textSize(13f),
+                        PropertyFactory.textColor(android.graphics.Color.WHITE),
+                        PropertyFactory.textAllowOverlap(true),
+                        PropertyFactory.textIgnorePlacement(true)
+                    )
+            )
+            style.addLayer(pinLayer(PIN_LAYER, PIN_SOURCE))
             // Keep the device location above trip pins and visually distinct.
             style.addLayer(
                 CircleLayer(USER_LOCATION_LAYER, USER_LOCATION_SOURCE).withProperties(
@@ -399,30 +448,38 @@ private fun TripMap(
                 )
             )
         }
-        // A tap on a pin selects it; a tap anywhere else clears the selection.
+        // A tap on a pin selects it, a tap on a bubble zooms into it and a
+        // tap anywhere else clears the selection.
         readyMap.addOnMapClickListener { latLng ->
             val point = readyMap.projection.toScreenLocation(latLng)
             val area = RectF(
                 point.x - hitRadius, point.y - hitRadius,
                 point.x + hitRadius, point.y + hitRadius
             )
-            // Topmost pin first; among equal ones the closest to the tap.
-            val pin = readyMap.queryRenderedFeatures(area, PIN_LAYER)
+            // Topmost feature first; among equal ones the closest to the tap.
+            fun nearestIn(layer: String): Feature? = readyMap.queryRenderedFeatures(area, layer)
                 .minWithOrNull(
-                    compareByDescending<Feature> { it.getNumberProperty("sort")?.toDouble() ?: 0.0 }
-                        .thenBy { feature ->
-                            val location = (feature.geometry() as? Point) ?: return@thenBy Float.MAX_VALUE
-                            val onScreen = readyMap.projection.toScreenLocation(
-                                LatLng(location.latitude(), location.longitude())
-                            )
-                            hypot(onScreen.x - point.x, onScreen.y - point.y)
-                        }
+                    compareByDescending<Feature> {
+                        if (it.hasProperty("sort")) it.getNumberProperty("sort").toDouble() else 0.0
+                    }.thenBy { feature ->
+                        val location = (feature.geometry() as? Point) ?: return@thenBy Float.MAX_VALUE
+                        val onScreen = readyMap.projection.toScreenLocation(
+                            LatLng(location.latitude(), location.longitude())
+                        )
+                        hypot(onScreen.x - point.x, onScreen.y - point.y)
+                    }
                 )
+            // Same order as they are drawn: the highlighted trip above the
+            // bubbles, the bubbles above the other single pins.
+            val pin = nearestIn(PIN_LAYER)
+            val cluster = if (pin == null) nearestIn(CLUSTER_LAYER) else null
+            val target = pin ?: cluster ?: nearestIn(CLUSTER_PIN_LAYER)
             when {
-                pin == null -> currentOnMapClick()
-                pin.hasProperty("tripId") -> currentOnPinClick(
-                    pin.getStringProperty("tripId"),
-                    pin.getNumberProperty("placeIndex").toInt()
+                target == null -> currentOnMapClick()
+                target === cluster -> readyMap.zoomIntoCluster(target)
+                target.hasProperty("tripId") -> currentOnPinClick(
+                    target.getStringProperty("tripId"),
+                    target.getNumberProperty("placeIndex").toInt()
                 )
                 else -> Unit // the preview pin of a long press
             }
@@ -449,8 +506,22 @@ private fun TripMap(
             }
             name
         }
+        // The highlighted trip and the preview pin are never grouped.
+        val (grouped, single) = features.partition { feature ->
+            feature.hasProperty("tripId") &&
+                joinsClusters(feature.getStringProperty("tripId"), selection)
+        }
+        style.getSourceAs<GeoJsonSource>(CLUSTER_SOURCE)
+            ?.setGeoJson(FeatureCollection.fromFeatures(grouped))
         style.getSourceAs<GeoJsonSource>(PIN_SOURCE)
-            ?.setGeoJson(FeatureCollection.fromFeatures(features))
+            ?.setGeoJson(FeatureCollection.fromFeatures(single))
+        // Bubbles fade with the other trips while one is selected.
+        val opacity = if (selection.tripId != null) FADED_OPACITY else 1f
+        style.getLayer(CLUSTER_LAYER)?.setProperties(
+            PropertyFactory.circleOpacity(opacity),
+            PropertyFactory.circleStrokeOpacity(opacity)
+        )
+        style.getLayer(CLUSTER_COUNT_LAYER)?.setProperties(PropertyFactory.textOpacity(opacity))
     }
 
     // Camera: once the map is ready it shows the selected stop (e.g. an
@@ -593,7 +664,7 @@ private fun pinFeatures(
                 // Pins of the other trips fade while one is selected.
                 addNumberProperty(
                     "opacity",
-                    if (selection.tripId != null && selection.tripId != trip.id) 0.5 else 1.0
+                    if (selection.tripId != null && selection.tripId != trip.id) FADED_OPACITY else 1f
                 )
                 addNumberProperty("sort", look.ordinal)
             }
@@ -610,6 +681,59 @@ private fun pinFeatures(
         }
     }
     return features
+}
+
+/**
+ * True when the pins of [tripId] may be grouped into bubbles: the pins of
+ * the highlighted trip always stay single, so they keep their halo and can
+ * be tapped one by one.
+ */
+internal fun joinsClusters(tripId: String, selection: MapSelection): Boolean =
+    tripId != selection.tripId
+
+/**
+ * Symbol layer that draws trip pins from [source]: icon, anchor, opacity
+ * and drawing order come from the properties of each feature.
+ */
+private fun pinLayer(id: String, source: String): SymbolLayer =
+    SymbolLayer(id, source).withProperties(
+        PropertyFactory.iconImage(Expression.get("icon")),
+        PropertyFactory.iconAnchor(Expression.get("anchor")),
+        PropertyFactory.iconOpacity(Expression.get("opacity")),
+        // Pins shrink with the map when it is zoomed out, so a few pins do
+        // not hide whole islands; close up they reach their full size. They
+        // cannot scale fully with the map (it halves with every zoom
+        // level), so they stop at a quarter, still visible as small dots.
+        PropertyFactory.iconSize(
+            Expression.interpolate(
+                Expression.linear(),
+                Expression.zoom(),
+                Expression.stop(2, 0.25),
+                Expression.stop(5, 0.4),
+                Expression.stop(8, 0.7),
+                Expression.stop(11, 1.0)
+            )
+        ),
+        PropertyFactory.iconAllowOverlap(true),
+        PropertyFactory.iconIgnorePlacement(true),
+        // Higher keys are drawn later, so selected pins stay on top.
+        PropertyFactory.symbolSortKey(Expression.get("sort"))
+    )
+
+/**
+ * Zooms in on a bubble until it splits: to the zoom where its pins stop
+ * being grouped, and always at least one level closer.
+ */
+private fun MapLibreMap.zoomIntoCluster(cluster: Feature) {
+    val center = cluster.geometry() as? Point ?: return
+    val source = style?.getSourceAs<GeoJsonSource>(CLUSTER_SOURCE) ?: return
+    val splitZoom = runCatching { source.getClusterExpansionZoom(cluster).toDouble() }
+        .getOrDefault(cameraPosition.zoom + 2)
+    val update = CameraUpdateFactory.newLatLngZoom(
+        LatLng(center.latitude(), center.longitude()),
+        max(splitZoom, cameraPosition.zoom + 1)
+    )
+    animateCamera(update, 500)
 }
 
 /** The stop of an [MapSelection.EntrySelected] if it has a pin, else null. */
