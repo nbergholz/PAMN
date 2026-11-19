@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -32,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,6 +47,7 @@ import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
+import com.ulpgc.tripping.ui.components.ConfirmDialog
 import com.ulpgc.tripping.ui.components.PhotoThumb
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 
@@ -258,41 +257,33 @@ fun EditTripScreen(
     // Single dialog reused by every destructive action of this screen.
     confirmAction?.let { action ->
         val texts = action.texts()
-        AlertDialog(
-            onDismissRequest = { confirmAction = null },
-            title = { Text(texts.title) },
-            text = { Text(texts.message) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        when (action) {
-                            is ConfirmAction.DeleteTrip -> onDelete()
+        ConfirmDialog(
+            title = texts.title,
+            message = texts.message,
+            confirmLabel = texts.confirmLabel,
+            onConfirm = {
+                when (action) {
+                    is ConfirmAction.DeleteTrip -> onDelete()
 
-                            is ConfirmAction.RemovePlace ->
-                                places = places.filterIndexed { i, _ -> i != action.placeIndex }
+                    is ConfirmAction.RemovePlace ->
+                        places = places.filterIndexed { i, _ -> i != action.placeIndex }
 
-                            is ConfirmAction.RemovePhoto ->
-                                places = places.mapIndexed { i, place ->
-                                    if (i != action.placeIndex) {
-                                        place
-                                    } else {
-                                        place.copy(
-                                            photos = place.photos.filterIndexed { j, _ ->
-                                                j != action.photoIndex
-                                            }
-                                        )
+                    is ConfirmAction.RemovePhoto ->
+                        places = places.mapIndexed { i, place ->
+                            if (i != action.placeIndex) {
+                                place
+                            } else {
+                                place.copy(
+                                    photos = place.photos.filterIndexed { j, _ ->
+                                        j != action.photoIndex
                                     }
-                                }
+                                )
+                            }
                         }
-                        confirmAction = null
-                    }
-                ) {
-                    Text(texts.confirmLabel, color = MaterialTheme.colorScheme.error)
                 }
+                confirmAction = null
             },
-            dismissButton = {
-                TextButton(onClick = { confirmAction = null }) { Text("Cancel") }
-            }
+            onDismiss = { confirmAction = null }
         )
     }
 }

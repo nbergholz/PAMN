@@ -52,6 +52,7 @@ import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.components.Avatar
+import com.ulpgc.tripping.ui.components.ConfirmDialog
 import com.ulpgc.tripping.ui.components.EmptyState
 import com.ulpgc.tripping.ui.components.LoadMoreFooter
 import com.ulpgc.tripping.ui.components.ProfilePhotoDialog
@@ -117,6 +118,7 @@ fun ProfileScreen(
     var listToShow by rememberSaveable { mutableStateOf("") }
     var showRequests by rememberSaveable { mutableStateOf(false) }
     var showPhoto by rememberSaveable { mutableStateOf(false) }
+    var confirmUnfollow by rememberSaveable { mutableStateOf(false) }
 
     // Height budget for the lists of the two dialogs below: they laid
     // every user out in a fixed Column, so a long list was cut off with
@@ -301,8 +303,12 @@ fun ProfileScreen(
                 item(key = "follow") {
                     Spacer(modifier = Modifier.size(4.dp))
                     when {
+                        // Unfollowing a private account hides its trips
+                        // until a new request is accepted, so it asks first.
                         isFollowing -> OutlinedButton(
-                            onClick = { onToggleFollow?.invoke() },
+                            onClick = {
+                                if (user.isPrivate) confirmUnfollow = true else onToggleFollow?.invoke()
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
@@ -371,6 +377,19 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+
+    if (confirmUnfollow) {
+        ConfirmDialog(
+            title = "Unfollow ${user.username}?",
+            message = "This account is private. To see its trips again, you will have to send a new follow request.",
+            confirmLabel = "Unfollow",
+            onConfirm = {
+                confirmUnfollow = false
+                onToggleFollow?.invoke()
+            },
+            onDismiss = { confirmUnfollow = false }
+        )
     }
 
     // Follow requests dialog (accept / decline who can see your posts)

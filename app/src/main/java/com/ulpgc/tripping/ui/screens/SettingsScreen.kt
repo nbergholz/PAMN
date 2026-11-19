@@ -56,6 +56,7 @@ import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.components.Avatar
+import com.ulpgc.tripping.ui.components.ConfirmDialog
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 import kotlinx.coroutines.launch
 
@@ -64,7 +65,7 @@ import kotlinx.coroutines.launch
  *
  * Three sections:
  * - **Edit profile**: profile photo from the gallery (saved at once, can
- *   be removed), username and e-mail, validated by the ViewModel. The
+ *   be removed after a confirmation), username and e-mail, validated by the ViewModel. The
  *   current password is required to apply a new e-mail to Firebase Auth.
  * - **Change password**: current / new / confirmation, validated by the
  *   ViewModel and applied to the real account through Firebase Auth.
@@ -73,9 +74,10 @@ import kotlinx.coroutines.launch
  * - **Notifications**: one switch per push type (new trips, follow
  *   requests, likes). Turning one on asks for the notification permission
  *   on Android 13+ if it is missing.
- * - **Log out**: back to the Login / Register screens.
+ * - **Log out**: after a confirmation, back to the Login / Register screens.
  *
- * The screen is stateless; every action is a lambda wired to the ViewModel.
+ * The screen only keeps UI state (fields, open dialogs); every action is a
+ * lambda wired to the ViewModel.
  */
 @Composable
 fun SettingsScreen(
@@ -116,6 +118,10 @@ fun SettingsScreen(
     // One-shot feedback, same rule as the profile result (point 37).
     var passwordMessage by remember { mutableStateOf("") }
     var passwordOk by remember { mutableStateOf(false) }
+
+    // Confirmations for the profile photo removal and the logout.
+    var confirmRemovePhoto by rememberSaveable { mutableStateOf(false) }
+    var confirmLogout by rememberSaveable { mutableStateOf(false) }
 
     // IME: shrinks the screen (top bar + list) when the keyboard opens,
     // so the focused field and the Save buttons of the LazyColumn below
@@ -175,7 +181,7 @@ fun SettingsScreen(
                             }
                             if (user.avatarUrl != null) {
                                 TextButton(
-                                    onClick = onRemovePhoto,
+                                    onClick = { confirmRemovePhoto = true },
                                     colors = ButtonDefaults.textButtonColors(
                                         contentColor = MaterialTheme.colorScheme.error
                                     )
@@ -377,7 +383,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Account")
                     OutlinedButton(
-                        onClick = onLogout,
+                        onClick = { confirmLogout = true },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.error
@@ -393,6 +399,33 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (confirmRemovePhoto) {
+        ConfirmDialog(
+            title = "Remove profile photo?",
+            message = "Your profile will show your initial instead.",
+            confirmLabel = "Remove",
+            onConfirm = {
+                confirmRemovePhoto = false
+                onRemovePhoto()
+            },
+            onDismiss = { confirmRemovePhoto = false }
+        )
+    }
+
+    if (confirmLogout) {
+        ConfirmDialog(
+            title = "Log out?",
+            message = "You will need your username or e-mail and password to log in again.",
+            confirmLabel = "Log out",
+            onConfirm = {
+                confirmLogout = false
+                onLogout()
+            },
+            onDismiss = { confirmLogout = false },
+            isDestructive = false
+        )
     }
 }
 
