@@ -42,6 +42,7 @@ class FakeAppDataRepository(
     var failLoads: Boolean = false,
     var failWrites: Boolean = false,
     var emitSnapshots: Boolean = true,
+    var failTripPhotoUploads: Boolean = false,
     extraUsers: List<User> = emptyList(),
     extraTrips: List<Trip> = emptyList()
 ) : AppDataRepository {
@@ -235,7 +236,10 @@ class FakeAppDataRepository(
     val tripPhotos = linkedMapOf<String, String>()
 
     override suspend fun setTripPhoto(tripId: String, photoId: String, localUri: String): String {
-        if (failWrites) throw IOException("network unreachable")
+        // A blob write can fail while the document writes still work, so
+        // the tests can check that a draft photo is dropped instead of a
+        // local picker URI reaching Firestore.
+        if (failWrites || failTripPhotoUploads) throw IOException("network unreachable")
         tripPhotos["$tripId/$photoId"] = localUri
         // Like the real repository: the blob lives in the trip document
         // and the returned URL is this device's local copy of it.
