@@ -1120,6 +1120,29 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `deleting an earlier stop falls back instead of pointing at another stop`() {
+        // Select Tejeda (index 1) and then delete Las Palmas (index 0):
+        // the list shifts, so index 1 would now be Maspalomas.
+        viewModel.onPinClick("t_gran_canaria", 1)
+        viewModel.onPinClick("t_gran_canaria", 1)
+        val trip = viewModel.tripById("t_gran_canaria")!!
+        viewModel.updateTrip(trip.id, trip.name, trip.places.drop(1))
+        assertEquals(MapSelection.TripSelected("t_gran_canaria"), selection)
+    }
+
+    @Test
+    fun `renaming the selected stop keeps the stop selected`() {
+        viewModel.onPinClick("t_gran_canaria", 1)
+        viewModel.onPinClick("t_gran_canaria", 1)
+        val trip = viewModel.tripById("t_gran_canaria")!!
+        val renamed = trip.places.mapIndexed { index, place ->
+            if (index == 1) place.copy(name = "Tejeda centro") else place
+        }
+        viewModel.updateTrip(trip.id, trip.name, renamed)
+        assertEquals(MapSelection.EntrySelected("t_gran_canaria", 1), selection)
+    }
+
+    @Test
     fun `every sample stop of the logged-in user has coordinates`() {
         val places = viewModel.tripsOf("u_daniela").flatMap { it.places }
         assertTrue(places.all { it.latitude != null && it.longitude != null })

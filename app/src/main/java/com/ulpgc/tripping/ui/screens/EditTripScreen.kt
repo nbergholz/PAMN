@@ -234,7 +234,10 @@ fun EditTripScreen(
                 Text("Delete trip")
             }
 
-            // Save the edits. Stops without a name are discarded.
+            // Save the edits. Stops without a name are discarded, but
+            // the user is told instead of losing them silently, and a
+            // trip without any named stop cannot be saved (point 30).
+            val namedStops = places.count { it.name.isNotBlank() }
             Button(
                 onClick = {
                     onSave(
@@ -244,10 +247,25 @@ fun EditTripScreen(
                             .map { it.copy(name = it.name.trim()) }
                     )
                 },
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && namedStops > 0,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Save changes")
+            }
+            if (namedStops == 0) {
+                Text(
+                    text = "A trip needs at least one stop with a name.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            } else if (places.size > namedStops) {
+                Text(
+                    text = "Stops without a name are removed when you save.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
             }
 
             Spacer(modifier = Modifier.size(16.dp))

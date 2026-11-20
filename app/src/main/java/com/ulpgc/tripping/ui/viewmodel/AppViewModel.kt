@@ -244,18 +244,21 @@ class AppViewModel(
      */
     fun updateTrip(tripId: String, name: String, places: List<TripPlace>) {
         viewModelScope.launch {
+            val previousPlaces = _uiState.value.trips.find { it.id == tripId }?.places
             val prepared = preparePlaces(tripId, places)
             // Only the name and the stops are rewritten: the transaction
             // keeps the likes and anything else another device changed.
             mutateTrip(tripId) { it.copy(name = name, places = prepared) }
-            // A selected stop that no longer exists falls back to its trip.
+            // A selected stop that no longer exists (or that shifted to
+            // another stop when an earlier one was deleted) falls back
+            // to its trip (point 30).
             _uiState.update { state ->
                 val selection = state.mapSelection
                 state.copy(
                     mapSelection = if (
                         selection is MapSelection.EntrySelected &&
                         selection.tripId == tripId &&
-                        selection.placeIndex >= prepared.size
+                        selection.isStale(previousPlaces, prepared)
                     ) {
                         MapSelection.TripSelected(tripId)
                     } else {
@@ -264,6 +267,23 @@ class AppViewModel(
                 )
             }
         }
+    }
+
+    /**
+     * True when the stop behind this selection is not the same one after
+     * an edit: it was removed (the index is past the end) or an earlier
+     * stop was deleted, which shifts the list and would point the pin at
+     * another stop. The coordinates identify the stop, because renaming
+     * or rewriting its text keeps them (point 30).
+     */
+    private fun MapSelection.EntrySelected.isStale(
+        before: List<TripPlace>?,
+        after: List<TripPlace>
+    ): Boolean {
+        val previous = before?.getOrNull(placeIndex) ?: return true
+        val current = after.getOrNull(placeIndex) ?: return true
+        return previous.latitude != current.latitude ||
+            previous.longitude != current.longitude
     }
 
     /**
