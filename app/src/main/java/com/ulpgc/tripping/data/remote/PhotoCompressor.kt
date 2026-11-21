@@ -23,7 +23,7 @@ fun interface PhotoCompressor {
 }
 
 /**
- * [PhotoCompressor] of PLAN.md section 7.1: the photo is decoded in two
+ * [PhotoCompressor] of PLAN.md section 6: the photo is decoded in two
  * passes so a 12 MP picture never needs 48 MB of memory (first the size
  * without the pixels, then the pixels at 1/2^n), downscaled to at most
  * [maxDimension] px on its longest side and re-encoded as JPEG at

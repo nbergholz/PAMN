@@ -180,8 +180,13 @@ clustering, activity grouping and the welcome tour.
 
 ## 📚 Further documentation
 
-* [PLAN.md](PLAN.md): product vision, screen specification and roadmap (the *Current* notes describe
-  what is built).
+* [PLAN.md](PLAN.md): product vision, architecture, design system, screen specification and roadmap.
+* [docs/data-model.md](docs/data-model.md): every stored field, the queries with their page sizes,
+  transactions and live sync, how photos are stored.
+* [notify-worker/README.md](notify-worker/README.md): the push Worker's API, checks, duplicate
+  protection, free-plan limits and deployment.
+* [firebase/README.md](firebase/README.md): the Firestore security rules, their tests and the open
+  rules task.
 * [AGENTS.md](AGENTS.md): code conventions, commands and repository rules.
 
 ## 🌿 Workflow: Git Flow
