@@ -59,6 +59,7 @@ import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.ConfirmDialog
 import com.ulpgc.tripping.ui.theme.PAMNTheme
+import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
 import kotlinx.coroutines.launch
 
 /**
@@ -306,7 +307,7 @@ fun SettingsScreen(
                                     PasswordChangeError.WRONG_CURRENT ->
                                         "The current password is not correct"
                                     PasswordChangeError.TOO_SHORT ->
-                                        "The new password needs at least 6 characters"
+                                        "The new password needs at least ${AuthViewModel.MIN_PASSWORD_LENGTH} characters"
                                     PasswordChangeError.MISMATCH ->
                                         "The passwords do not match"
                                     PasswordChangeError.FAILED ->
