@@ -146,7 +146,7 @@ Visible on the three main screens. Always shows **icon** and **label**; the sele
     *   *New Trip:* trip name (required) and pin color from an accessible palette of 8 colors. A new trip is always created together with its first stop. Dates belong to the stops; a trip's date range comes from them.
     *   *Existing Trip:* dropdown with the user's trips ("Add location to this trip" preselects one).
 *   **Adding the Stop:**
-    *   **Location:** "Search or pick on map" opens a full-screen map with a search bar (Photon, search-as-you-type) and a fixed center pin; a long-pressed location can also be confirmed. The place name is suggested (search result or reverse geocoding) and stays editable.
+    *   **Location:** "Search or pick on map" opens a full-screen map with a search bar (Photon, search-as-you-type) and a fixed center pin; a long-pressed location can also be confirmed. Without a spot yet, the map opens at the user's position when the location permission is already granted (it is not asked for here), else on all trip pins; a position that arrives late is ignored once the user has moved the map or chosen a search result. The position is marked with the same blue dot as on the main map. The place name is suggested (search result or reverse geocoding) and stays editable.
         *   *Towns and spots:* the map moves there and the pin can be refined before confirming.
         *   *Regions and countries* (e.g. "Sweden", "Andalusia", "Gran Canaria"): chosen as a whole and stored with their kind and bounds (no outlines are drawn).
     *   **Date:** date picker (default: today).

@@ -96,6 +96,8 @@ import com.ulpgc.tripping.ui.components.ConfirmDialog
 import com.ulpgc.tripping.ui.components.MapAttribution
 import com.ulpgc.tripping.ui.components.MapZoomControls
 import com.ulpgc.tripping.ui.components.MyLocationButton
+import com.ulpgc.tripping.ui.components.addUserLocationLayer
+import com.ulpgc.tripping.ui.components.showUserLocation
 import com.ulpgc.tripping.ui.components.findActivity
 import com.ulpgc.tripping.ui.components.openAppSettings
 import com.ulpgc.tripping.ui.components.PhotoThumb
@@ -129,8 +131,9 @@ internal fun formatCoordinates(latitude: Double, longitude: Double): String =
 /**
  * Zoom the map opens at when the user's position is known: close enough to
  * recognise the street, far enough to still see the pins of nearby trips.
+ * Shared with the location picker of the Add menu.
  */
-private const val USER_LOCATION_ZOOM = 12.0
+internal const val USER_LOCATION_ZOOM = 12.0
 
 /**
  * Main page of the app (PLAN.md 5.3): a world map (MapLibre with
@@ -359,8 +362,6 @@ private const val CLUSTER_MAX_ZOOM = 14
 
 /** Opacity of the pins and bubbles of the other trips while one is selected. */
 private const val FADED_OPACITY = 0.5f
-private const val USER_LOCATION_SOURCE = "user-location"
-private const val USER_LOCATION_LAYER = "user-location-layer"
 
 /**
  * The MapLibre map wrapped for Compose. Every pin is a feature of one
@@ -408,7 +409,6 @@ private fun TripMap(
                 )
             )
             style.addSource(GeoJsonSource(PIN_SOURCE))
-            style.addSource(GeoJsonSource(USER_LOCATION_SOURCE))
             // Bottom to top: single pins of the other trips, bubbles with
             // their numbers, the highlighted trip, the device location.
             style.addLayer(
@@ -449,15 +449,8 @@ private fun TripMap(
                     )
             )
             style.addLayer(pinLayer(PIN_LAYER, PIN_SOURCE))
-            // Keep the device location above trip pins and visually distinct.
-            style.addLayer(
-                CircleLayer(USER_LOCATION_LAYER, USER_LOCATION_SOURCE).withProperties(
-                    PropertyFactory.circleRadius(7f),
-                    PropertyFactory.circleColor("#4285F4"),
-                    PropertyFactory.circleStrokeColor("#FFFFFF"),
-                    PropertyFactory.circleStrokeWidth(2f)
-                )
-            )
+            // The device location, above the trip pins.
+            style.addUserLocationLayer()
         }
         // A tap on a pin selects it, a tap on a bubble zooms into it and a
         // tap anywhere else clears the selection.
@@ -663,9 +656,7 @@ private fun TripMap(
     // as a trip pin by the map's selection and hit-testing logic.
     LaunchedEffect(map, userLocation) {
         val location = userLocation ?: return@LaunchedEffect
-        map?.style?.getSourceAs<GeoJsonSource>(USER_LOCATION_SOURCE)?.setGeoJson(
-            Feature.fromGeometry(Point.fromLngLat(location.longitude, location.latitude))
-        )
+        map?.showUserLocation(location)
     }
 
     val edge = with(density) { 48.dp.roundToPx() }

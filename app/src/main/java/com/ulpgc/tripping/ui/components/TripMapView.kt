@@ -33,14 +33,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 import com.ulpgc.tripping.ui.theme.Navy
 import org.maplibre.android.MapLibre
+import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.Point
 
 /**
  * Map style of the app: OpenFreeMap "Liberty", a colorful vector style
@@ -49,6 +54,34 @@ import org.maplibre.android.style.layers.SymbolLayer
  * [hideCommercialPlaces]) so the map stays free of clutter (PLAN.md 5.3).
  */
 private const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+
+private const val USER_LOCATION_SOURCE = "user-location"
+private const val USER_LOCATION_LAYER = "user-location-layer"
+
+/**
+ * Adds the blue dot that marks the user's position (empty until
+ * [showUserLocation]) to a loaded style. Added after the other layers, it
+ * is drawn above the trip pins. Being its own layer, a tap on it is never
+ * taken for a trip pin.
+ */
+fun Style.addUserLocationLayer() {
+    addSource(GeoJsonSource(USER_LOCATION_SOURCE))
+    addLayer(
+        CircleLayer(USER_LOCATION_LAYER, USER_LOCATION_SOURCE).withProperties(
+            PropertyFactory.circleRadius(7f),
+            PropertyFactory.circleColor("#4285F4"),
+            PropertyFactory.circleStrokeColor("#FFFFFF"),
+            PropertyFactory.circleStrokeWidth(2f)
+        )
+    )
+}
+
+/** Moves the blue dot of [addUserLocationLayer] to [location]. */
+fun MapLibreMap.showUserLocation(location: LatLng) {
+    style?.getSourceAs<GeoJsonSource>(USER_LOCATION_SOURCE)?.setGeoJson(
+        Feature.fromGeometry(Point.fromLngLat(location.longitude, location.latitude))
+    )
+}
 
 /** Attribution the map license requires to be visible on top of the map. */
 const val MAP_ATTRIBUTION = "© OpenFreeMap © OpenMapTiles © OpenStreetMap"
