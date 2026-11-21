@@ -149,6 +149,9 @@ problemas:
 | A9 | Los contadores de seguidores/seguidos no tenían rol de botón | 4.1.2 | `Role.Button` con la acción "Show list" y altura mínima de 48 dp |
 | A10 | Al 200 % el número del distintivo de la campana quedaba cortado y además se leía dos veces | 1.4.4 | El número mantiene su tamaño (el recuento ya está en la descripción de la campana) y no se lee aparte |
 
+El estado de los 50 criterios WCAG 2.1 de nivel A y AA, con evidencias y puntos abiertos, está en
+[wcag-checklist.md](wcag-checklist.md) (en inglés).
+
 **Pendiente de comprobar a mano.** Hace falta un recorrido completo con TalkBack activado, sobre
 todo el menú de acciones del mapa (A2), porque `adb` no puede hacer los gestos de varios dedos de
 TalkBack.

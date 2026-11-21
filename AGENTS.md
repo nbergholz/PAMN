@@ -6,6 +6,8 @@ Guidance for coding agents working on **Tripping**, a native Android travel diar
 - Product vision, architecture, screen specification and roadmap: [PLAN.md](PLAN.md)
 - Overview, setup, known limitations and Git Flow: [README.md](README.md)
 - Implemented Firestore data model and queries: [docs/data-model.md](docs/data-model.md)
+- Accessibility status per WCAG 2.1 criterion: [docs/wcag-checklist.md](docs/wcag-checklist.md); keep it
+  in sync when accessibility changes.
 - Test overview, manual test cases and bugs found: [docs/pruebas.md](docs/pruebas.md); draft of
   the course report: [docs/memoria.md](docs/memoria.md). Both are written in **Spanish**.
 - Push Worker (API, checks, limits, deployment): [notify-worker/README.md](notify-worker/README.md)
