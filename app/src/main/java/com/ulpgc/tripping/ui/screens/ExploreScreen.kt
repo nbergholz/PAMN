@@ -27,11 +27,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.User
@@ -92,9 +94,9 @@ fun ExploreScreen(
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.background)
                     .padding(bottom = 8.dp),
-                placeholder = { Text("Search user or location") },
+                placeholder = { Text(stringResource(R.string.search_placeholder)) },
                 leadingIcon = {
-                    Icon(imageVector = Icons.Filled.Search, contentDescription = "Search")
+                    Icon(imageVector = Icons.Filled.Search, contentDescription = stringResource(R.string.cd_search))
                 },
                 // "X" on the right to erase what has been typed.
                 trailingIcon = {
@@ -102,7 +104,7 @@ fun ExploreScreen(
                         IconButton(onClick = { onQueryChange("") }) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Clear search",
+                                contentDescription = stringResource(R.string.cd_clear_search),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -136,7 +138,7 @@ fun ExploreScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Searching…",
+                        text = stringResource(R.string.search_searching),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -144,18 +146,18 @@ fun ExploreScreen(
         }
 
         if (searching && people.isNotEmpty()) {
-            item(key = "header-people") { SectionHeader("People") }
+            item(key = "header-people") { SectionHeader(stringResource(R.string.search_header_people)) }
             items(people, key = { "person-${it.id}" }) { user ->
                 UserRow(user = user, onClick = { onUserClick(user.id) })
             }
         }
 
         if (searching && trips.isNotEmpty()) {
-            item(key = "header-trips") { SectionHeader("Trips") }
+            item(key = "header-trips") { SectionHeader(stringResource(R.string.search_header_trips)) }
         }
 
         if (!searching) {
-            item(key = "header-latest") { SectionHeader("Latest trips") }
+            item(key = "header-latest") { SectionHeader(stringResource(R.string.feed_header_latest)) }
         }
 
         items(trips, key = { "trip-${it.id}" }) { trip ->
@@ -191,8 +193,8 @@ fun ExploreScreen(
         if (trips.isEmpty() && (!searching || people.isEmpty()) && !pending) {
             item(key = "empty") {
                 EmptyState(
-                    if (searching) "No results for \"$query\""
-                    else "No trips yet. Share your first one!"
+                    if (searching) stringResource(R.string.search_no_results, query)
+                    else stringResource(R.string.feed_empty)
                 )
             }
         }

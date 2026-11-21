@@ -19,10 +19,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.allPhotos
@@ -96,7 +98,7 @@ fun TripRow(
                 photo = thumb,
                 modifier = Modifier.size(56.dp),
                 cornerRadius = 12.dp,
-                contentDescription = "Photo from ${trip.name}"
+                contentDescription = stringResource(R.string.cd_photo_from_trip, trip.name)
             )
         }
         // The pencil sits at the far right of the row.
@@ -104,7 +106,7 @@ fun TripRow(
             IconButton(onClick = onEditClick) {
                 Icon(
                     imageVector = Icons.Filled.Edit,
-                    contentDescription = "Edit trip ${trip.name}",
+                    contentDescription = stringResource(R.string.cd_edit_trip, trip.name),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

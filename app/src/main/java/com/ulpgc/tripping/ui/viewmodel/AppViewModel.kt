@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.ulpgc.tripping.data.model.ActivityGroup
 import com.ulpgc.tripping.data.model.AppUiState
 import com.ulpgc.tripping.data.model.MapSelection
+import com.ulpgc.tripping.data.model.NoticeText
 import com.ulpgc.tripping.data.model.NotificationPrefs
 import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.SavedNotice
@@ -285,7 +286,7 @@ class AppViewModel(
                 feedIndex = current.feed.indexOfFirst { it.id == tripId },
                 resultsIndex = current.tripResults.indexOfFirst { it.id == tripId }
             ),
-            "Trip \"${before.name}\" deleted"
+            NoticeText.TripDeleted(before.name)
         )
         _uiState.update { state ->
             state.copy(
@@ -373,7 +374,7 @@ class AppViewModel(
         lastTripIdMillis = maxOf(System.currentTimeMillis(), lastTripIdMillis + 1)
         val tripId = "t_$lastTripIdMillis"
         pendingTrip = PendingTrip(tripId, name, pinColorHex, firstPlace)
-        showSavedNotice(tripId, "Trip \"${name.trim()}\" saved")
+        showSavedNotice(tripId, NoticeText.TripSaved(name.trim()))
         viewModelScope.launch {
             try {
                 // The draft's photos are stored as blobs before the trip is
@@ -439,7 +440,7 @@ class AppViewModel(
      * selected on the map. Once saved, the followers are notified.
      */
     fun addPlaceToTrip(tripId: String, place: TripPlace) {
-        tripById(tripId)?.let { showSavedNotice(tripId, "Stop added to \"${it.name}\"") }
+        tripById(tripId)?.let { showSavedNotice(tripId, NoticeText.StopAdded(it.name)) }
         viewModelScope.launch {
             // Photos of the draft stop are stored as blobs before it is saved.
             val prepared = preparePlaces(tripId, listOf(place)).first()
@@ -467,7 +468,7 @@ class AppViewModel(
      * "Add another stop" for [tripId]. It appears right away, like the new
      * pin: a failed save is reported by the usual warning afterwards.
      */
-    private fun showSavedNotice(tripId: String, message: String) {
+    private fun showSavedNotice(tripId: String, message: NoticeText) {
         lastSavedNoticeId++
         _uiState.update { it.copy(savedNotice = SavedNotice(lastSavedNoticeId, tripId, message)) }
     }
@@ -656,7 +657,7 @@ class AppViewModel(
     fun removeProfilePhoto() {
         val me = currentUser() ?: return
         val photo = me.avatarUrl ?: return
-        startRemoval(PendingRemoval.AvatarRemoved(me.id, photo), "Profile photo removed")
+        startRemoval(PendingRemoval.AvatarRemoved(me.id, photo), NoticeText.AvatarRemoved)
         _uiState.update { s -> s.replaceUser(me.withPendingRemoval()) }
     }
 
@@ -850,7 +851,7 @@ class AppViewModel(
         val name = userById(requesterId)?.username
         startRemoval(
             PendingRemoval.RequestDeclined(me.id, requesterId, index),
-            if (name != null) "Follow request from $name declined" else "Follow request declined"
+            NoticeText.RequestDeclined(name)
         )
         _uiState.update { s -> s.replaceUser(me.withPendingRemoval()) }
     }
@@ -1400,7 +1401,7 @@ class AppViewModel(
      * that was still pending is written first. The caller then removes
      * the item from the state.
      */
-    private fun startRemoval(removal: PendingRemoval, message: String) {
+    private fun startRemoval(removal: PendingRemoval, message: NoticeText) {
         commitPendingRemoval()
         pendingRemoval = removal
         lastUndoNoticeId++

@@ -1,3 +1,378 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">tripping</string>
+
+    <!-- Shared actions and components -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_try_again">Try again</string>
+    <string name="action_go_back">Go back</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_close">Close</string>
+    <string name="action_open_settings">Open settings</string>
+    <string name="action_not_now">Not now</string>
+    <string name="traveler_fallback">Traveler</string>
+    <string name="exit_app_title">Exit Tripping?</string>
+    <string name="exit_app_message">Press back again or tap Exit to close the app.</string>
+    <string name="exit_app_confirm">Exit</string>
+    <string name="load_more_loading">Loading more trips…</string>
+    <string name="load_more_failed">Couldn\'t load more trips</string>
+    <string name="load_more_trips">Load more trips</string>
+    <string name="notifications_off_title">Notifications are off</string>
+    <string name="notifications_off_message">To get notifications, allow them for Tripping in the system settings.</string>
+    <string name="cd_profile_photo_of">Profile photo of %1$s</string>
+    <string name="cd_trip_photo">Trip photo</string>
+    <!-- The number is a position, not an amount. -->
+    <string name="cd_trip_photo_n_of" tools:ignore="PluralsCandidate">Photo %1$d of %2$d from %3$s</string>
+    <string name="cd_photo_from_trip">Photo from %1$s</string>
+    <string name="cd_edit_trip">Edit trip %1$s</string>
+    <string name="action_open_profile">Open profile</string>
+    <string name="cd_profile_of">Profile of %1$s</string>
+    <string name="cd_like_trip">Like trip</string>
+    <string name="cd_unlike_trip">Unlike trip</string>
+    <string name="cd_zoom_in">Zoom in</string>
+    <string name="cd_zoom_out">Zoom out</string>
+    <string name="cd_finding_location">Finding your location</string>
+    <string name="cd_show_my_location">Show my location</string>
+    <string name="cd_show_password">Show password</string>
+    <string name="cd_hide_password">Hide password</string>
+    <string name="auth_error_wrong_credentials">Wrong e-mail, username or password</string>
+    <string name="auth_error_email_taken">There is already an account with this e-mail</string>
+    <string name="auth_error_username_taken">This username is already taken</string>
+    <string name="auth_error_network">No connection. Check your internet and try again</string>
+    <string name="auth_error_unknown">Something went wrong. Please try again</string>
+    <string name="field_error_required">This field is required</string>
+    <string name="field_error_invalid_email">Enter a valid e-mail address</string>
+    <string name="field_error_username_spaces">The username cannot contain spaces</string>
+    <plurals name="field_error_password_short">
+        <item quantity="one">The password needs at least %1$d character</item>
+        <item quantity="other">The password needs at least %1$d characters</item>
+    </plurals>
+    <string name="field_error_password_mismatch">The passwords do not match</string>
+    <plurals name="followers_count">
+        <item quantity="one">%1$d follower</item>
+        <item quantity="other">%1$d followers</item>
+    </plurals>
+    <plurals name="likes_count">
+        <item quantity="one">%1$d like</item>
+        <item quantity="other">%1$d likes</item>
+    </plurals>
+
+    <!-- Login, register, activity, trip detail, search -->
+    <string name="action_log_in">Log in</string>
+    <string name="action_register">Register</string>
+    <string name="action_back">Back</string>
+    <string name="field_identifier">E-mail or username</string>
+    <string name="field_password">Password</string>
+    <string name="field_name">Name and surname</string>
+    <string name="field_username">Username</string>
+    <string name="field_email">E-mail</string>
+    <string name="field_repeat_password">Repeat password</string>
+    <string name="login_reset_sent">Password reset e-mail sent</string>
+    <string name="login_reset_failed">Could not send the reset e-mail. Try again.</string>
+    <string name="login_forgot_password">Forgot password?</string>
+    <string name="login_no_account">Don\'t have an account?</string>
+    <string name="register_submit">Create account</string>
+    <string name="register_have_account">Already have an account?</string>
+    <string name="activity_title">Activity</string>
+    <string name="activity_mark_all_read">Mark all as read</string>
+    <string name="activity_empty">No activity in the last 30 days</string>
+    <string name="activity_age_new">%1$s · New</string>
+    <string name="activity_accept">Accept</string>
+    <string name="activity_decline">Decline</string>
+    <string name="activity_someone">Someone</string>
+    <string name="activity_a_trip">a trip</string>
+    <string name="activity_a_stop">a stop</string>
+    <string name="activity_liked">%1$s liked \"%2$s\"</string>
+    <string name="activity_follow_request">%1$s wants to follow you</string>
+    <string name="activity_new_trip">%1$s posted a new trip \"%2$s\"</string>
+    <string name="activity_new_stop">%1$s added \"%2$s\" to \"%3$s\"</string>
+    <string name="age_now">now</string>
+    <string name="age_minutes">%1$d min</string>
+    <string name="age_hours">%1$d h</string>
+    <string name="age_days">%1$d d</string>
+    <string name="trip_detail_title">Trip</string>
+    <string name="trip_detail_view_profile">View profile</string>
+    <string name="cd_trip_detail_photo">Photo %1$d of %2$d at %3$s on %4$s</string>
+    <string name="cd_photo_with_caption">%1$s: %2$s</string>
+    <string name="photo_position">%1$d / %2$d</string>
+    <string name="cd_next_photo">Next photo</string>
+    <string name="cd_previous_photo">Previous photo</string>
+    <string name="search_placeholder">Search user or location</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="search_searching">Searching…</string>
+    <string name="search_header_people">People</string>
+    <string name="search_header_trips">Trips</string>
+    <string name="feed_header_latest">Latest trips</string>
+    <string name="search_no_results">No results for \"%1$s\"</string>
+    <string name="feed_empty">No trips yet. Share your first one!</string>
+    <plurals name="activity_actor_and_others">
+        <item quantity="one">%1$s and %2$d other</item>
+        <item quantity="other">%1$s and %2$d others</item>
+    </plurals>
+    <plurals name="activity_new_stops">
+        <item quantity="one">%1$s added %2$d stop to \"%3$s\"</item>
+        <item quantity="other">%1$s added %2$d stops to \"%3$s\"</item>
+    </plurals>
+
+    <!-- Profile and trip editor -->
+    <string name="cd_activity">Activity</string>
+    <string name="cd_settings">Settings</string>
+    <string name="action_enlarge">Enlarge</string>
+    <string name="profile_unfollow">Unfollow</string>
+    <string name="profile_requested">Requested</string>
+    <string name="profile_follow">Follow</string>
+    <string name="profile_no_trips">No trips yet</string>
+    <string name="profile_unfollow_title">Unfollow %1$s?</string>
+    <string name="profile_unfollow_message">This account is private. To see its trips again, you will have to send a new follow request.</string>
+    <string name="profile_follow_requests_title">Follow requests</string>
+    <string name="profile_followers_title">Followers</string>
+    <string name="profile_following_title">Following</string>
+    <string name="profile_no_followers">No followers yet</string>
+    <string name="profile_no_following">Not following anyone yet</string>
+    <string name="profile_requests_hint">Accept or decline the people who want to follow you</string>
+    <string name="profile_private_title">This profile is private</string>
+    <string name="profile_private_message">Only followers can see the posts and followers of this profile.</string>
+    <string name="action_show_list">Show list</string>
+    <string name="edit_trip_title">Edit trip</string>
+    <string name="field_trip_name">Trip name</string>
+    <string name="edit_trip_places">Places</string>
+    <string name="edit_trip_add_place">Add place</string>
+    <string name="edit_trip_delete">Delete trip</string>
+    <string name="action_save_changes">Save changes</string>
+    <string name="field_place">Place</string>
+    <string name="cd_remove_place">Remove place %1$d</string>
+    <string name="field_date">Date</string>
+    <string name="field_date_placeholder">dd/mm/yyyy</string>
+    <string name="field_description">Description</string>
+    <string name="field_description_placeholder">What happened here?</string>
+    <!-- The number is a position, not an amount. -->
+    <string name="cd_photo_for_place" tools:ignore="PluralsCandidate">Photo %1$d for %2$s</string>
+    <string name="field_caption">Caption (optional)</string>
+    <string name="field_caption_placeholder">Say something about this photo</string>
+    <string name="cd_remove_photo_of_place">Remove photo %1$d of place %2$d</string>
+    <string name="action_add_photo">Add photo</string>
+    <string name="confirm_delete_trip_title">Delete trip?</string>
+    <string name="confirm_delete_trip_message">The trip and all its places and photos will be removed. This cannot be undone.</string>
+    <string name="action_delete">Delete</string>
+    <string name="confirm_remove_place_title">Remove place?</string>
+    <string name="confirm_remove_place_message">\"%1$s\" and the photos taken there will be removed from the trip.</string>
+    <string name="action_remove">Remove</string>
+    <string name="confirm_remove_photo_title">Remove photo?</string>
+    <string name="confirm_remove_photo_message">The photo will be removed from \"%1$s\".</string>
+    <plurals name="cd_activity_unread">
+        <item quantity="one">Activity, %1$d unread</item>
+        <item quantity="other">Activity, %1$d unread</item>
+    </plurals>
+    <plurals name="stat_posts">
+        <item quantity="one">post</item>
+        <item quantity="other">posts</item>
+    </plurals>
+    <plurals name="stat_followers">
+        <item quantity="one">follower</item>
+        <item quantity="other">followers</item>
+    </plurals>
+    <plurals name="stat_following">
+        <item quantity="one">following</item>
+        <item quantity="other">following</item>
+    </plurals>
+    <plurals name="profile_follow_requests_count">
+        <item quantity="one">%1$d follow request</item>
+        <item quantity="other">%1$d follow requests</item>
+    </plurals>
+
+    <!-- Onboarding tour -->
+    <string name="onboarding_welcome_title">Welcome to Tripping</string>
+    <string name="onboarding_welcome_body">Track your journeys. Share your adventures. Your travel diary on a map, shared with the people you choose.</string>
+    <string name="onboarding_map_title">Your trips on a map</string>
+    <string name="onboarding_map_body">Every trip gets its own pin color. Tap a pin to see its stops. Nearby pins group together when you zoom out.</string>
+    <string name="onboarding_map_image">Map of Gran Canaria with three orange pins. The selected trip shows its photos and stops below the map.</string>
+    <string name="onboarding_add_title">Add stops as you go</string>
+    <string name="onboarding_add_body">Search for a place or pick it on the map. Then add the date, a description and your photos.</string>
+    <string name="onboarding_add_image">The New entry form with trip name, pin color, place, date and description.</string>
+    <string name="onboarding_feed_title">Follow your friends</string>
+    <string name="onboarding_feed_body">A chat-style feed shows the latest trips of the people you follow. Search by username and like the trips you enjoy.</string>
+    <string name="onboarding_feed_image">The Friends feed with trips of other travelers and your own trips.</string>
+    <string name="onboarding_privacy_title">You decide who sees it</string>
+    <string name="onboarding_privacy_body">One switch makes your whole profile private. Then only your followers see your trips, and you approve every new follower.</string>
+    <string name="onboarding_privacy_image">A profile with a follow request waiting for approval above the trips.</string>
+    <string name="onboarding_activity_title">Keep up with your friends</string>
+    <string name="onboarding_activity_body">Get notified when someone likes your trip, asks to follow you, or posts a new trip or stop. You can choose which ones in Settings at any time.</string>
+    <string name="onboarding_activity_image">The Activity screen with a follow request, a new trip of a friend and two likes.</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_done">Done</string>
+    <string name="onboarding_have_account">I already have an account</string>
+    <string name="onboarding_notifications_on">Notifications are on</string>
+    <string name="onboarding_turn_on_notifications">Turn on notifications</string>
+    <string name="cd_logo">Tripping logo</string>
+    <string name="cd_page_of">Page %1$d of %2$d</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_edit_profile">Edit profile</string>
+    <string name="settings_choose_photo">Choose photo</string>
+    <string name="settings_change_photo">Change photo</string>
+    <string name="settings_remove_photo">Remove photo</string>
+    <string name="field_current_password">Current password</string>
+    <string name="settings_password_for_email">Only needed to change the e-mail</string>
+    <string name="settings_profile_updated">Profile updated</string>
+    <string name="settings_error_empty_username">The username cannot be empty</string>
+    <string name="settings_error_username_taken">That username is already taken</string>
+    <string name="settings_error_email_taken">That e-mail is already in use by another account</string>
+    <string name="settings_error_password_needed">Enter your current password to change the e-mail</string>
+    <string name="settings_error_wrong_password">The current password is not correct</string>
+    <string name="settings_error_save_failed">Your changes couldn\'t be saved. Check your connection and try again.</string>
+    <string name="settings_change_password">Change password</string>
+    <string name="field_new_password">New password</string>
+    <string name="field_confirm_new_password">Confirm new password</string>
+    <string name="settings_password_changed">Password changed</string>
+    <plurals name="settings_error_new_password_short">
+        <item quantity="one">The new password needs at least %1$d character</item>
+        <item quantity="other">The new password needs at least %1$d characters</item>
+    </plurals>
+    <string name="settings_error_password_failed">The password couldn\'t be changed. Check your connection and try again.</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_private_profile">Private profile</string>
+    <string name="settings_private_profile_hint">Only your followers can see your posts and followers. Switching to public accepts every pending follow request automatically.</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notify_new_trips">New trips from people you follow</string>
+    <string name="settings_notify_follow_requests">Follow requests</string>
+    <string name="settings_notify_likes">Likes</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_show_tour">Show app tour</string>
+    <string name="action_log_out">Log out</string>
+    <string name="confirm_remove_avatar_title">Remove profile photo?</string>
+    <string name="confirm_remove_avatar_message">Your profile will show your initial instead.</string>
+    <string name="confirm_logout_title">Log out?</string>
+    <string name="confirm_logout_message">You will need your username or e-mail and password to log in again.</string>
+    <string name="settings_notifications_off">Notifications are off on this phone, so none of the ones below will arrive.</string>
+    <string name="action_turn_on">Turn on</string>
+
+    <!-- New entry (trip or stop) and location picker -->
+    <string name="pin_color_orange">Orange</string>
+    <string name="pin_color_steel_blue">Steel blue</string>
+    <string name="pin_color_maroon">Maroon</string>
+    <string name="pin_color_green">Green</string>
+    <string name="pin_color_purple">Purple</string>
+    <string name="pin_color_teal">Teal</string>
+    <string name="pin_color_indigo">Indigo</string>
+    <string name="pin_color_navy">Navy</string>
+    <string name="cd_pin_color">Pin color %1$s</string>
+    <string name="place_kind_region">Region</string>
+    <string name="place_kind_country">Country</string>
+    <string name="place_whole_region">Whole region</string>
+    <string name="place_whole_country">Whole country</string>
+    <string name="place_whole_named">%1$s: %2$s</string>
+    <string name="missing_trip_name">name the trip</string>
+    <string name="missing_trip">choose a trip</string>
+    <string name="missing_location">pick a location</string>
+    <string name="missing_place_name">name the place</string>
+    <string name="add_entry_missing">To save, %1$s.</string>
+    <string name="missing_separator">, </string>
+    <string name="cd_discard">Discard</string>
+    <string name="add_entry_title_new">New entry</string>
+    <string name="add_entry_title_stop">Add stop to trip</string>
+    <string name="action_save">Save</string>
+    <string name="add_entry_new_trip">New trip</string>
+    <string name="add_entry_existing_trip">Existing trip</string>
+    <string name="add_entry_pin_color">Pin color</string>
+    <string name="add_entry_location">Location</string>
+    <string name="add_entry_search_or_pick">Search or pick on map</string>
+    <string name="action_change">Change</string>
+    <string name="field_place_name">Place name</string>
+    <string name="field_place_name_placeholder">e.g. Las Palmas GC</string>
+    <string name="cd_choose_date">Choose date</string>
+    <string name="add_entry_photos">Photos</string>
+    <string name="add_entry_this_stop">this stop</string>
+    <string name="cd_remove_photo">Remove photo %1$d</string>
+    <string name="add_entry_add_photos">Add photos</string>
+    <string name="action_ok">OK</string>
+    <string name="add_entry_choose_trip">Choose a trip</string>
+    <string name="cd_location_map">Map to choose the location</string>
+    <string name="location_search_placeholder">Search a town, region or country</string>
+    <string name="location_no_results">No places found.</string>
+    <string name="location_use_named">Use %1$s</string>
+    <string name="location_use_this">Use this location</string>
+
+    <!-- Map -->
+    <string name="cd_add_trip_or_location">Add trip or location</string>
+    <string name="map_empty_title">No trips yet</string>
+    <string name="map_empty_message">Tap + to add your first trip, or long-press the map to start one there.</string>
+    <string name="location_rationale_title">Show your location?</string>
+    <string name="location_rationale_message">Tripping uses your location only to center the map on where you are. It isn\'t saved or shared with anyone.</string>
+    <string name="action_continue">Continue</string>
+    <string name="location_off_title">Location access is off</string>
+    <string name="location_off_message">To show where you are, allow location access for Tripping in the system settings.</string>
+    <string name="location_unavailable_title">Location not available</string>
+    <string name="location_unavailable_message">Your position couldn\'t be found. Check that location is turned on in your phone\'s settings and try again.</string>
+    <string name="cd_map_empty">Map without trips yet</string>
+    <string name="cd_map_with_trips">Map with %1$s of %2$s. Use actions to show a trip.</string>
+    <string name="a11y_action_show_trip">Show trip %1$s</string>
+    <string name="map_stops">Stops</string>
+    <string name="cd_show_place">Show %1$s</string>
+    <string name="map_add_location_to_trip">Add location to this trip</string>
+    <string name="map_open_trip">Open trip</string>
+    <string name="cd_back_to_trip">Back to %1$s</string>
+    <string name="map_no_photos">No photos at this stop yet.</string>
+    <string name="cd_photo_at">Photo at %1$s</string>
+    <string name="map_new_entry_title">New entry here?</string>
+    <string name="map_looking_up_place">Looking up the place…</string>
+    <string name="map_unnamed_place">Unnamed place</string>
+    <string name="map_new_entry_hint">You can adjust the name and the exact spot in the next step.</string>
+    <string name="map_add_entry_here">Add entry here</string>
+    <plurals name="map_pins">
+        <item quantity="one">%1$d pin</item>
+        <item quantity="other">%1$d pins</item>
+    </plurals>
+    <plurals name="map_trips">
+        <item quantity="one">%1$d trip</item>
+        <item quantity="other">%1$d trips</item>
+    </plurals>
+    <plurals name="stops_count">
+        <item quantity="one">%1$d stop</item>
+        <item quantity="other">%1$d stops</item>
+    </plurals>
+
+    <!-- App shell: bottom bar, snackbars, load errors -->
+    <string name="tab_friends">Friends</string>
+    <string name="tab_map">Map</string>
+    <string name="tab_profile">Profile</string>
+    <string name="cd_tab_friends">Friends feed</string>
+    <string name="cd_tab_map">Map of my trips</string>
+    <string name="cd_tab_profile">My profile</string>
+    <string name="write_error">Your last change couldn\'t be saved. Check your connection and try again.</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_add_another_stop">Add another stop</string>
+    <string name="notice_trip_saved">Trip \"%1$s\" saved</string>
+    <string name="notice_stop_added">Stop added to \"%1$s\"</string>
+    <string name="notice_trip_deleted">Trip \"%1$s\" deleted</string>
+    <string name="notice_avatar_removed">Profile photo removed</string>
+    <string name="notice_request_declined_from">Follow request from %1$s declined</string>
+    <string name="notice_request_declined">Follow request declined</string>
+    <string name="error_data_title">Couldn\'t load your data</string>
+    <string name="error_data_message">Your trips and profiles couldn\'t be loaded. Check your connection and try again.</string>
+    <string name="error_own_profile_title">Couldn\'t load your profile</string>
+    <string name="error_own_profile_message">Your profile couldn\'t be loaded. Check your connection and try again.</string>
+    <string name="error_own_profile_missing_title">Profile not found</string>
+    <string name="error_own_profile_missing_message">Your user data isn\'t available. It may have been deleted or never created.</string>
+    <string name="error_profile_title">Couldn\'t load this profile</string>
+    <string name="error_profile_message">This profile couldn\'t be loaded. Check your connection and try again.</string>
+    <string name="error_profile_missing_message">This profile doesn\'t exist anymore. It may have been deleted.</string>
+    <string name="error_trip_title">Couldn\'t load this trip</string>
+    <string name="error_trip_message">The trip couldn\'t be loaded. Check your connection and try again.</string>
+    <string name="error_trip_missing_title">Trip not found</string>
+    <string name="error_trip_missing_message">This trip doesn\'t exist anymore. It may have been deleted.</string>
+    <string name="error_trip_private_title">This trip is private</string>
+    <string name="error_trip_private_message">Only followers of this profile can see its trips.</string>
+
+    <!-- Push notifications (texts reuse the activity sentences where they match) -->
+    <string name="push_title_new_trip">New trip</string>
+    <string name="push_title_new_stop">New stop</string>
+    <string name="push_title_like">New like</string>
+    <string name="push_title_follow_request">Follow request</string>
+    <string name="push_like">%1$s liked your trip \"%2$s\"</string>
+    <string name="push_public_title">New activity in Tripping</string>
+    <string name="channel_new_trips">New trips</string>
+    <string name="channel_likes">Likes</string>
+    <string name="channel_follow_requests">Follow requests</string>
 </resources>

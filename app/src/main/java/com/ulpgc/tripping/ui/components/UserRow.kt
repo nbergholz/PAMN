@@ -16,9 +16,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.theme.PAMNTheme
@@ -61,7 +63,7 @@ fun UserRow(
                 )
             }
             Text(
-                text = "${user.followerIds.size} followers",
+                text = pluralStringResource(R.plurals.followers_count, user.followerIds.size, user.followerIds.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

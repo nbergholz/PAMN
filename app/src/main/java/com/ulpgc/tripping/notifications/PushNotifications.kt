@@ -45,13 +45,25 @@ fun showPush(context: Context, data: Map<String, String>) {
     val tripId = data["trip_id"].orEmpty()
     val tripName = data["trip_name"].orEmpty()
     val (channel, tag, title, text) = when (type) {
-        "NEW_TRIP" -> PushContent(CHANNEL_NEW_TRIPS, "trip_$tripId", "New trip", "$actor posted a new trip \"$tripName\"")
-        "NEW_STOP" -> PushContent(
-            CHANNEL_NEW_TRIPS, "trip_$tripId", "New stop", "$actor added \"${data["place_name"]}\" to \"$tripName\""
+        "NEW_TRIP" -> PushContent(
+            CHANNEL_NEW_TRIPS, "trip_$tripId",
+            context.getString(R.string.push_title_new_trip),
+            context.getString(R.string.activity_new_trip, actor, tripName)
         )
-        "LIKE" -> PushContent(CHANNEL_LIKES, "like_$tripId", "New like", "$actor liked your trip \"$tripName\"")
+        "NEW_STOP" -> PushContent(
+            CHANNEL_NEW_TRIPS, "trip_$tripId",
+            context.getString(R.string.push_title_new_stop),
+            context.getString(R.string.activity_new_stop, actor, data["place_name"].orEmpty(), tripName)
+        )
+        "LIKE" -> PushContent(
+            CHANNEL_LIKES, "like_$tripId",
+            context.getString(R.string.push_title_like),
+            context.getString(R.string.push_like, actor, tripName)
+        )
         "FOLLOW_REQUEST" -> PushContent(
-            CHANNEL_FOLLOW_REQUESTS, "followRequest_${data["actor_id"]}", "Follow request", "$actor wants to follow you"
+            CHANNEL_FOLLOW_REQUESTS, "followRequest_${data["actor_id"]}",
+            context.getString(R.string.push_title_follow_request),
+            context.getString(R.string.activity_follow_request, actor)
         )
         else -> return
     }
@@ -63,11 +75,11 @@ fun showPush(context: Context, data: Map<String, String>) {
     manager.createNotificationChannelsCompat(
         listOf(
             NotificationChannelCompat.Builder(CHANNEL_NEW_TRIPS, NotificationManagerCompat.IMPORTANCE_HIGH)
-                .setName("New trips").build(),
+                .setName(context.getString(R.string.channel_new_trips)).build(),
             NotificationChannelCompat.Builder(CHANNEL_LIKES, NotificationManagerCompat.IMPORTANCE_HIGH)
-                .setName("Likes").build(),
+                .setName(context.getString(R.string.channel_likes)).build(),
             NotificationChannelCompat.Builder(CHANNEL_FOLLOW_REQUESTS, NotificationManagerCompat.IMPORTANCE_HIGH)
-                .setName("Follow requests").build()
+                .setName(context.getString(R.string.channel_follow_requests)).build()
         )
     )
 
@@ -79,7 +91,7 @@ fun showPush(context: Context, data: Map<String, String>) {
         context, tag.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
     // Shown instead of the details on a locked phone that hides private content.
-    val publicVersion = baseBuilder(context, channel).setContentTitle("New activity in Tripping").build()
+    val publicVersion = baseBuilder(context, channel).setContentTitle(context.getString(R.string.push_public_title)).build()
 
     manager.notify(
         tag,

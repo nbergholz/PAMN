@@ -263,7 +263,7 @@ data class AppUiState(
  * @param id tells two notices with the same text apart.
  * @param tripId the trip the next stop is added to.
  */
-data class SavedNotice(val id: Long, val tripId: String, val message: String)
+data class SavedNotice(val id: Long, val tripId: String, val message: NoticeText)
 
 /**
  * Snackbar with "Undo" after a removal (a deleted trip, the removed profile
@@ -274,4 +274,18 @@ data class SavedNotice(val id: Long, val tripId: String, val message: String)
  * @param id tells two notices with the same text apart, so each one gets
  * its own snackbar and a late answer to an old one is ignored.
  */
-data class UndoNotice(val id: Long, val message: String)
+data class UndoNotice(val id: Long, val message: NoticeText)
+
+/**
+ * What a snackbar notice says. The screen puts it into words from the
+ * string resources, so the ViewModel stays free of UI texts.
+ */
+sealed interface NoticeText {
+    data class TripSaved(val tripName: String) : NoticeText
+    data class StopAdded(val tripName: String) : NoticeText
+    data class TripDeleted(val tripName: String) : NoticeText
+    data object AvatarRemoved : NoticeText
+
+    /** [username] is null when the requester's profile is not loaded. */
+    data class RequestDeclined(val username: String?) : NoticeText
+}

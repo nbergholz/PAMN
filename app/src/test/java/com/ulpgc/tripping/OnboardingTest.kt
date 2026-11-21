@@ -34,7 +34,7 @@ class OnboardingTest {
         assertNull(onboardingPages.first().image)
         // Every screenshot needs a description for TalkBack.
         onboardingPages.drop(1).forEach { page ->
-            assertTrue(page.title, page.image != null && !page.imageDescription.isNullOrBlank())
+            assertTrue(page.image != null && page.imageDescription != null)
         }
     }
 

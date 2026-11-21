@@ -5,6 +5,7 @@ import com.ulpgc.tripping.data.model.ActivityEntry
 import com.ulpgc.tripping.data.model.ActivityType
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.MapSelection
+import com.ulpgc.tripping.data.model.NoticeText
 import com.ulpgc.tripping.data.model.NotificationPrefs
 import com.ulpgc.tripping.data.model.PlaceKind
 import com.ulpgc.tripping.data.model.ProfileEditError
@@ -1081,7 +1082,7 @@ class AppViewModelTest {
         assertEquals(null, viewModel.tripById("t_gran_canaria"))
         assertTrue(repository.deletedTrips().isEmpty())
         val notice = viewModel.uiState.value.undoNotice!!
-        assertEquals("Trip \"Gran Canaria\" deleted", notice.message)
+        assertEquals(NoticeText.TripDeleted("Gran Canaria"), notice.message)
 
         viewModel.commitPendingRemoval(notice.id)
 
@@ -1148,7 +1149,7 @@ class AppViewModelTest {
         assertEquals(listOf("pablo_trip"), viewModel.pendingRequestsForMe().map { it.username })
         assertTrue(repository.storedUser("u_daniela")!!.pendingFollowerRequestIds.contains("u_eva"))
         val notice = viewModel.uiState.value.undoNotice!!
-        assertEquals("Follow request from eva.wild declined", notice.message)
+        assertEquals(NoticeText.RequestDeclined("eva.wild"), notice.message)
 
         viewModel.undoRemoval(notice.id)
 
@@ -1359,12 +1360,12 @@ class AppViewModelTest {
         val tripId = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
         val created = viewModel.uiState.value.savedNotice!!
         assertEquals(tripId, created.tripId)
-        assertEquals("Trip \"Iceland\" saved", created.message)
+        assertEquals(NoticeText.TripSaved("Iceland"), created.message)
 
         viewModel.addPlaceToTrip(tripId, TripPlace(name = "Vik"))
         val added = viewModel.uiState.value.savedNotice!!
         assertEquals(tripId, added.tripId)
-        assertEquals("Stop added to \"Iceland\"", added.message)
+        assertEquals(NoticeText.StopAdded("Iceland"), added.message)
         assertTrue(added.id != created.id)
 
         // A late answer to the first snackbar leaves the second one alone.

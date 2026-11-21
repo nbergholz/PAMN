@@ -27,12 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.LoginErrors
 import com.ulpgc.tripping.ui.components.AuthErrorMessage
@@ -87,7 +89,7 @@ fun LoginScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Log in",
+                text = stringResource(R.string.action_log_in),
                 modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
@@ -101,7 +103,7 @@ fun LoginScreen(
                     identifier = it
                     errors = errors.copy(identifier = null)
                 },
-                label = "E-mail or username",
+                label = stringResource(R.string.field_identifier),
                 error = errors.identifier,
                 onImeAction = { focusManager.moveFocus(FocusDirection.Down) }
             )
@@ -111,7 +113,7 @@ fun LoginScreen(
                     password = it
                     errors = errors.copy(password = null)
                 },
-                label = "Password",
+                label = stringResource(R.string.field_password),
                 error = errors.password,
                 imeAction = ImeAction.Done,
                 onImeAction = submit
@@ -119,27 +121,30 @@ fun LoginScreen(
 
             AuthErrorMessage(error)
             Spacer(modifier = Modifier.height(8.dp))
-            AuthSubmitButton(text = "Log in", isLoading = isLoading, onClick = submit)
+            AuthSubmitButton(text = stringResource(R.string.action_log_in), isLoading = isLoading, onClick = submit)
+
+            val resetSent = stringResource(R.string.login_reset_sent)
+            val resetFailed = stringResource(R.string.login_reset_failed)
 
             TextButton(
                 onClick = {
                     scope.launch {
                         val error = onForgotPassword(identifier.trim())
                         if (error == null) {
-                            snackbarHostState.showSnackbar("Password reset e-mail sent")
+                            snackbarHostState.showSnackbar(resetSent)
                         } else {
-                            snackbarHostState.showSnackbar("Could not send the reset e-mail. Try again.")
+                            snackbarHostState.showSnackbar(resetFailed)
                         }
                     }
                 },
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
-                Text("Forgot password?")
+                Text(stringResource(R.string.login_forgot_password))
             }
 
             AuthSwitchLink(
-                prompt = "Don't have an account?",
-                action = "Register",
+                prompt = stringResource(R.string.login_no_account),
+                action = stringResource(R.string.action_register),
                 onClick = onRegisterClick,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )

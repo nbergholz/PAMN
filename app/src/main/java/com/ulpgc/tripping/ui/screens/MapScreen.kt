@@ -73,6 +73,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -84,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
 import androidx.core.view.ViewCompat
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.MapSelection
@@ -295,7 +299,7 @@ fun MapScreen(
                         .align(Alignment.BottomEnd)
                         .padding(16.dp)
                 ) {
-                    Icon(imageVector = Icons.Filled.Add, contentDescription = "Add trip or location")
+                    Icon(imageVector = Icons.Filled.Add, contentDescription = stringResource(R.string.cd_add_trip_or_location))
                 }
             }
         }
@@ -325,13 +329,13 @@ private fun NoTripsHint(modifier: Modifier = Modifier) {
                 tint = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = "No trips yet",
+                text = stringResource(R.string.map_empty_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Tap + to add your first trip, or long-press the map to start one there.",
+                text = stringResource(R.string.map_empty_message),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -614,11 +618,10 @@ private fun TripMap(
     when (locationDialog) {
         LocationDialog.None -> Unit
         LocationDialog.Rationale -> ConfirmDialog(
-            title = "Show your location?",
-            message = "Tripping uses your location only to center the map on where you are. " +
-                "It isn't saved or shared with anyone.",
-            confirmLabel = "Continue",
-            dismissLabel = "Not now",
+            title = stringResource(R.string.location_rationale_title),
+            message = stringResource(R.string.location_rationale_message),
+            confirmLabel = stringResource(R.string.action_continue),
+            dismissLabel = stringResource(R.string.action_not_now),
             isDestructive = false,
             onConfirm = {
                 locationDialog = LocationDialog.None
@@ -632,10 +635,10 @@ private fun TripMap(
             onDismiss = { locationDialog = LocationDialog.None }
         )
         LocationDialog.Blocked -> ConfirmDialog(
-            title = "Location access is off",
-            message = "To show where you are, allow location access for Tripping in the system settings.",
-            confirmLabel = "Open settings",
-            dismissLabel = "Not now",
+            title = stringResource(R.string.location_off_title),
+            message = stringResource(R.string.location_off_message),
+            confirmLabel = stringResource(R.string.action_open_settings),
+            dismissLabel = stringResource(R.string.action_not_now),
             isDestructive = false,
             onConfirm = {
                 locationDialog = LocationDialog.None
@@ -644,10 +647,9 @@ private fun TripMap(
             onDismiss = { locationDialog = LocationDialog.None }
         )
         LocationDialog.Unavailable -> ConfirmDialog(
-            title = "Location not available",
-            message = "Your position couldn't be found. Check that location is turned on " +
-                "in your phone's settings and try again.",
-            confirmLabel = "OK",
+            title = stringResource(R.string.location_unavailable_title),
+            message = stringResource(R.string.location_unavailable_message),
+            confirmLabel = stringResource(R.string.action_ok),
             dismissLabel = null,
             isDestructive = false,
             onConfirm = { locationDialog = LocationDialog.None },
@@ -693,16 +695,22 @@ private fun TripMap(
     // accessibility action (TalkBack's "Actions" menu), which does the same
     // as a tap on the trip's first pin. A Compose semantics modifier would
     // not work here: MapLibre's view replaces it with its own text.
-    DisposableEffect(mapView, trips) {
+    val resources = LocalResources.current
+    DisposableEffect(mapView, trips, resources) {
         val tripsOnMap = trips.filter { trip -> trip.places.any { it.hasLocation } }
         mapView.contentDescription = if (tripsOnMap.isEmpty()) {
-            "Map without trips yet"
+            resources.getString(R.string.cd_map_empty)
         } else {
-            "Map with $pinCount pins of ${tripsOnMap.size} trips. Use actions to show a trip."
+            resources.getString(
+                R.string.cd_map_with_trips,
+                resources.getQuantityString(R.plurals.map_pins, pinCount, pinCount),
+                resources.getQuantityString(R.plurals.map_trips, tripsOnMap.size, tripsOnMap.size)
+            )
         }
         val actionIds = tripsOnMap.map { trip ->
             val firstStop = trip.places.indexOfFirst { it.hasLocation }
-            ViewCompat.addAccessibilityAction(mapView, "Show trip ${trip.name}") { _, _ ->
+            val label = resources.getString(R.string.a11y_action_show_trip, trip.name)
+            ViewCompat.addAccessibilityAction(mapView, label) { _, _ ->
                 currentOnPinClick(trip.id, firstStop)
                 true
             }
@@ -1020,7 +1028,7 @@ private fun TripOverviewSheet(
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
-        val stops = if (trip.places.size == 1) "1 stop" else "${trip.places.size} stops"
+        val stops = pluralStringResource(R.plurals.stops_count, trip.places.size, trip.places.size)
         Text(
             text = "${trip.dateRange} · $stops",
             style = MaterialTheme.typography.bodyMedium,
@@ -1034,14 +1042,14 @@ private fun TripOverviewSheet(
                     PhotoThumb(
                         photo = photo,
                         modifier = Modifier.size(96.dp),
-                        contentDescription = "Photo ${index + 1} of ${photos.size} from ${trip.name}"
+                        contentDescription = stringResource(R.string.cd_trip_photo_n_of, index + 1, photos.size, trip.name)
                     )
                 }
             }
         }
 
         Text(
-            text = "Stops",
+            text = stringResource(R.string.map_stops),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary
@@ -1074,7 +1082,7 @@ private fun TripOverviewSheet(
                     )
                     Icon(
                         imageVector = Icons.Filled.ChevronRight,
-                        contentDescription = "Show ${place.name}",
+                        contentDescription = stringResource(R.string.cd_show_place, place.name),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -1084,10 +1092,10 @@ private fun TripOverviewSheet(
         OutlinedButton(onClick = onAddLocationClick, modifier = Modifier.fillMaxWidth()) {
             Icon(imageVector = Icons.Filled.Add, contentDescription = null)
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Add location to this trip")
+            Text(stringResource(R.string.map_add_location_to_trip))
         }
         Button(onClick = onOpenTrip, modifier = Modifier.fillMaxWidth()) {
-            Text("Open trip")
+            Text(stringResource(R.string.map_open_trip))
         }
     }
 }
@@ -1109,7 +1117,7 @@ private fun EntryDetailSheet(
             IconButton(onClick = onBackToTrip) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back to ${trip.name}"
+                    contentDescription = stringResource(R.string.cd_back_to_trip, trip.name)
                 )
             }
             PinDot(trip)
@@ -1129,7 +1137,7 @@ private fun EntryDetailSheet(
                 color = MaterialTheme.colorScheme.onSurface
             )
             val details = listOfNotNull(
-                place.kind.label?.let { "Whole ${it.lowercase()}" },
+                place.kind.wholeLabel,
                 place.date.ifBlank { null }
             )
             if (details.isNotEmpty()) {
@@ -1151,7 +1159,7 @@ private fun EntryDetailSheet(
 
         if (place.photos.isEmpty()) {
             Text(
-                text = "No photos at this stop yet.",
+                text = stringResource(R.string.map_no_photos),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1163,9 +1171,9 @@ private fun EntryDetailSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(180.dp),
-                    contentDescription = buildString {
-                        append("Photo at ${place.name}")
-                        photo.description.takeIf { it.isNotBlank() }?.let { append(": $it") }
+                    contentDescription = stringResource(R.string.cd_photo_at, place.name).let { base ->
+                        if (photo.description.isBlank()) base
+                        else stringResource(R.string.cd_photo_with_caption, base, photo.description)
                     }
                 )
                 if (photo.description.isNotBlank()) {
@@ -1179,7 +1187,7 @@ private fun EntryDetailSheet(
         }
 
         Button(onClick = onOpenTrip, modifier = Modifier.fillMaxWidth()) {
-            Text("Open trip")
+            Text(stringResource(R.string.map_open_trip))
         }
     }
 }
@@ -1202,7 +1210,7 @@ private fun NewLocationSheet(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            text = "New entry here?",
+            text = stringResource(R.string.map_new_entry_title),
             modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
@@ -1220,13 +1228,13 @@ private fun NewLocationSheet(
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Looking up the place…",
+                    text = stringResource(R.string.map_looking_up_place),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 Text(
-                    text = name.ifBlank { "Unnamed place" },
+                    text = name.ifBlank { stringResource(R.string.map_unnamed_place) },
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -1239,7 +1247,7 @@ private fun NewLocationSheet(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = "You can adjust the name and the exact spot in the next step.",
+            text = stringResource(R.string.map_new_entry_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1249,10 +1257,10 @@ private fun NewLocationSheet(
         ) {
             Icon(imageVector = Icons.Filled.Add, contentDescription = null)
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Add entry here")
+            Text(stringResource(R.string.map_add_entry_here))
         }
         OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-            Text("Cancel")
+            Text(stringResource(R.string.action_cancel))
         }
     }
 }

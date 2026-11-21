@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.ui.theme.Amber
 import com.ulpgc.tripping.ui.theme.Maroon
 import com.ulpgc.tripping.ui.theme.Navy
@@ -123,14 +125,14 @@ fun ProfilePhotoDialog(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClickLabel = "Close",
+                    onClickLabel = stringResource(R.string.action_close),
                     onClick = onDismiss
                 ),
             contentAlignment = Alignment.Center
         ) {
             AsyncImage(
                 model = photoUrl,
-                contentDescription = "Profile photo of $username",
+                contentDescription = stringResource(R.string.cd_profile_photo_of, username),
                 // The whole photo, not the circle crop of the avatar.
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
@@ -145,7 +147,7 @@ fun ProfilePhotoDialog(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
-                    contentDescription = "Close",
+                    contentDescription = stringResource(R.string.action_close),
                     tint = Color.White
                 )
             }

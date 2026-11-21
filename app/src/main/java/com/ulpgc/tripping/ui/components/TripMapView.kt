@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 import com.ulpgc.tripping.ui.theme.Navy
 import org.maplibre.android.MapLibre
@@ -199,11 +201,11 @@ fun MapZoomControls(
     ) {
         Column {
             IconButton(onClick = onZoomIn, enabled = canZoomIn, modifier = Modifier.size(48.dp)) {
-                Icon(imageVector = Icons.Filled.Add, contentDescription = "Zoom in")
+                Icon(imageVector = Icons.Filled.Add, contentDescription = stringResource(R.string.cd_zoom_in))
             }
             HorizontalDivider(modifier = Modifier.width(48.dp), color = Navy.copy(alpha = 0.15f))
             IconButton(onClick = onZoomOut, enabled = canZoomOut, modifier = Modifier.size(48.dp)) {
-                Icon(imageVector = Icons.Filled.Remove, contentDescription = "Zoom out")
+                Icon(imageVector = Icons.Filled.Remove, contentDescription = stringResource(R.string.cd_zoom_out))
             }
         }
     }
@@ -227,15 +229,15 @@ fun MyLocationButton(
         contentColor = Navy,
         shadowElevation = 4.dp
     ) {
+        val description = stringResource(
+            if (isLocating) R.string.cd_finding_location else R.string.cd_show_my_location
+        )
         IconButton(
             onClick = onClick,
             enabled = !isLocating,
             modifier = Modifier
                 .size(48.dp)
-                .semantics {
-                    contentDescription =
-                        if (isLocating) "Finding your location" else "Show my location"
-                }
+                .semantics { contentDescription = description }
         ) {
             if (isLocating) {
                 CircularProgressIndicator(

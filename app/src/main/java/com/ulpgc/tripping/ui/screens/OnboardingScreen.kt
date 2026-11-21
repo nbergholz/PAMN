@@ -2,6 +2,7 @@ package com.ulpgc.tripping.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
@@ -44,6 +45,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -66,56 +68,48 @@ import kotlinx.coroutines.launch
  *   text (or a note that they are already on).
  */
 data class OnboardingPage(
-    val title: String,
-    val body: String,
+    @StringRes val title: Int,
+    @StringRes val body: Int,
     @DrawableRes val image: Int? = null,
-    val imageDescription: String? = null,
+    @StringRes val imageDescription: Int? = null,
     val asksForNotifications: Boolean = false
 )
 
 /** The pages of the tour, in order. Screenshots are taken from the real app. */
 val onboardingPages = listOf(
     OnboardingPage(
-        title = "Welcome to Tripping",
-        body = "Track your journeys. Share your adventures. Your travel diary on a map, " +
-            "shared with the people you choose."
+        title = R.string.onboarding_welcome_title,
+        body = R.string.onboarding_welcome_body
     ),
     OnboardingPage(
-        title = "Your trips on a map",
-        body = "Every trip gets its own pin color. Tap a pin to see its stops. " +
-            "Nearby pins group together when you zoom out.",
+        title = R.string.onboarding_map_title,
+        body = R.string.onboarding_map_body,
         image = R.drawable.onboarding_map,
-        imageDescription = "Map of Gran Canaria with three orange pins. The selected trip " +
-            "shows its photos and stops below the map."
+        imageDescription = R.string.onboarding_map_image
     ),
     OnboardingPage(
-        title = "Add stops as you go",
-        body = "Search for a place or pick it on the map. Then add the date, " +
-            "a description and your photos.",
+        title = R.string.onboarding_add_title,
+        body = R.string.onboarding_add_body,
         image = R.drawable.onboarding_add,
-        imageDescription = "The New entry form with trip name, pin color, place, date and description."
+        imageDescription = R.string.onboarding_add_image
     ),
     OnboardingPage(
-        title = "Follow your friends",
-        body = "A chat-style feed shows the latest trips of the people you follow. " +
-            "Search by username and like the trips you enjoy.",
+        title = R.string.onboarding_feed_title,
+        body = R.string.onboarding_feed_body,
         image = R.drawable.onboarding_feed,
-        imageDescription = "The Friends feed with trips of other travelers and your own trips."
+        imageDescription = R.string.onboarding_feed_image
     ),
     OnboardingPage(
-        title = "You decide who sees it",
-        body = "One switch makes your whole profile private. Then only your followers " +
-            "see your trips, and you approve every new follower.",
+        title = R.string.onboarding_privacy_title,
+        body = R.string.onboarding_privacy_body,
         image = R.drawable.onboarding_privacy,
-        imageDescription = "A profile with a follow request waiting for approval above the trips."
+        imageDescription = R.string.onboarding_privacy_image
     ),
     OnboardingPage(
-        title = "Keep up with your friends",
-        body = "Get notified when someone likes your trip, asks to follow you, or posts " +
-            "a new trip or stop. You can choose which ones in Settings at any time.",
+        title = R.string.onboarding_activity_title,
+        body = R.string.onboarding_activity_body,
         image = R.drawable.onboarding_activity,
-        imageDescription = "The Activity screen with a follow request, a new trip of a friend " +
-            "and two likes.",
+        imageDescription = R.string.onboarding_activity_image,
         asksForNotifications = true
     )
 )
@@ -176,7 +170,7 @@ fun OnboardingScreen(
         ) {
             if (!isLastPage) {
                 TextButton(onClick = if (isReplay) onClose else onLogin) {
-                    Text(if (isReplay) "Close" else "Skip")
+                    Text(stringResource(if (isReplay) R.string.action_close else R.string.onboarding_skip))
                 }
             }
         }
@@ -216,11 +210,13 @@ fun OnboardingScreen(
                     .height(48.dp)
             ) {
                 Text(
-                    when {
-                        !isLastPage -> "Next"
-                        isReplay -> "Done"
-                        else -> "Create account"
-                    }
+                    stringResource(
+                        when {
+                            !isLastPage -> R.string.onboarding_next
+                            isReplay -> R.string.onboarding_done
+                            else -> R.string.register_submit
+                        }
+                    )
                 )
             }
             // Same height on every page, so "Next" does not move when the
@@ -228,7 +224,7 @@ fun OnboardingScreen(
             Box(modifier = Modifier.fillMaxWidth().height(48.dp)) {
                 if (isLastPage && !isReplay) {
                     TextButton(onClick = onLogin, modifier = Modifier.fillMaxSize()) {
-                        Text("I already have an account")
+                        Text(stringResource(R.string.onboarding_have_account))
                     }
                 }
             }
@@ -257,7 +253,7 @@ private fun OnboardingPageContent(
             contentAlignment = Alignment.Center
         ) {
             if (page.image != null) {
-                Screenshot(image = page.image, description = page.imageDescription)
+                Screenshot(image = page.image, description = page.imageDescription?.let { stringResource(it) })
             } else {
                 WelcomeLogo()
             }
@@ -270,14 +266,14 @@ private fun OnboardingPageContent(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = page.title,
+                text = stringResource(page.title),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
-                text = page.body,
+                text = stringResource(page.body),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -314,7 +310,7 @@ private fun NotificationsChoice(
                 tint = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = "Notifications are on",
+                text = stringResource(R.string.onboarding_notifications_on),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onBackground
@@ -329,7 +325,7 @@ private fun NotificationsChoice(
         ) {
             Icon(imageVector = Icons.Outlined.NotificationsActive, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Turn on notifications")
+            Text(stringResource(R.string.onboarding_turn_on_notifications))
         }
     }
 }
@@ -374,14 +370,14 @@ private fun WelcomeLogo() {
         ) {
             Image(
                 painter = painterResource(R.drawable.ic_launcher_foreground),
-                contentDescription = "Tripping logo",
+                contentDescription = stringResource(R.string.cd_logo),
                 modifier = Modifier
                     .fillMaxSize()
                     .scale(LOGO_SCALE)
             )
         }
         Text(
-            text = "tripping",
+            text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
@@ -393,11 +389,12 @@ private fun WelcomeLogo() {
 @Composable
 private fun PageIndicator(pagerState: PagerState, pageCount: Int) {
     val current = pagerState.currentPage
+    val description = stringResource(R.string.cd_page_of, current + 1, pageCount)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(20.dp)
-            .semantics { contentDescription = "Page ${current + 1} of $pageCount" },
+            .semantics { contentDescription = description },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -43,6 +43,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.NotificationPrefs
 import com.ulpgc.tripping.data.model.PasswordChangeError
@@ -116,6 +119,8 @@ fun SettingsScreen(
     // visit of the screen (a new visit, a rotation), or "Profile updated"
     // would come back on its own without any new action (point 37).
     var profileMessage by remember { mutableStateOf("") }
+    // The result messages are set inside coroutines, outside composition.
+    val resources = LocalResources.current
     var profileOk by remember { mutableStateOf(false) }
     // The profile is saved against Firestore: the result arrives async.
     val scope = rememberCoroutineScope()
@@ -145,11 +150,11 @@ fun SettingsScreen(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back"
+                    contentDescription = stringResource(R.string.action_back)
                 )
             }
             Text(
-                text = "Settings",
+                text = stringResource(R.string.settings_title),
                 modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -169,7 +174,7 @@ fun SettingsScreen(
             // --- Edit profile ---
             item(key = "edit-profile") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader("Edit profile")
+                    SectionHeader(stringResource(R.string.settings_edit_profile))
                     // Profile photo: saved right after picking, apart from
                     // the "Save changes" button of the text fields.
                     Row(
@@ -186,7 +191,12 @@ fun SettingsScreen(
                                     )
                                 }
                             ) {
-                                Text(if (user.avatarUrl == null) "Choose photo" else "Change photo")
+                                Text(
+                                    stringResource(
+                                        if (user.avatarUrl == null) R.string.settings_choose_photo
+                                        else R.string.settings_change_photo
+                                    )
+                                )
                             }
                             if (user.avatarUrl != null) {
                                 TextButton(
@@ -195,7 +205,7 @@ fun SettingsScreen(
                                         contentColor = MaterialTheme.colorScheme.error
                                     )
                                 ) {
-                                    Text("Remove photo")
+                                    Text(stringResource(R.string.settings_remove_photo))
                                 }
                             }
                         }
@@ -204,14 +214,14 @@ fun SettingsScreen(
                         value = username,
                         onValueChange = { username = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Username") },
+                        label = { Text(stringResource(R.string.field_username)) },
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = email,
                         onValueChange = { email = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("E-mail") },
+                        label = { Text(stringResource(R.string.field_email)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
                     )
@@ -219,8 +229,8 @@ fun SettingsScreen(
                         value = profilePassword,
                         onValueChange = { profilePassword = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Current password") },
-                        supportingText = { Text("Only needed to change the e-mail") },
+                        label = { Text(stringResource(R.string.field_current_password)) },
+                        supportingText = { Text(stringResource(R.string.settings_password_for_email)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -237,27 +247,27 @@ fun SettingsScreen(
                                 profileMessage = when (error) {
                                     null -> {
                                         profilePassword = ""
-                                        "Profile updated"
+                                        resources.getString(R.string.settings_profile_updated)
                                     }
-                                    ProfileEditError.EMPTY_USERNAME -> "The username cannot be empty"
-                                    ProfileEditError.USERNAME_TAKEN -> "That username is already taken"
-                                    ProfileEditError.INVALID_EMAIL -> "Enter a valid e-mail address"
+                                    ProfileEditError.EMPTY_USERNAME -> resources.getString(R.string.settings_error_empty_username)
+                                    ProfileEditError.USERNAME_TAKEN -> resources.getString(R.string.settings_error_username_taken)
+                                    ProfileEditError.INVALID_EMAIL -> resources.getString(R.string.field_error_invalid_email)
                                     ProfileEditError.EMAIL_TAKEN ->
-                                        "That e-mail is already in use by another account"
+                                        resources.getString(R.string.settings_error_email_taken)
                                     ProfileEditError.WRONG_PASSWORD ->
                                         if (profilePassword.isBlank()) {
-                                            "Enter your current password to change the e-mail"
+                                            resources.getString(R.string.settings_error_password_needed)
                                         } else {
-                                            "The current password is not correct"
+                                            resources.getString(R.string.settings_error_wrong_password)
                                         }
                                     ProfileEditError.SAVE_FAILED ->
-                                        "Your changes couldn't be saved. Check your connection and try again."
+                                        resources.getString(R.string.settings_error_save_failed)
                                 }
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Save changes")
+                        Text(stringResource(R.string.action_save_changes))
                     }
                     ResultMessage(message = profileMessage, success = profileOk)
                 }
@@ -266,12 +276,12 @@ fun SettingsScreen(
             // --- Change password ---
             item(key = "change-password") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader("Change password")
+                    SectionHeader(stringResource(R.string.settings_change_password))
                     OutlinedTextField(
                         value = currentPassword,
                         onValueChange = { currentPassword = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Current password") },
+                        label = { Text(stringResource(R.string.field_current_password)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -280,7 +290,7 @@ fun SettingsScreen(
                         value = newPassword,
                         onValueChange = { newPassword = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("New password") },
+                        label = { Text(stringResource(R.string.field_new_password)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -289,7 +299,7 @@ fun SettingsScreen(
                         value = confirmPassword,
                         onValueChange = { confirmPassword = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Confirm new password") },
+                        label = { Text(stringResource(R.string.field_confirm_new_password)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -307,22 +317,26 @@ fun SettingsScreen(
                                         currentPassword = ""
                                         newPassword = ""
                                         confirmPassword = ""
-                                        "Password changed"
+                                        resources.getString(R.string.settings_password_changed)
                                     }
                                     PasswordChangeError.WRONG_CURRENT ->
-                                        "The current password is not correct"
+                                        resources.getString(R.string.settings_error_wrong_password)
                                     PasswordChangeError.TOO_SHORT ->
-                                        "The new password needs at least ${AuthViewModel.MIN_PASSWORD_LENGTH} characters"
+                                        resources.getQuantityString(
+                                            R.plurals.settings_error_new_password_short,
+                                            AuthViewModel.MIN_PASSWORD_LENGTH,
+                                            AuthViewModel.MIN_PASSWORD_LENGTH
+                                        )
                                     PasswordChangeError.MISMATCH ->
-                                        "The passwords do not match"
+                                        resources.getString(R.string.field_error_password_mismatch)
                                     PasswordChangeError.FAILED ->
-                                        "The password couldn't be changed. Check your connection and try again."
+                                        resources.getString(R.string.settings_error_password_failed)
                                 }
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Change password")
+                        Text(stringResource(R.string.settings_change_password))
                     }
                     ResultMessage(message = passwordMessage, success = passwordOk)
                 }
@@ -331,7 +345,7 @@ fun SettingsScreen(
             // --- Privacy ---
             item(key = "privacy") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader("Privacy")
+                    SectionHeader(stringResource(R.string.settings_privacy))
                     Row(
                         // The whole row is the switch, so TalkBack reads its label and
                         // explanation with it and a tap on the text toggles it too.
@@ -345,12 +359,12 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "Private profile",
+                                text = stringResource(R.string.settings_private_profile),
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Only your followers can see your posts and followers. Switching to public accepts every pending follow request automatically.",
+                                text = stringResource(R.string.settings_private_profile_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -374,17 +388,17 @@ fun SettingsScreen(
                     if (turnedOn) enableNotifications()
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader("Notifications")
+                    SectionHeader(stringResource(R.string.settings_notifications))
                     if (!notificationsOn) {
                         NotificationsOffNotice(onTurnOn = enableNotifications)
                     }
-                    SettingSwitch("New trips from people you follow", notificationPrefs.newTrips) {
+                    SettingSwitch(stringResource(R.string.settings_notify_new_trips), notificationPrefs.newTrips) {
                         change(notificationPrefs.copy(newTrips = it), it)
                     }
-                    SettingSwitch("Follow requests", notificationPrefs.followRequests) {
+                    SettingSwitch(stringResource(R.string.settings_notify_follow_requests), notificationPrefs.followRequests) {
                         change(notificationPrefs.copy(followRequests = it), it)
                     }
-                    SettingSwitch("Likes", notificationPrefs.likes) {
+                    SettingSwitch(stringResource(R.string.settings_notify_likes), notificationPrefs.likes) {
                         change(notificationPrefs.copy(likes = it), it)
                     }
                 }
@@ -393,7 +407,7 @@ fun SettingsScreen(
             // --- Account ---
             item(key = "account") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader("Account")
+                    SectionHeader(stringResource(R.string.settings_account))
                     OutlinedButton(
                         onClick = onShowTour,
                         modifier = Modifier.fillMaxWidth()
@@ -403,7 +417,7 @@ fun SettingsScreen(
                             contentDescription = null
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Show app tour")
+                        Text(stringResource(R.string.settings_show_tour))
                     }
                     OutlinedButton(
                         onClick = { confirmLogout = true },
@@ -417,7 +431,7 @@ fun SettingsScreen(
                             contentDescription = null
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Log out")
+                        Text(stringResource(R.string.action_log_out))
                     }
                 }
             }
@@ -426,9 +440,9 @@ fun SettingsScreen(
 
     if (confirmRemovePhoto) {
         ConfirmDialog(
-            title = "Remove profile photo?",
-            message = "Your profile will show your initial instead.",
-            confirmLabel = "Remove",
+            title = stringResource(R.string.confirm_remove_avatar_title),
+            message = stringResource(R.string.confirm_remove_avatar_message),
+            confirmLabel = stringResource(R.string.action_remove),
             onConfirm = {
                 confirmRemovePhoto = false
                 onRemovePhoto()
@@ -439,9 +453,9 @@ fun SettingsScreen(
 
     if (confirmLogout) {
         ConfirmDialog(
-            title = "Log out?",
-            message = "You will need your username or e-mail and password to log in again.",
-            confirmLabel = "Log out",
+            title = stringResource(R.string.confirm_logout_title),
+            message = stringResource(R.string.confirm_logout_message),
+            confirmLabel = stringResource(R.string.action_log_out),
             onConfirm = {
                 confirmLogout = false
                 onLogout()
@@ -496,14 +510,14 @@ private fun NotificationsOffNotice(onTurnOn: () -> Unit) {
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = "Notifications are off on this phone, so none of the ones below will arrive.",
+                text = stringResource(R.string.settings_notifications_off),
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.width(8.dp))
             TextButton(onClick = onTurnOn, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Turn on")
+                Text(stringResource(R.string.action_turn_on))
             }
         }
     }

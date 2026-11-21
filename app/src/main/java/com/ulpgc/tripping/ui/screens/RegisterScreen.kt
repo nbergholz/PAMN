@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.RegisterErrors
 import com.ulpgc.tripping.ui.components.AuthErrorMessage
@@ -80,7 +82,7 @@ fun RegisterScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Register",
+            text = stringResource(R.string.action_register),
             modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
@@ -94,7 +96,7 @@ fun RegisterScreen(
                 fullName = it
                 errors = errors.copy(fullName = null)
             },
-            label = "Name and surname",
+            label = stringResource(R.string.field_name),
             error = errors.fullName,
             onImeAction = { next() }
         )
@@ -104,7 +106,7 @@ fun RegisterScreen(
                 username = it
                 errors = errors.copy(username = null)
             },
-            label = "Username",
+            label = stringResource(R.string.field_username),
             error = errors.username,
             onImeAction = { next() }
         )
@@ -114,7 +116,7 @@ fun RegisterScreen(
                 email = it
                 errors = errors.copy(email = null)
             },
-            label = "E-mail",
+            label = stringResource(R.string.field_email),
             error = errors.email,
             keyboardType = KeyboardType.Email,
             onImeAction = { next() }
@@ -125,7 +127,7 @@ fun RegisterScreen(
                 password = it
                 errors = errors.copy(password = null)
             },
-            label = "Password",
+            label = stringResource(R.string.field_password),
             error = errors.password,
             onImeAction = { next() }
         )
@@ -135,7 +137,7 @@ fun RegisterScreen(
                 repeatPassword = it
                 errors = errors.copy(repeatPassword = null)
             },
-            label = "Repeat password",
+            label = stringResource(R.string.field_repeat_password),
             error = errors.repeatPassword,
             imeAction = ImeAction.Done,
             onImeAction = submit
@@ -143,11 +145,11 @@ fun RegisterScreen(
 
         AuthErrorMessage(error)
         Spacer(modifier = Modifier.height(8.dp))
-        AuthSubmitButton(text = "Create account", isLoading = isLoading, onClick = submit)
+        AuthSubmitButton(text = stringResource(R.string.register_submit), isLoading = isLoading, onClick = submit)
 
         AuthSwitchLink(
-            prompt = "Already have an account?",
-            action = "Log in",
+            prompt = stringResource(R.string.register_have_account),
+            action = stringResource(R.string.action_log_in),
             onClick = onLoginClick,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )

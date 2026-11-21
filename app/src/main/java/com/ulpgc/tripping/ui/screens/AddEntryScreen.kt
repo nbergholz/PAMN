@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -88,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.PlaceKind
@@ -116,7 +118,9 @@ import java.util.TimeZone
 
 /** Names of the colors of [PinPalette], in the same order (for TalkBack). */
 private val pinColorNames = listOf(
-    "Orange", "Steel blue", "Maroon", "Green", "Purple", "Teal", "Indigo", "Navy"
+    R.string.pin_color_orange, R.string.pin_color_steel_blue, R.string.pin_color_maroon,
+    R.string.pin_color_green, R.string.pin_color_purple, R.string.pin_color_teal,
+    R.string.pin_color_indigo, R.string.pin_color_navy
 )
 
 /**
@@ -142,12 +146,20 @@ internal fun todayLabel(at: Date = Date()): String =
 
 private fun Color.toHex(): String = String.format("#%06X", toArgb() and 0xFFFFFF)
 
-/** Label shown for regions and countries, null for towns and spots. */
+/** Label shown for regions and countries ("Region"), null for towns and spots. */
 internal val PlaceKind.label: String?
-    get() = when (this) {
+    @Composable get() = when (this) {
         PlaceKind.LOCALITY -> null
-        PlaceKind.REGION -> "Region"
-        PlaceKind.COUNTRY -> "Country"
+        PlaceKind.REGION -> stringResource(R.string.place_kind_region)
+        PlaceKind.COUNTRY -> stringResource(R.string.place_kind_country)
+    }
+
+/** "Whole region" / "Whole country", null for towns and spots. */
+internal val PlaceKind.wholeLabel: String?
+    @Composable get() = when (this) {
+        PlaceKind.LOCALITY -> null
+        PlaceKind.REGION -> stringResource(R.string.place_whole_region)
+        PlaceKind.COUNTRY -> stringResource(R.string.place_whole_country)
     }
 
 internal val PlaceKind.icon: ImageVector
@@ -275,13 +287,13 @@ fun AddEntryScreen(
     }
 
     val missing = buildList {
-        if (isNewTrip && tripName.isBlank()) add("name the trip")
+        if (isNewTrip && tripName.isBlank()) add(R.string.missing_trip_name)
         // The trip has to exist *right now*: right after a restart the
         // list may still be empty (loading), and the id may point to a
         // trip deleted from another device.
-        if (!isNewTrip && trips.none { it.id == selectedTripId }) add("choose a trip")
-        if (latitude == null) add("pick a location")
-        if (placeName.isBlank()) add("name the place")
+        if (!isNewTrip && trips.none { it.id == selectedTripId }) add(R.string.missing_trip)
+        if (latitude == null) add(R.string.missing_location)
+        if (placeName.isBlank()) add(R.string.missing_place_name)
     }
     val canSave = missing.isEmpty()
 
@@ -319,17 +331,17 @@ fun AddEntryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(imageVector = Icons.Filled.Close, contentDescription = "Discard")
+                Icon(imageVector = Icons.Filled.Close, contentDescription = stringResource(R.string.cd_discard))
             }
             Text(
-                text = if (isNewTrip) "New entry" else "Add stop to trip",
+                text = stringResource(if (isNewTrip) R.string.add_entry_title_new else R.string.add_entry_title_stop),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
             TextButton(onClick = ::save, enabled = canSave) {
-                Text("Save")
+                Text(stringResource(R.string.action_save))
             }
         }
 
@@ -352,12 +364,12 @@ fun AddEntryScreen(
                         selected = isNewTrip,
                         onClick = { isNewTrip = true },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-                    ) { Text("New trip") }
+                    ) { Text(stringResource(R.string.add_entry_new_trip)) }
                     SegmentedButton(
                         selected = !isNewTrip,
                         onClick = { isNewTrip = false },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-                    ) { Text("Existing trip") }
+                    ) { Text(stringResource(R.string.add_entry_existing_trip)) }
                 }
             }
 
@@ -365,11 +377,11 @@ fun AddEntryScreen(
                 OutlinedTextField(
                     value = tripName,
                     onValueChange = { tripName = it },
-                    label = { Text("Trip name") },
+                    label = { Text(stringResource(R.string.field_trip_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                SectionTitle("Pin color")
+                SectionTitle(stringResource(R.string.add_entry_pin_color))
                 PinColorPicker(
                     selectedIndex = pinColorIndex,
                     onSelect = { pinColorIndex = it }
@@ -383,7 +395,7 @@ fun AddEntryScreen(
             }
 
             // Step 2: the stop.
-            SectionTitle("Location")
+            SectionTitle(stringResource(R.string.add_entry_location))
             val lat = latitude
             val lon = longitude
             if (lat == null || lon == null) {
@@ -393,7 +405,7 @@ fun AddEntryScreen(
                 ) {
                     Icon(imageVector = Icons.Filled.Search, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Search or pick on map")
+                    Text(stringResource(R.string.add_entry_search_or_pick))
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -406,13 +418,13 @@ fun AddEntryScreen(
                     Text(
                         // Whole regions / countries show their kind instead
                         // of the coordinates of their middle.
-                        text = placeKind.label?.let { "Whole ${it.lowercase()}" } ?: formatCoordinates(lat, lon),
+                        text = placeKind.wholeLabel ?: formatCoordinates(lat, lon),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { showLocationPicker = true }) {
-                        Text("Change")
+                        Text(stringResource(R.string.action_change))
                     }
                 }
             }
@@ -422,8 +434,8 @@ fun AddEntryScreen(
                     placeName = it
                     isPlaceNameEdited = true
                 },
-                label = { Text("Place name") },
-                placeholder = { Text("e.g. Las Palmas GC") },
+                label = { Text(stringResource(R.string.field_place_name)) },
+                placeholder = { Text(stringResource(R.string.field_place_name_placeholder)) },
                 singleLine = true,
                 trailingIcon = {
                     if (isLookingUp) {
@@ -440,12 +452,12 @@ fun AddEntryScreen(
                 value = date,
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("Date") },
+                label = { Text(stringResource(R.string.field_date)) },
                 trailingIcon = {
                     IconButton(onClick = { showDatePicker = true }) {
                         Icon(
                             imageVector = Icons.Filled.CalendarMonth,
-                            contentDescription = "Choose date"
+                            contentDescription = stringResource(R.string.cd_choose_date)
                         )
                     }
                 },
@@ -456,19 +468,23 @@ fun AddEntryScreen(
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text("Description") },
-                placeholder = { Text("What happened here?") },
+                label = { Text(stringResource(R.string.field_description)) },
+                placeholder = { Text(stringResource(R.string.field_description_placeholder)) },
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            SectionTitle("Photos")
+            SectionTitle(stringResource(R.string.add_entry_photos))
             photos.forEachIndexed { index, photo ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PhotoThumb(
                         photo = photo,
                         modifier = Modifier.size(64.dp),
-                        contentDescription = "Photo ${index + 1} for ${placeName.ifBlank { "this stop" }}"
+                        contentDescription = stringResource(
+                            R.string.cd_photo_for_place,
+                            index + 1,
+                            placeName.ifBlank { stringResource(R.string.add_entry_this_stop) }
+                        )
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     // Optional caption of this single photo.
@@ -479,14 +495,14 @@ fun AddEntryScreen(
                                 if (i == index) p.copy(description = text) else p
                             }
                         },
-                        label = { Text("Caption (optional)") },
+                        label = { Text(stringResource(R.string.field_caption)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { photos = photos.filterIndexed { i, _ -> i != index } }) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Remove photo ${index + 1}",
+                            contentDescription = stringResource(R.string.cd_remove_photo, index + 1),
                             tint = MaterialTheme.colorScheme.error
                         )
                     }
@@ -502,18 +518,21 @@ fun AddEntryScreen(
             ) {
                 Icon(imageVector = Icons.Filled.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Add photos")
+                Text(stringResource(R.string.add_entry_add_photos))
             }
 
             if (!canSave) {
                 Text(
-                    text = "To save, " + missing.joinToString(", ") + ".",
+                    text = stringResource(
+                        R.string.add_entry_missing,
+                        missing.map { stringResource(it) }.joinToString(stringResource(R.string.missing_separator))
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Button(onClick = ::save, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
-                Text("Save")
+                Text(stringResource(R.string.action_save))
             }
         }
     }
@@ -553,10 +572,10 @@ fun AddEntryScreen(
                 TextButton(onClick = {
                     pickerState.selectedDateMillis?.let { date = format.format(Date(it)) }
                     showDatePicker = false
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.action_ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         ) {
             DatePicker(state = pickerState)
@@ -584,6 +603,7 @@ private fun PinColorPicker(selectedIndex: Int, onSelect: (Int) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         PinPalette.forEachIndexed { index, color ->
             val isSelected = index == selectedIndex
+            val colorDescription = stringResource(R.string.cd_pin_color, stringResource(pinColorNames[index]))
             Box(
                 modifier = Modifier
                     .size(48.dp)
@@ -591,7 +611,7 @@ private fun PinColorPicker(selectedIndex: Int, onSelect: (Int) -> Unit) {
                     .semantics {
                         role = Role.RadioButton
                         selected = isSelected
-                        contentDescription = "Pin color ${pinColorNames[index]}"
+                        contentDescription = colorDescription
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -637,7 +657,7 @@ private fun TripSelector(
             selected?.let { TripColorDot(it) }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = selected?.name ?: "Choose a trip",
+                text = selected?.name ?: stringResource(R.string.add_entry_choose_trip),
                 modifier = Modifier.weight(1f)
             )
             Icon(imageVector = Icons.Filled.ArrowDropDown, contentDescription = null)
@@ -823,12 +843,13 @@ private fun LocationPickerDialog(
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
+                val mapDescription = stringResource(R.string.cd_location_map)
                 AndroidView(
                     factory = { mapView },
                     modifier = Modifier
                         .fillMaxSize()
                         .onSizeChanged { mapSize = it }
-                        .semantics { contentDescription = "Map to choose the location" }
+                        .semantics { contentDescription = mapDescription }
                 )
 
                 // Fixed pin in the middle: its tip marks the chosen spot. A
@@ -856,7 +877,7 @@ private fun LocationPickerDialog(
                     Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onDismiss) {
-                                Icon(imageVector = Icons.Filled.Close, contentDescription = "Cancel")
+                                Icon(imageVector = Icons.Filled.Close, contentDescription = stringResource(R.string.action_cancel))
                             }
                             OutlinedTextField(
                                 value = query,
@@ -864,7 +885,7 @@ private fun LocationPickerDialog(
                                     query = it
                                     chosen = null
                                 },
-                                placeholder = { Text("Search a town, region or country") },
+                                placeholder = { Text(stringResource(R.string.location_search_placeholder)) },
                                 leadingIcon = {
                                     Icon(imageVector = Icons.Filled.Search, contentDescription = null)
                                 },
@@ -880,7 +901,7 @@ private fun LocationPickerDialog(
                                         }) {
                                             Icon(
                                                 imageVector = Icons.Filled.Close,
-                                                contentDescription = "Clear search"
+                                                contentDescription = stringResource(R.string.cd_clear_search)
                                             )
                                         }
                                     }
@@ -902,7 +923,7 @@ private fun LocationPickerDialog(
                             }
                         } else if (!isSearching && query.trim().length >= 3 && chosen == null) {
                             Text(
-                                text = "No places found.",
+                                text = stringResource(R.string.location_no_results),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(start = 56.dp, top = 8.dp, bottom = 4.dp)
@@ -939,7 +960,7 @@ private fun LocationPickerDialog(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Whole ${chosenArea.kind.label?.lowercase()}: ${chosenArea.name}",
+                                    text = stringResource(R.string.place_whole_named, chosenArea.kind.wholeLabel.orEmpty(), chosenArea.name),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -961,7 +982,10 @@ private fun LocationPickerDialog(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (chosenArea != null) "Use ${chosenArea.name}" else "Use this location")
+                        Text(
+                            if (chosenArea != null) stringResource(R.string.location_use_named, chosenArea.name)
+                            else stringResource(R.string.location_use_this)
+                        )
                     }
                 }
             }

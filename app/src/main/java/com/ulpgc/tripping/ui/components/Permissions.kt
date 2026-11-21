@@ -20,12 +20,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.stringResource
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ulpgc.tripping.R
 
 /** The Activity behind a Compose context (needed for the rationale checks). */
 tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -123,10 +125,10 @@ fun rememberNotificationEnabler(): () -> Unit {
 
     if (showSettingsDialog) {
         ConfirmDialog(
-            title = "Notifications are off",
-            message = "To get notifications, allow them for Tripping in the system settings.",
-            confirmLabel = "Open settings",
-            dismissLabel = "Not now",
+            title = stringResource(R.string.notifications_off_title),
+            message = stringResource(R.string.notifications_off_message),
+            confirmLabel = stringResource(R.string.action_open_settings),
+            dismissLabel = stringResource(R.string.action_not_now),
             isDestructive = false,
             onConfirm = {
                 showSettingsDialog = false

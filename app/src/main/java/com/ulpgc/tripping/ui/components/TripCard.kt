@@ -31,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -42,6 +44,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.User
@@ -60,7 +63,8 @@ fun PhotoThumb(
     photo: TripPhoto,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 10.dp,
-    contentDescription: String = photo.description.takeIf { it.isNotBlank() } ?: "Trip photo"
+    contentDescription: String = photo.description.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.cd_trip_photo)
 ) {
     Box(
         modifier = modifier
@@ -136,7 +140,7 @@ fun TripCard(
             // or a large system font (point 46).
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = author?.username ?: "Traveler",
+                    text = author?.username ?: stringResource(R.string.traveler_fallback),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -201,7 +205,9 @@ fun TripCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(84.dp),
-                                contentDescription = "Photo ${index + 1} of ${trip.allPhotos.size} from ${trip.name}"
+                                contentDescription = stringResource(
+                                    R.string.cd_trip_photo_n_of, index + 1, trip.allPhotos.size, trip.name
+                                )
                             )
                         }
                     }
@@ -250,13 +256,14 @@ fun TripCard(
  */
 @Composable
 private fun AuthorAvatarButton(author: User?, onClick: () -> Unit) {
-    val name = author?.username ?: "Traveler"
+    val name = author?.username ?: stringResource(R.string.traveler_fallback)
+    val description = stringResource(R.string.cd_profile_of, name)
     Box(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .clickable(onClickLabel = "Open profile", role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics { contentDescription = "Profile of $name" },
+            .clickable(onClickLabel = stringResource(R.string.action_open_profile), role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = description },
         // Top-aligned so the circle lines up with the sender line,
         // as before; the extra target area hangs below it.
         contentAlignment = Alignment.TopCenter
@@ -276,6 +283,7 @@ fun LikeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val likes = pluralStringResource(R.plurals.likes_count, count, count)
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         // The count belongs to the button ("Like trip, 3 likes"), so
         // TalkBack does not read a lone number after it.
@@ -283,7 +291,7 @@ fun LikeButton(
             onClick = onClick,
             modifier = Modifier
                 .size(32.dp)
-                .semantics { stateDescription = if (count == 1) "1 like" else "$count likes" }
+                .semantics { stateDescription = likes }
         ) {
             Icon(
                 imageVector = if (isLiked) {
@@ -291,7 +299,7 @@ fun LikeButton(
                 } else {
                     Icons.Filled.FavoriteBorder
                 },
-                contentDescription = if (isLiked) "Unlike trip" else "Like trip",
+                contentDescription = stringResource(if (isLiked) R.string.cd_unlike_trip else R.string.cd_like_trip),
                 modifier = Modifier.size(20.dp),
                 tint = if (isLiked) {
                     MaterialTheme.colorScheme.error
