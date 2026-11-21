@@ -1,8 +1,5 @@
 package com.ulpgc.tripping.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,11 +15,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Tour
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,14 +43,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.NotificationPrefs
 import com.ulpgc.tripping.data.model.PasswordChangeError
@@ -58,6 +56,8 @@ import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.ConfirmDialog
+import com.ulpgc.tripping.ui.components.rememberNotificationEnabler
+import com.ulpgc.tripping.ui.components.rememberNotificationsEnabled
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
 import kotlinx.coroutines.launch
@@ -357,19 +357,21 @@ fun SettingsScreen(
 
             // --- Notifications ---
             item(key = "notifications") {
-                val context = LocalContext.current
-                val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+                // The switches choose which pushes the Worker sends; the
+                // phone shows them only while notifications are allowed.
+                // Turning a switch on, or "Turn on" in the notice, asks for
+                // that (permission dialog or system settings).
+                val notificationsOn = rememberNotificationsEnabled()
+                val enableNotifications = rememberNotificationEnabler()
                 val change = { prefs: NotificationPrefs, turnedOn: Boolean ->
                     onNotificationPrefsChange(prefs)
-                    if (turnedOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-                        PackageManager.PERMISSION_GRANTED
-                    ) {
-                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
+                    if (turnedOn) enableNotifications()
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Notifications")
+                    if (!notificationsOn) {
+                        NotificationsOffNotice(onTurnOn = enableNotifications)
+                    }
                     SettingSwitch("New trips from people you follow", notificationPrefs.newTrips) {
                         change(notificationPrefs.copy(newTrips = it), it)
                     }
@@ -465,6 +467,42 @@ private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boo
     }
 }
 
+/**
+ * Shown above the notification switches while the phone does not allow
+ * Tripping's notifications (permission not given, or switched off in the
+ * system), so the switches never look on while nothing would arrive.
+ */
+@Composable
+private fun NotificationsOffNotice(onTurnOn: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.NotificationsOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "Notifications are off on this phone, so none of the ones below will arrive.",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            TextButton(onClick = onTurnOn, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Turn on")
+            }
+        }
+    }
+}
+
 @Composable
 private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
@@ -505,5 +543,13 @@ private fun SettingsScreenPreview() {
             notificationPrefs = NotificationPrefs(likes = false),
             onNotificationPrefsChange = {}
         )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun NotificationsOffNoticePreview() {
+    PAMNTheme {
+        NotificationsOffNotice(onTurnOn = {})
     }
 }

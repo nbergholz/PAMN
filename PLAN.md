@@ -83,7 +83,7 @@ Derived from the brand logo. Orange is the main brand color, split into two tone
 *   **Contrast Ratios:**
     *   Normal text (< 18pt) needs a contrast ratio of at least **4.5:1** against its background.
     *   Non-text graphics (icons, pins, outlines of controls) need at least **3:1**.
-    *   *Verified Pairings:* `Navy` on `Cream` **10.2:1** · White on `OrangeDark` **5.9:1** · `OrangeDark` on `Cream` **5.1:1** · `OrangeDark` on `OrangeContainer` **4.6:1** · `TextMuted` on `Cream` **4.7:1** · `Amber` on dark background `#1A2634` **7.5:1**.
+    *   *Verified Pairings:* `Navy` on `Cream` **10.2:1** · White on `OrangeDark` **5.9:1** · `OrangeDark` on `Cream` **5.1:1** · `OrangeDark` on `OrangeContainer` **4.6:1** · `TextMuted` on `Cream` **4.7:1** · `Amber` on dark background `#1A2634` **7.5:1** · Snackbar "Undo": `Amber` on `Navy` **5.7:1** (light theme), `OrangeDark` on `Cream` **5.1:1** (dark theme).
     *   *Warning Pairings:* The brand `Orange` (`#DB6637`) fails for text in every combination: white on it **3.5:1**, `Navy` on it **3.3:1**, it on `Cream` **3.1:1**. Use it only for graphics (≥ 3:1 on `Cream`) and use `OrangeDark` for anything with text.
 *   **Touch Targets:** All interactive elements (pins, nav items, icons, buttons) have a touch target of at least **48dp x 48dp** (`Modifier.minimumInteractiveComponentSize()`).
 *   **Screen Readers (TalkBack):** Every meaningful `Icon`, `Image` and map pin has a clear `contentDescription`. Decorative elements set `contentDescription = null`.
@@ -116,7 +116,7 @@ The full field list, the queries and their reasons are in [docs/data-model.md](d
     *   Logged in → **Map**.
     *   First launch on this device → **Onboarding tour**. The "tour seen" flag lives in SharedPreferences (`data/local/OnboardingStore`) and is also set as soon as anybody signs in on the device.
     *   Otherwise → **Login**.
-2.  **Onboarding Tour (`OnboardingScreen`):** six swipeable pages with real screenshots (`res/drawable-nodpi/onboarding_*.webp`): welcome, map, adding stops, friends feed, privacy and notifications. "Skip" sits top right; the last page offers "Create account" and "I already have an account". Settings → Account → "Show app tour" opens it again.
+2.  **Onboarding Tour (`OnboardingScreen`):** six swipeable pages with real screenshots (`res/drawable-nodpi/onboarding_*.webp`): welcome, map, adding stops, friends feed, privacy and notifications. "Skip" sits top right; the last page (notifications) has a "Turn on notifications" button below its text (replaced by "Notifications are on" once they are allowed) and offers "Create account" and "I already have an account". Settings → Account → "Show app tour" opens it again.
 3.  **Register Screen:**
     *   **Fields:** Name and surname (one field), Username, E-Mail, Password, Repeat Password.
     *   **Validation:** required fields, username without spaces, valid e-mail format, matching passwords with at least 8 characters, unique username. The username is claimed in `usernames/{username}` inside the same transaction that writes `users/{uid}`.
@@ -139,6 +139,7 @@ Visible on the three main screens. Always shows **icon** and **label**; the sele
     *   **Tap on a pin of the highlighted trip:** the camera centers on it and the sheet shows that stop only: place name, date, photos and text.
     *   **Long press on the map:** a navy preview pin appears, reverse geocoding suggests a place name, and a sheet ("New entry here?") offers "Add entry here", which opens the creation menu with coordinates and name pre-filled.
 *   **Floating Action Button (`+`):** bottom right, above the navbar. Opens the creation menu (full-screen route `add`).
+*   **My location button:** above the zoom buttons. The location permission is never asked when the map opens; the first tap explains why it is needed ("only to center the map, not saved or shared") and then shows the system dialog (precise or approximate). If the permission was denied for good, the button offers to open the app's system settings instead. With the permission already granted, the map opens at the user's position.
 
 ### 5.4. Add Trip / Entry Menu (Creation Flow)
 *   **Mode Selection:**
@@ -151,7 +152,7 @@ Visible on the three main screens. Always shows **icon** and **label**; the sele
     *   **Date:** date picker (default: today).
     *   **Photos:** system photo picker (`PickMultipleVisualMedia`) for several photos; each photo can have its own caption.
     *   **Description:** multi-line text about the stop.
-    *   **Save:** compresses the photos, writes the trip to Firestore with the photos as blobs, shows the new pin on the map and notifies followers (section 5.7). Visibility is not copied onto the trip; it is checked against the author's `is_private` and follower list.
+    *   **Save:** compresses the photos, writes the trip to Firestore with the photos as blobs, shows the new pin on the map and notifies followers (section 5.7). A snackbar confirms it (`Trip "Iceland" saved` / `Stop added to "Iceland"`) and offers **"Add another stop"**, which opens the creation menu with that trip preselected. Visibility is not copied onto the trip; it is checked against the author's `is_private` and follower list.
 
 ### 5.5. Friends / Feed (Left Tab: `"Friends"`)
 *   **Search Bar** (`"Search user or location"`): while the user types, the feed shows a "People" section with matching usernames followed by matching trips. Both are server-side, case-sensitive prefix searches on `username` and trip `name`.
@@ -162,6 +163,7 @@ Visible on the three main screens. Always shows **icon** and **label**; the sele
     *   **Own trips:** right-aligned with the own avatar on the right, mirrored corner, tinted `tertiaryContainer` background.
     *   **Likes:** every bubble has a heart button with the like count.
 *   **Trip Detail Screen:** opened by tapping a bubble. Shows every stop with its date, text and photo gallery. Own trips can be edited (rename, dates, add or remove stops and photos) or deleted on the Edit Trip screen; every destructive action asks for confirmation.
+*   **Undo after removals:** deleting a trip, removing the profile photo and declining a follow request take effect on screen at once and show a snackbar with **"Undo"**. The change is only written to Firestore once the snackbar is gone (timeout or swipe), when another removal replaces it, at logout or when the app closes; "Undo" therefore just restores the local state.
 
 ### 5.6. Profile Page (Right Tab: `"Profile"`)
 *   **Top Bar:** `@username`, the **Activity bell** with unread badge (own profile, section 5.7) and the **Settings gear**.
@@ -176,7 +178,7 @@ Visible on the three main screens. Always shows **icon** and **label**; the sele
     *   **Profile:** choose, change or remove the profile photo; edit username (unique) and e-mail (asks for the current password and updates Firebase Auth first).
     *   **Password:** current password, new password (min. 8 characters, as at registration) and confirmation.
     *   **Private Profile:** one switch for the whole account. *Public:* anyone can see trips and follow immediately. *Private:* only followers see trips, stats and follower lists, and new followers must send a request. Switching back to public accepts every pending request.
-    *   **Notifications:** one switch per type ("New trips from people you follow", "Follow requests", "Likes"), stored in `user_private/{uid}.notification_prefs`; a missing switch counts as on.
+    *   **Notifications:** one switch per type ("New trips from people you follow", "Follow requests", "Likes"), stored in `user_private/{uid}.notification_prefs`; a missing switch counts as on. While the phone does not allow Tripping's notifications, a notice above the switches says so and offers "Turn on" (section 5.7).
     *   **Account:** "Show app tour" and "Log out".
 
 ### 5.7. Notifications (Push & In-App Activity)
@@ -204,7 +206,7 @@ Real-time push through **Firebase Cloud Messaging** and a free **Cloudflare Work
 **In-app activity list:** the bell on the own profile opens the "Activity" screen. It lists `users/{uid}/notifications` of the last 30 days, newest first. Likes and new stops of the same trip are grouped into one row, e.g. "anna and 2 others liked *Gran Canaria 2026*" or "tom added 3 stops to *Iceland*" (`groupActivity` in `data/model/Activity.kt`). Follow requests can be accepted or declined in the row. A row is marked as read when it is used; a check mark marks all as read. Tapping the actor's avatar opens their profile.
 
 **Android details:**
-*   **Permission:** `POST_NOTIFICATIONS` (Android 13+) is requested after login and when a switch in Settings is turned on.
+*   **Permission:** `POST_NOTIFICATIONS` (Android 13+) is never requested on its own. It is asked with "Turn on notifications" on the last page of the onboarding tour, with "Turn on" in the notice Settings shows while notifications are off on the phone, and when a switch in Settings is turned on. If Android will not show its dialog any more (denied twice), or notifications are switched off in the system, a dialog offers to open the app's notification settings instead.
 *   **Channels:** "New trips", "Follow requests" and "Likes", so users can also turn them off in the system settings (API 26+; ignored on API 24–25).
 *   **Lock screen:** `VISIBILITY_PRIVATE` with a public version ("New activity in Tripping"), so details are hidden on a locked phone if the system setting asks for it.
 *   **Tokens:** the app adds its FCM token to `user_private/{uid}.fcm_tokens` at every session start and token refresh, and deletes it in FCM at logout.

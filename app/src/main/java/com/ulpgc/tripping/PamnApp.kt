@@ -1,12 +1,8 @@
 package com.ulpgc.tripping
 
-import android.Manifest
 import android.app.Activity
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -20,8 +16,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +50,8 @@ import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.ErrorState
 import com.ulpgc.tripping.ui.components.ExitAppDialog
 import com.ulpgc.tripping.ui.components.LoadingState
+import com.ulpgc.tripping.ui.components.rememberNotificationEnabler
+import com.ulpgc.tripping.ui.components.rememberNotificationsEnabled
 import com.ulpgc.tripping.ui.screens.ActivityScreen
 import com.ulpgc.tripping.ui.screens.AddEntryScreen
 import com.ulpgc.tripping.ui.screens.EditTripScreen
@@ -248,11 +248,6 @@ fun PamnApp(
         )
     }
 
-    // Push notifications need the user's consent on Android 13+. Asking when
-    // it is already granted (or denied for good) shows nothing.
-    val notificationPermission =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-
     // Login / Register finish asynchronously: once Firebase signed the user
     // in, leave the auth graph for the Map, so Back cannot return to Login.
     // The data of the session is loaded from Firestore once somebody is in.
@@ -273,14 +268,11 @@ fun PamnApp(
             // 40). Only a session without data — first start or right
             // after signing in — loads; a failed load keeps its error
             // screen, which offers its own Retry. The notification
-            // permission is asked at the same moment, so a rotation does
-            // not show the dialog again.
+            // permission is not asked here: the end of the tour and
+            // Settings ask for it when the user wants notifications.
             val sessionLoaded = state.users.isNotEmpty() || state.loadError
             if (!sessionLoaded) {
                 viewModel.load()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
             }
             if (isAuthScreen) {
                 navController.navigate(Routes.MAP) {
@@ -330,6 +322,40 @@ fun PamnApp(
             )
             viewModel.clearWriteError()
         }
+    }
+
+    // Removals (a deleted trip, the profile photo, a declined request) are
+    // shown as done at once but written only once this snackbar is gone, so
+    // "Undo" can still take them back. Material stretches the duration for
+    // users who asked the system for more time to act (accessibility).
+    LaunchedEffect(state.undoNotice) {
+        val notice = state.undoNotice ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = notice.message,
+            actionLabel = "Undo",
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            viewModel.undoRemoval(notice.id)
+        } else {
+            viewModel.commitPendingRemoval(notice.id)
+        }
+    }
+
+    // After saving a trip or stop: confirms the save and offers "Add another
+    // stop", which opens the Add menu with that trip already chosen, so
+    // logging several stops in a row needs no detour through the menu.
+    LaunchedEffect(state.savedNotice) {
+        val notice = state.savedNotice ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = notice.message,
+            actionLabel = "Add another stop",
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            navController.navigate(Routes.add(tripId = notice.tripId))
+        }
+        viewModel.clearSavedNotice(notice.id)
     }
 
     Scaffold(
@@ -389,7 +415,9 @@ fun PamnApp(
                     isReplay = false,
                     onLogin = { leaveTour(openRegister = false) },
                     onCreateAccount = { leaveTour(openRegister = true) },
-                    onClose = { leaveTour(openRegister = false) }
+                    onClose = { leaveTour(openRegister = false) },
+                    notificationsEnabled = rememberNotificationsEnabled(),
+                    onEnableNotifications = rememberNotificationEnabler()
                 )
             }
 
@@ -398,7 +426,9 @@ fun PamnApp(
                     isReplay = true,
                     onLogin = {},
                     onCreateAccount = {},
-                    onClose = { navController.popBackStack() }
+                    onClose = { navController.popBackStack() },
+                    notificationsEnabled = rememberNotificationsEnabled(),
+                    onEnableNotifications = rememberNotificationEnabler()
                 )
             }
 
@@ -824,7 +854,10 @@ fun PamnApp(
                             // The LaunchedEffect above sees isLoggedIn turn
                             // false and clears the whole back stack (incl.
                             // saved tab states) on its own, so Back cannot
-                            // return into the app.
+                            // return into the app. A removal still waiting
+                            // for its undo snackbar is written while the
+                            // session is still signed in.
+                            viewModel.commitPendingRemoval()
                             authViewModel.logout()
                         }
                     )

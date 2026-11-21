@@ -19,20 +19,24 @@ chat-style feed, and friends get push notifications when you post something.
 ## ✨ Features
 
 * **Welcome tour**: six pages with real screenshots before the first login; it can be replayed from
-  *Settings*.
+  *Settings*. Its last page asks whether to turn on notifications; the app never asks on its own
+  after login (it can also be done later in *Settings*).
 * **Account**: registration with a unique username, login with e-mail **or** username, password reset
   by e-mail and a persistent session.
 * **Map** (center tab): **MapLibre** vector map with the pins of your trips in each trip's color.
   Nearby pins are grouped into numbered bubbles. One tap highlights the trip and shows its overview, a
-  second tap opens the stop, and a long press creates a new stop at that point.
+  second tap opens the stop, and a long press creates a new stop at that point. A *My location* button
+  centers the map on you; the location permission is only asked there, after explaining why.
 * **Creating trips and stops**: the `+` button creates a new trip (name and color) or a stop in an
   existing trip. Places are searched while typing (including whole regions and countries) or picked on
-  the map; each stop has a date, a description and several photos.
+  the map; each stop has a date, a description and several photos. After saving, a snackbar offers
+  *Add another stop* to the same trip.
 * **Feed** (*Friends* tab): your own trips and those of the people you follow as **chat bubbles** (your
   own on the right), with likes, pagination and a search for people and trips.
 * **Trip detail and editing**: ordered stops with date, text and photo gallery. The author can rename
   the trip, change dates, add or remove stops and photos, or delete the trip. Every destructive action
-  asks for confirmation.
+  asks for confirmation, and deleting a trip, removing the profile photo or declining a follow request
+  can still be undone from a snackbar for a few seconds.
 * **Profile** (right tab): photo, name, stats (trips, followers, following), follower lists and the
   list of trips.
 * **Privacy**: a single private-profile switch. A private profile only shows its trips to its

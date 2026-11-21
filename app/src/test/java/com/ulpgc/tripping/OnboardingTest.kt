@@ -37,4 +37,14 @@ class OnboardingTest {
             assertTrue(page.title, page.image != null && !page.imageDescription.isNullOrBlank())
         }
     }
+
+    @Test
+    fun tour_asksForNotificationsOnlyOnItsLastPage() {
+        // The permission is asked at the end of the tour (or in Settings),
+        // never by a dialog after the first login.
+        assertEquals(
+            listOf(onboardingPages.lastIndex),
+            onboardingPages.indices.filter { onboardingPages[it].asksForNotifications }
+        )
+    }
 }

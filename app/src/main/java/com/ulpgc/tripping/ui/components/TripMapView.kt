@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -172,6 +176,48 @@ fun MapZoomControls(
     }
 }
 
+/**
+ * Button that centers the map on the user's position, styled like
+ * [MapZoomControls]. While the position is being read ([isLocating]) it
+ * shows a spinner and ignores taps, so the wait gives visible feedback.
+ */
+@Composable
+fun MyLocationButton(
+    isLocating: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White,
+        contentColor = Navy,
+        shadowElevation = 4.dp
+    ) {
+        IconButton(
+            onClick = onClick,
+            enabled = !isLocating,
+            modifier = Modifier
+                .size(48.dp)
+                .semantics {
+                    contentDescription =
+                        if (isLocating) "Finding your location" else "Show my location"
+                }
+        ) {
+            if (isLocating) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = Navy,
+                    strokeWidth = 2.dp
+                )
+            } else {
+                // Described by the button above, so the icon stays silent.
+                Icon(imageVector = Icons.Filled.MyLocation, contentDescription = null)
+            }
+        }
+    }
+}
+
 /** Small label with [MAP_ATTRIBUTION], placed in a corner of every map. */
 @Composable
 fun MapAttribution(modifier: Modifier = Modifier) {
@@ -191,8 +237,17 @@ fun MapAttribution(modifier: Modifier = Modifier) {
 private fun MapControlsPreview() {
     PAMNTheme {
         Column {
+            MyLocationButton(isLocating = false, onClick = {}, modifier = Modifier.padding(8.dp))
             MapZoomControls(onZoomIn = {}, onZoomOut = {}, canZoomIn = true, canZoomOut = false)
             MapAttribution()
         }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFFFFCF4)
+@Composable
+private fun MyLocationButtonLocatingPreview() {
+    PAMNTheme {
+        MyLocationButton(isLocating = true, onClick = {}, modifier = Modifier.padding(8.dp))
     }
 }

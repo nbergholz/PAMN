@@ -25,8 +25,13 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,12 +62,15 @@ import kotlinx.coroutines.launch
  * @param image screenshot of the app, or null for the welcome page, which
  *   shows the logo instead.
  * @param imageDescription what the screenshot shows, for TalkBack.
+ * @param asksForNotifications true shows "Turn on notifications" below the
+ *   text (or a note that they are already on).
  */
 data class OnboardingPage(
     val title: String,
     val body: String,
     @DrawableRes val image: Int? = null,
-    val imageDescription: String? = null
+    val imageDescription: String? = null,
+    val asksForNotifications: Boolean = false
 )
 
 /** The pages of the tour, in order. Screenshots are taken from the real app. */
@@ -104,10 +112,11 @@ val onboardingPages = listOf(
     OnboardingPage(
         title = "Keep up with your friends",
         body = "Get notified when someone likes your trip, asks to follow you, or posts " +
-            "a new trip or stop. Turn each type of notification on or off in Settings.",
+            "a new trip or stop. You can choose which ones in Settings at any time.",
         image = R.drawable.onboarding_activity,
         imageDescription = "The Activity screen with a follow request, a new trip of a friend " +
-            "and two likes."
+            "and two likes.",
+        asksForNotifications = true
     )
 )
 
@@ -124,6 +133,11 @@ val onboardingPages = listOf(
  *
  * Back goes to the previous page; on the first page it is left to the
  * caller (exit dialog on first launch, back to Settings on a replay).
+ *
+ * The notifications page offers "Turn on notifications"
+ * ([onEnableNotifications]) while [notificationsEnabled] is false. This is
+ * where the app asks for the permission, instead of a dialog popping up on
+ * its own after the first login.
  */
 @Composable
 fun OnboardingScreen(
@@ -132,6 +146,8 @@ fun OnboardingScreen(
     onCreateAccount: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    notificationsEnabled: Boolean = false,
+    onEnableNotifications: () -> Unit = {},
     pages: List<OnboardingPage> = onboardingPages,
     initialPage: Int = 0
 ) {
@@ -171,7 +187,11 @@ fun OnboardingScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) { index ->
-            OnboardingPageContent(page = pages[index])
+            OnboardingPageContent(
+                page = pages[index],
+                notificationsEnabled = notificationsEnabled,
+                onEnableNotifications = onEnableNotifications
+            )
         }
 
         Column(
@@ -217,7 +237,11 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun OnboardingPageContent(page: OnboardingPage) {
+private fun OnboardingPageContent(
+    page: OnboardingPage,
+    notificationsEnabled: Boolean,
+    onEnableNotifications: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -257,6 +281,55 @@ private fun OnboardingPageContent(page: OnboardingPage) {
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (page.asksForNotifications) {
+                NotificationsChoice(
+                    enabled = notificationsEnabled,
+                    onEnable = onEnableNotifications,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "Turn on notifications" while they are off; once they are on, a short
+ * confirmation in its place, so the page shows what the choice did.
+ */
+@Composable
+private fun NotificationsChoice(
+    enabled: Boolean,
+    onEnable: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (enabled) {
+        Row(
+            modifier = modifier.heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Notifications are on",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+    } else {
+        OutlinedButton(
+            onClick = onEnable,
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+        ) {
+            Icon(imageVector = Icons.Outlined.NotificationsActive, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Turn on notifications")
         }
     }
 }
@@ -378,6 +451,21 @@ private fun OnboardingLastPagePreview() {
             onLogin = {},
             onCreateAccount = {},
             onClose = {},
+            initialPage = onboardingPages.lastIndex
+        )
+    }
+}
+
+@Preview(showBackground = true, heightDp = 760)
+@Composable
+private fun OnboardingLastPageNotificationsOnPreview() {
+    PAMNTheme {
+        OnboardingScreen(
+            isReplay = true,
+            onLogin = {},
+            onCreateAccount = {},
+            onClose = {},
+            notificationsEnabled = true,
             initialPage = onboardingPages.lastIndex
         )
     }
