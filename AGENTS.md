@@ -6,6 +6,7 @@ Guidance for coding agents working on **Tripping**, a native Android travel diar
 - Product vision, architecture, screen specification and roadmap: [PLAN.md](PLAN.md)
 - Overview, setup, known limitations and Git Flow: [README.md](README.md)
 - Implemented Firestore data model and queries: [docs/data-model.md](docs/data-model.md)
+- Test overview, manual test cases and bugs found: [docs/testing.md](docs/testing.md)
 - Push Worker (API, checks, limits, deployment): [notify-worker/README.md](notify-worker/README.md)
 - Security rules and their tests: [firebase/README.md](firebase/README.md)
 
@@ -136,3 +137,5 @@ code:
 - `org.json` is a real test dependency because `android.jar` only ships empty stubs; parsers such as
   the Photon parser can therefore be tested on the JVM.
 - Add or update tests for logic you change.
+- GitHub Actions (`.github/workflows/android-tests.yml`) runs `testDebugUnitTest` on pushes and PRs;
+  keep its SDK package in sync with `compileSdk`.
