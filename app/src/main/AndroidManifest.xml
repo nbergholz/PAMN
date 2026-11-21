@@ -2,13 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Necesario para cargar las fotos de los viajes (Coil) desde la nube -->
+    <!-- Needed to load trip photos (Coil) from the network -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- El mapa (MapLibre) comprueba la conexión antes de descargar los tiles -->
+    <!-- The map (MapLibre) checks the connection before downloading tiles -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Ubicación actual: el mapa se abre donde está el usuario (Fase 3, punto 1) -->
+    <!-- Current location: the map opens where the user is (phase 3, point 1) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <!-- Versión aproximada en Android 12+, si el usuario la elige en el diálogo -->
+    <!-- Approximate location on Android 12+, if the user picks it in the dialog -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Push notifications (likes, follow requests); asked at runtime on Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

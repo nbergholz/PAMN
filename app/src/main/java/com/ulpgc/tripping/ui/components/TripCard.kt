@@ -123,7 +123,7 @@ fun TripCard(
 
         Column(
             // Capped so the bubble (and the photo strip inside it) does
-            // not stretch edge to edge on tablets (Fase 3, point 47).
+            // not stretch edge to edge on tablets (Phase 3, point 47).
             // The cap sits outside the fraction, so on phones — where
             // the screen is narrower than 480dp — nothing changes.
             modifier = Modifier
@@ -167,7 +167,7 @@ fun TripCard(
                 colors = CardDefaults.cardColors(
                     // Your trips get a tinted bubble so they are told
                     // apart from the rest at a glance; everyone else's
-                    // keep the neutral surface (Fase 4, point 11).
+                    // keep the neutral surface (Phase 4, point 11).
                     containerColor = if (isOwnTrip) {
                         MaterialTheme.colorScheme.tertiaryContainer
                     } else {

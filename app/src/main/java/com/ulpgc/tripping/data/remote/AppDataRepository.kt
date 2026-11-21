@@ -168,7 +168,7 @@ interface AppDataRepository {
     /**
      * Saves the photo picked at [localUri] as the profile photo of [id]:
      * the JPEG bytes are stored as a **blob inside the user document**
-     * (Fase 4: the project does not use Cloud Storage) and a local copy
+     * (Phase 4: the project does not use Cloud Storage) and a local copy
      * is written for Coil to load. Returns the URL to display on this
      * device; every other device builds its own copy from the blob.
      */
@@ -180,7 +180,7 @@ interface AppDataRepository {
     /**
      * Saves the photo picked at [localUri] as the photo [photoId] of the
      * trip [tripId]: the JPEG bytes are stored as a **blob inside the
-     * trip document** (Fase 4: the project does not use Cloud Storage)
+     * trip document** (Phase 4: the project does not use Cloud Storage)
      * and a local copy is written for Coil to load. Returns the URL to
      * display on this device; every other device builds its own copy
      * from the blob when it reads the trip.
@@ -457,7 +457,7 @@ class FirebaseAppDataRepository(
         }.await()
     }
 
-    // --- Profile photo (Fase 4: blob in Firestore, no Cloud Storage) ---
+    // --- Profile photo (Phase 4: blob in Firestore, no Cloud Storage) ---
 
     override suspend fun setAvatarPhoto(id: String, localUri: String): String {
         val bytes = photoCompressor.compress(localUri)
@@ -529,7 +529,7 @@ class FirebaseAppDataRepository(
         return File(avatarDir(), "$id-$crc.jpg")
     }
 
-    // --- Trip photos (Fase 4: blobs in the trip document, no Cloud Storage) ---
+    // --- Trip photos (Phase 4: blobs in the trip document, no Cloud Storage) ---
 
     override suspend fun setTripPhoto(tripId: String, photoId: String, localUri: String): String {
         val bytes = tripPhotoCompressor.compress(localUri)

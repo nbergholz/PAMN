@@ -43,7 +43,7 @@ import com.ulpgc.tripping.ui.theme.SteelBlueDeep
  * 4.5:1 or better (WCAG AA): white on the three dark tints, navy on
  * amber, the only light one. The orange and the blue are darkened
  * versions of the logo colors — with white initials the plain ones
- * only reached 3.5:1 and 2.0:1 (Fase 4, point 33).
+ * only reached 3.5:1 and 2.0:1 (Phase 4, point 33).
  */
 private val avatarColors = listOf(
     Color(0xFFBE5020) to Color.White,
@@ -81,7 +81,7 @@ fun Avatar(
             fontWeight = FontWeight.Bold,
             // The circle is a fixed size, so the letter must not grow
             // with the system font scale: dividing the sp by the scale
-            // keeps it fitting inside at 200% too (Fase 3, point 46).
+            // keeps it fitting inside at 200% too (Phase 3, point 46).
             fontSize = ((size.value / 2.3f) / fontScale).sp,
             maxLines = 1
         )

@@ -122,7 +122,7 @@ fun ProfileScreen(
 
     // Height budget for the lists of the two dialogs below: they laid
     // every user out in a fixed Column, so a long list was cut off with
-    // no way to scroll it (Fase 4, point 40). Half the window (capped)
+    // no way to scroll it (Phase 4, point 40). Half the window (capped)
     // keeps the title and the Close button on screen even in landscape.
     // Read here, outside the dialog, so it is the activity's own
     // configuration and never a stale one.
@@ -269,7 +269,7 @@ fun ProfileScreen(
                 } else {
                     // The stats sit in a centered block with a maximum
                     // width: on a tablet they used to spread across the
-                    // whole screen (Fase 3, point 47). On phones the
+                    // whole screen (Phase 3, point 47). On phones the
                     // block is the full width, exactly as before.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -399,7 +399,7 @@ fun ProfileScreen(
             title = { Text("Follow requests") },
             text = {
                 // Scrollable: with many requests the fixed Column ran
-                // past the bottom of the dialog (Fase 4, point 40).
+                // past the bottom of the dialog (Phase 4, point 40).
                 LazyColumn(
                     modifier = Modifier.heightIn(max = dialogListMax),
                     verticalArrangement = Arrangement.spacedBy(16.dp)

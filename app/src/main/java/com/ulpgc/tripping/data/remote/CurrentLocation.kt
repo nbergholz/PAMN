@@ -15,7 +15,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
- * The device's own position (Fase 3, point 1): the map opens where the
+ * The device's own position (Phase 3, point 1): the map opens where the
  * user is instead of in the middle of the ocean.
  */
 fun interface CurrentLocation {
