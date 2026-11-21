@@ -3,9 +3,11 @@
 Guidance for coding agents working on **Tripping**, a native Android travel diary and social app
 (Kotlin, Jetpack Compose, Material 3) built for the PAMN course at ULPGC.
 
-- Product vision and target architecture: [PLAN.md](PLAN.md)
-- Implemented Firestore data model, queries and known limitations: [db_plan.txt](db_plan.txt)
-- Setup, team and Git Flow details (Spanish): [README.md](README.md)
+- Product vision, architecture, screen specification and roadmap: [PLAN.md](PLAN.md)
+- Overview, setup, known limitations and Git Flow: [README.md](README.md)
+- Implemented Firestore data model and queries: [docs/data-model.md](docs/data-model.md)
+- Push Worker (API, checks, limits, deployment): [notify-worker/README.md](notify-worker/README.md)
+- Security rules and their tests: [firebase/README.md](firebase/README.md)
 
 ## Commands
 
@@ -31,7 +33,9 @@ APKs and test reports there, not in `app/build/`. Do not remove this workaround.
 4. Instrumented tests (`app/src/androidTest`, `connectedAndroidTest`) need a running emulator, so the
    same rule applies to them.
 5. To log in when testing in the emulator, use the test account: username **`test`**, password
-   **`passwort`**. A second test account can be accessed via: username **`test2`**, password **`passwort`**. Do not use or create other accounts for testing unless told to.
+   **`passwort`**. A second test account can be accessed via: username **`test2`**, password **`passwort`**. A third
+   account, **`Pedro`** (`test3@gmail.com`, password **`passwort`**), holds the demo trips shown in the
+   onboarding screenshots; keep its content tidy. Do not use or create other accounts for testing unless told to.
 
 ## Git rules
 
@@ -54,26 +58,31 @@ The team uses **Git Flow** (see README). These rules are strict:
   only holds the Firebase client configuration, which ships inside every APK anyway. Data access is
   protected by the Firebase security rules, not by this file.
 
-## Current state vs. PLAN.md
+## Current state
 
-PLAN.md describes the **target** architecture; notes marked *Current* and the roadmap in section 7
-describe what is built. Follow the code, not the target, unless the user asks you to implement part
-of the plan:
+PLAN.md describes the app as it is built; open items are at the end of its roadmap (section 7)
+and work outside the current scope is in section 8. Keep it in sync when a feature changes. If PLAN.md and the code disagree, follow the
+code:
 
 - Package is `com.ulpgc.tripping`; the current layout is in PLAN.md section 2.2.
 - No Hilt, no Room, no `domain` layer yet. Do not add new libraries or layers without asking.
 - **Firebase is connected** (Spark plan, no Cloud Functions): Auth (`FirebaseAuthRepository`) and
   Firestore (`FirebaseAppDataRepository`). Photos (profile and trips) are compressed
   (`PhotoCompressor`) and stored as **blobs in Firestore**; Cloud Storage is not used. They are the
-  default implementations passed to the ViewModels. The data
-  model that is actually stored differs from PLAN.md section 4; the source of truth is
-  [db_plan.txt](db_plan.txt).
+  default implementations passed to the ViewModels. The stored data
+  model is described in [docs/data-model.md](docs/data-model.md) and the code (`AppDataRepository`, `AuthRepository`) is
+  the source of truth. Keep that file (and the short summaries in README.md and PLAN.md section 4) in sync when the stored
+  model changes.
 - `data/PreviewData.kt` only feeds `@Preview`s; the app itself never reads it.
-- Open points of the backend (see db_plan.txt, "Current limitations"): Firestore
+- Open points of the backend (see README.md, "Known limitations"): Firestore
   **security rules are still open**, the composite index `trips (author_id ASC, created_at DESC)`
   has to exist in the Firebase console, and EXIF rotation is not applied to uploaded photos.
-- **Push notifications are in progress** following [push_plan.md](push_plan.md): FCM plus the
-  Cloudflare Worker in `notify-worker/` (TypeScript, deployed with Wrangler). Likes, follow
+- **Push notifications are built** (details in [notify-worker/README.md](notify-worker/README.md)):
+  FCM plus the Cloudflare Worker in `notify-worker/` (TypeScript, deployed with Wrangler; on Windows
+  run its `npm test` from a path with an upper-case drive letter, `C:\...`, or Vitest fails with
+  "failed to find the runner"). The app only reports what happened; the Worker verifies the ID
+  token, checks the event in Firestore, derives the recipients itself, writes the activity entry and
+  dedupes with KV. Keep its README in sync when the Worker API changes. Likes, follow
   requests, new trips and new stops are pushed. The Activity screen (bell on the own profile) and
   the notification switches in Settings are built. Security rules for the new collections are in
   `firebase/firestore.rules` (tested with `npm test` in `firebase/` against the local emulator, published by
@@ -82,7 +91,10 @@ of the plan:
   in `data/remote/PushNotifier.kt`, `DeviceTokens.kt`, `ActivityRepository.kt`, the `notifications/`
   package and `ui/screens/ActivityScreen.kt`. The Worker's service account key is a Cloudflare secret and must never
   be committed.
-- Not built yet: onboarding screen, language selector, mini-map on the trip detail screen.
+- The onboarding tour (`ui/screens/OnboardingScreen.kt`) shows real screenshots stored in
+  `res/drawable-nodpi/onboarding_*.webp`. When a screen they show changes noticeably, retake them in
+  the emulator with the demo account **`Pedro`** (`test3@gmail.com`, password **`passwort`**), crop
+  the status and gesture bars (720 x 1516 px WebP) and keep the descriptions in `onboardingPages` in sync.
 
 ## Architecture and code conventions
 
@@ -97,7 +109,7 @@ of the plan:
   `FakeAuthRepository` in the tests). Larger services may use a regular `interface`
   (`AppDataRepository`, `AuthRepository`). Keep this pattern for new services (e.g. notifications).
 - `ui/theme/`: use theme colors and typography, no hard-coded colors in screens.
-- Code, identifiers and comments and PR texts in **English**. README in **Spanish**.
+- Code, identifiers and comments and PR texts in **English**. README in **English** (the professor reads it).
 - No leftover `println` / `Log` debug output.
 
 ## External services

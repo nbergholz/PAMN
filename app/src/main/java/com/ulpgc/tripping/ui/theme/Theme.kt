@@ -42,7 +42,12 @@ private val LightColorScheme = lightColorScheme(
     outline = OutlineWarm,
     outlineVariant = OutlineWarm,
     error = Maroon,
-    onError = Color.White
+    onError = Color.White,
+    // Snackbars: cream text 10.2:1 and the amber "Undo" action 5.7:1 on
+    // navy (the Material defaults would make the action purple).
+    inverseSurface = Navy,
+    inverseOnSurface = Cream,
+    inversePrimary = Amber
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -72,7 +77,11 @@ private val DarkColorScheme = darkColorScheme(
     outline = Color(0xFF3C4E60),
     outlineVariant = Color(0xFF2A3D51),
     error = Color(0xFFE98B8B),
-    onError = Navy
+    onError = Navy,
+    // Snackbars: navy text 10.2:1 and the "Undo" action 5.1:1 on cream.
+    inverseSurface = Cream,
+    inverseOnSurface = Navy,
+    inversePrimary = OrangeDark
 )
 
 @Composable

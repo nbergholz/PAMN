@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ulpgc.tripping.data.local.SharedPreferencesOnboardingStore
 import com.ulpgc.tripping.notifications.PushTarget
 import com.ulpgc.tripping.notifications.pushTargetOf
 import com.ulpgc.tripping.ui.theme.PAMNTheme
@@ -22,9 +23,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // A recreated activity still holds the intent it was started with.
         if (savedInstanceState == null) pushTarget = pushTargetOf(intent)
+        val onboardingStore = SharedPreferencesOnboardingStore(this)
+        // Read once: it only chooses the first screen of this launch.
+        val hasSeenOnboarding = onboardingStore.hasSeenOnboarding
         setContent {
             PAMNTheme {
-                PamnApp(pushTarget = pushTarget, onPushTargetOpened = { pushTarget = null })
+                PamnApp(
+                    pushTarget = pushTarget,
+                    onPushTargetOpened = { pushTarget = null },
+                    hasSeenOnboarding = hasSeenOnboarding,
+                    onOnboardingSeen = onboardingStore::markOnboardingSeen
+                )
             }
         }
     }

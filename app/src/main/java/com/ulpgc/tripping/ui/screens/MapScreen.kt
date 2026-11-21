@@ -1,6 +1,7 @@
 package com.ulpgc.tripping.ui.screens
 
 import android.Manifest
+import android.content.Context
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -58,7 +59,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -77,6 +80,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.ActivityCompat
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.MapSelection
@@ -88,14 +92,21 @@ import com.ulpgc.tripping.data.model.hasLocation
 import com.ulpgc.tripping.data.model.startDate
 import com.ulpgc.tripping.data.remote.AndroidCurrentLocation
 import com.ulpgc.tripping.data.remote.hasLocationPermission
+import com.ulpgc.tripping.ui.components.ConfirmDialog
 import com.ulpgc.tripping.ui.components.MapAttribution
 import com.ulpgc.tripping.ui.components.MapZoomControls
+import com.ulpgc.tripping.ui.components.MyLocationButton
+import com.ulpgc.tripping.ui.components.addUserLocationLayer
+import com.ulpgc.tripping.ui.components.showUserLocation
+import com.ulpgc.tripping.ui.components.findActivity
+import com.ulpgc.tripping.ui.components.openAppSettings
 import com.ulpgc.tripping.ui.components.PhotoThumb
 import com.ulpgc.tripping.ui.components.rememberTripMapView
 import com.ulpgc.tripping.ui.theme.Navy
 import com.ulpgc.tripping.ui.theme.Orange
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -120,8 +131,9 @@ internal fun formatCoordinates(latitude: Double, longitude: Double): String =
 /**
  * Zoom the map opens at when the user's position is known: close enough to
  * recognise the street, far enough to still see the pins of nearby trips.
+ * Shared with the location picker of the Add menu.
  */
-private const val USER_LOCATION_ZOOM = 12.0
+internal const val USER_LOCATION_ZOOM = 12.0
 
 /**
  * Main page of the app (PLAN.md 5.3): a world map (MapLibre with
@@ -141,6 +153,8 @@ private const val USER_LOCATION_ZOOM = 12.0
  *   system back button: deselects (back only leaves the screen once
  *   nothing is selected).
  * - "+" button: opens the Add Trip / Entry menu.
+ * - "My location" button (above the zoom buttons): centers the map on the
+ *   user, asking for the location permission first with a short reason.
  *
  * When [showNoTripsHint] is true (the own trips are loaded and there are
  * none) a card over the map explains how to add the first trip.
@@ -348,8 +362,6 @@ private const val CLUSTER_MAX_ZOOM = 14
 
 /** Opacity of the pins and bubbles of the other trips while one is selected. */
 private const val FADED_OPACITY = 0.5f
-private const val USER_LOCATION_SOURCE = "user-location"
-private const val USER_LOCATION_LAYER = "user-location-layer"
 
 /**
  * The MapLibre map wrapped for Compose. Every pin is a feature of one
@@ -397,7 +409,6 @@ private fun TripMap(
                 )
             )
             style.addSource(GeoJsonSource(PIN_SOURCE))
-            style.addSource(GeoJsonSource(USER_LOCATION_SOURCE))
             // Bottom to top: single pins of the other trips, bubbles with
             // their numbers, the highlighted trip, the device location.
             style.addLayer(
@@ -438,15 +449,8 @@ private fun TripMap(
                     )
             )
             style.addLayer(pinLayer(PIN_LAYER, PIN_SOURCE))
-            // Keep the device location above trip pins and visually distinct.
-            style.addLayer(
-                CircleLayer(USER_LOCATION_LAYER, USER_LOCATION_SOURCE).withProperties(
-                    PropertyFactory.circleRadius(7f),
-                    PropertyFactory.circleColor("#4285F4"),
-                    PropertyFactory.circleStrokeColor("#FFFFFF"),
-                    PropertyFactory.circleStrokeWidth(2f)
-                )
-            )
+            // The device location, above the trip pins.
+            style.addUserLocationLayer()
         }
         // A tap on a pin selects it, a tap on a bubble zooms into it and a
         // tap anywhere else clears the selection.
@@ -529,51 +533,130 @@ private fun TripMap(
     // pin; afterwards selecting a stop moves onto it. The bottom padding
     // keeps it above the sheet.
     //
-    // The user's position needs the runtime location permission, which is
-    // asked for here (Fase 3, point 1). isLocationReady turns true as soon
-    // as there is a position or the request was answered, so the first
-    // framing never waits longer than the permission dialog.
-    var hasLocation by remember { mutableStateOf(hasLocationPermission(context)) }
+    // The user's position (Fase 3, point 1) needs the runtime location
+    // permission. It is not asked for when the map opens any more: the
+    // "My location" button asks for it, after saying why, so the user
+    // decides when (Shneiderman: internal locus of control). With the
+    // permission already granted the map still opens where the user is.
+    // isLocationReady turns true once that first position was read (or
+    // there is no permission), so the first framing never waits on a dialog.
+    val scope = rememberCoroutineScope()
     var userLocation by remember { mutableStateOf<LatLng?>(null) }
     var isLocationReady by remember { mutableStateOf(false) }
-    var wantsLocation by remember { mutableStateOf(false) }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) {
-        // "Approximate" on Android 12+ grants the coarse permission only,
-        // so both of them are checked again instead of trusting the flag.
-        hasLocation = hasLocationPermission(context)
-        wantsLocation = true
-    }
+    var isLocating by remember { mutableStateOf(false) }
+    var locationDialog by rememberSaveable { mutableStateOf(LocationDialog.None) }
+    // Denied for good: the system dialog will not show again, only the
+    // app's system settings can grant the permission now.
+    var isLocationBlocked by rememberSaveable { mutableStateOf(false) }
 
     val isInPreview = LocalInspectionMode.current
-    LaunchedEffect(hasLocation, isInPreview) {
-        when {
-            isInPreview -> isLocationReady = true
-            hasLocation -> wantsLocation = true
-            else -> permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+    LaunchedEffect(isInPreview) {
+        if (!isInPreview && hasLocationPermission(context)) {
+            userLocation = readUserLocation(context)
+        }
+        isLocationReady = true
+    }
+
+    // Reads the position and moves the camera onto it; the button shows a
+    // spinner meanwhile and a dialog explains when there is no position.
+    fun centerOnUser() {
+        if (isLocating) return
+        isLocating = true
+        scope.launch {
+            val at = readUserLocation(context)
+            isLocating = false
+            if (at == null) {
+                locationDialog = LocationDialog.Unavailable
+            } else {
+                userLocation = at
+                map?.animateCamera(
+                    CameraUpdateFactory.newLatLngZoom(at, maxOf(zoom, USER_LOCATION_ZOOM))
+                )
+            }
         }
     }
 
-    LaunchedEffect(wantsLocation) {
-        if (!wantsLocation) return@LaunchedEffect
-        // Checked again here: the dialog's answer and the granted state can
-        // drift apart when the user picks "Approximate" on Android 12+.
-        if (hasLocationPermission(context)) {
-            userLocation = AndroidCurrentLocation(context).current()
-                ?.let { LatLng(it.latitude, it.longitude) }
+    // Both permissions are asked together: on Android 12+ the dialog then
+    // offers "Precise" and "Approximate", and either one is enough.
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        val activity = context.findActivity()
+        when {
+            hasLocationPermission(context) -> {
+                isLocationBlocked = false
+                centerOnUser()
+            }
+            // No rationale wanted after a refusal means Android will not
+            // ask again ("Don't allow" twice, or "Don't ask again").
+            activity != null && !ActivityCompat.shouldShowRequestPermissionRationale(
+                activity, Manifest.permission.ACCESS_FINE_LOCATION
+            ) -> {
+                isLocationBlocked = true
+                locationDialog = LocationDialog.Blocked
+            }
+            // Refused once: respected, the next tap explains again.
+            else -> Unit
         }
-        isLocationReady = true
+    }
+
+    fun onMyLocationClick() {
+        when {
+            hasLocationPermission(context) -> centerOnUser()
+            isLocationBlocked -> locationDialog = LocationDialog.Blocked
+            else -> locationDialog = LocationDialog.Rationale
+        }
+    }
+
+    when (locationDialog) {
+        LocationDialog.None -> Unit
+        LocationDialog.Rationale -> ConfirmDialog(
+            title = "Show your location?",
+            message = "Tripping uses your location only to center the map on where you are. " +
+                "It isn't saved or shared with anyone.",
+            confirmLabel = "Continue",
+            dismissLabel = "Not now",
+            isDestructive = false,
+            onConfirm = {
+                locationDialog = LocationDialog.None
+                permissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    )
+                )
+            },
+            onDismiss = { locationDialog = LocationDialog.None }
+        )
+        LocationDialog.Blocked -> ConfirmDialog(
+            title = "Location access is off",
+            message = "To show where you are, allow location access for Tripping in the system settings.",
+            confirmLabel = "Open settings",
+            dismissLabel = "Not now",
+            isDestructive = false,
+            onConfirm = {
+                locationDialog = LocationDialog.None
+                openAppSettings(context)
+            },
+            onDismiss = { locationDialog = LocationDialog.None }
+        )
+        LocationDialog.Unavailable -> ConfirmDialog(
+            title = "Location not available",
+            message = "Your position couldn't be found. Check that location is turned on " +
+                "in your phone's settings and try again.",
+            confirmLabel = "OK",
+            dismissLabel = null,
+            isDestructive = false,
+            onConfirm = { locationDialog = LocationDialog.None },
+            onDismiss = { locationDialog = LocationDialog.None }
+        )
     }
 
     // Draw the latest device fix as a dedicated marker so it is not treated
     // as a trip pin by the map's selection and hit-testing logic.
     LaunchedEffect(map, userLocation) {
         val location = userLocation ?: return@LaunchedEffect
-        map?.style?.getSourceAs<GeoJsonSource>(USER_LOCATION_SOURCE)?.setGeoJson(
-            Feature.fromGeometry(Point.fromLngLat(location.longitude, location.latitude))
-        )
+        map?.showUserLocation(location)
     }
 
     val edge = with(density) { 48.dp.roundToPx() }
@@ -613,6 +696,11 @@ private fun TripMap(
         Column(modifier = Modifier.align(Alignment.BottomStart)) {
             val readyMap = map
             if (showZoomControls && readyMap != null) {
+                MyLocationButton(
+                    isLocating = isLocating,
+                    onClick = { onMyLocationClick() },
+                    modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+                )
                 MapZoomControls(
                     onZoomIn = { readyMap.animateCamera(CameraUpdateFactory.zoomIn()) },
                     onZoomOut = { readyMap.animateCamera(CameraUpdateFactory.zoomOut()) },
@@ -626,6 +714,21 @@ private fun TripMap(
         }
     }
 }
+
+/** Dialog of the "My location" button that is currently open. */
+private enum class LocationDialog {
+    None,
+    /** Explains why the location is wanted, before the system dialog. */
+    Rationale,
+    /** The permission was denied for good: points to the system settings. */
+    Blocked,
+    /** Permission granted, but the device could not produce a position. */
+    Unavailable
+}
+
+/** The device position as a map coordinate, or null when unavailable. */
+private suspend fun readUserLocation(context: Context): LatLng? =
+    AndroidCurrentLocation(context).current()?.let { LatLng(it.latitude, it.longitude) }
 
 /** Half the side of the square around a tap that still selects a pin. */
 private val PIN_HIT_RADIUS = 24.dp

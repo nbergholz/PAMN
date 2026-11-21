@@ -17,6 +17,8 @@ import com.ulpgc.tripping.ui.theme.PAMNTheme
  *
  * @param isDestructive true colors the confirm button with the error
  * color, for actions that delete something.
+ * @param dismissLabel text of the second button; null leaves it out, for a
+ * plain notice with a single "OK" (Back and a tap outside still dismiss).
  */
 @Composable
 fun ConfirmDialog(
@@ -25,7 +27,8 @@ fun ConfirmDialog(
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    isDestructive: Boolean = true
+    isDestructive: Boolean = true,
+    dismissLabel: String? = "Cancel"
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -43,8 +46,8 @@ fun ConfirmDialog(
                 )
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+        dismissButton = dismissLabel?.let { label ->
+            { TextButton(onClick = onDismiss) { Text(label) } }
         }
     )
 }

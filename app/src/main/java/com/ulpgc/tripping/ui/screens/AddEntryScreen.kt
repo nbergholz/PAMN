@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -92,10 +93,14 @@ import com.ulpgc.tripping.data.model.PlaceKind
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
+import com.ulpgc.tripping.data.remote.AndroidCurrentLocation
 import com.ulpgc.tripping.data.remote.PlaceResult
+import com.ulpgc.tripping.data.remote.hasLocationPermission
 import com.ulpgc.tripping.ui.components.MapAttribution
 import com.ulpgc.tripping.ui.components.PhotoThumb
+import com.ulpgc.tripping.ui.components.addUserLocationLayer
 import com.ulpgc.tripping.ui.components.rememberTripMapView
+import com.ulpgc.tripping.ui.components.showUserLocation
 import com.ulpgc.tripping.ui.theme.Navy
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 import com.ulpgc.tripping.ui.theme.PinPalette
@@ -242,11 +247,20 @@ fun AddEntryScreen(
         val lat = latitude
         val lon = longitude
         if (!isLookupPending || lat == null || lon == null) return@LaunchedEffect
-        isLookupPending = false
-        if (isPlaceNameEdited) return@LaunchedEffect
+        if (isPlaceNameEdited) {
+            isLookupPending = false
+            return@LaunchedEffect
+        }
         isLookingUp = true
-        lookUpPlaceName(lat, lon)?.let { placeName = it }
-        isLookingUp = false
+        try {
+            lookUpPlaceName(lat, lon)?.let { placeName = it }
+            // Cleared only now: isLookupPending is a key of this effect, so
+            // changing it before the lookup would cancel the request.
+            isLookupPending = false
+        } finally {
+            // Also runs when a new spot cancels the lookup.
+            isLookingUp = false
+        }
     }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -659,6 +673,10 @@ private fun TripColorDot(trip: Trip) {
  *   in typing). A town moves the map there so the spot can be refined; a
  *   region or country is chosen as a whole and the map frames its area.
  * - Map: move the map under the fixed pin in the middle and confirm.
+ *
+ * It opens on the entry's spot if it has one, else on the user's position
+ * (permission already granted), else on all trip pins. The user's position
+ * is marked with the same blue dot as on the main map.
  */
 @Composable
 private fun LocationPickerDialog(
@@ -700,6 +718,9 @@ private fun LocationPickerDialog(
                 ?.let { with(density) { it.toDp() } }
                 ?: windowHeight
             var map by remember { mutableStateOf<MapLibreMap?>(null) }
+            // True once the user moved the map with a finger: a position
+            // that arrives late must not pull the camera away from there.
+            var isMovedByUser by remember { mutableStateOf(false) }
             val mapView = rememberTripMapView { readyMap ->
                 if (initialLatitude != null && initialLongitude != null) {
                     readyMap.moveCamera(
@@ -708,7 +729,33 @@ private fun LocationPickerDialog(
                 } else {
                     readyMap.showAllPins(trips, edge = with(density) { 48.dp.roundToPx() })
                 }
+                // Blue dot of the user's position, like on the main map.
+                readyMap.style?.addUserLocationLayer()
+                readyMap.addOnCameraMoveStartedListener { reason ->
+                    if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                        isMovedByUser = true
+                    }
+                }
                 map = readyMap
+            }
+
+            // The user's position, read only with the location permission
+            // already granted (it is never asked for here) and location
+            // turned on. It always gets the blue dot. Without a spot yet, the
+            // picker also moves there instead of the pins / world view. The
+            // last known position is instant, a first fix can take a few
+            // seconds: if the user moved the map or chose a search result
+            // meanwhile, the camera stays where it is.
+            val context = LocalContext.current
+            LaunchedEffect(map) {
+                val readyMap = map ?: return@LaunchedEffect
+                if (!hasLocationPermission(context)) return@LaunchedEffect
+                val position = AndroidCurrentLocation(context).current() ?: return@LaunchedEffect
+                val at = LatLng(position.latitude, position.longitude)
+                readyMap.showUserLocation(at)
+                val hasSpot = initialLatitude != null && initialLongitude != null
+                if (hasSpot || isMovedByUser || chosen != null) return@LaunchedEffect
+                readyMap.animateCamera(CameraUpdateFactory.newLatLngZoom(at, USER_LOCATION_ZOOM))
             }
 
             // Search as you type, but only after a pause of 350 ms: every

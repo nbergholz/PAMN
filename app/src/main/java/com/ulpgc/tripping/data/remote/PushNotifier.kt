@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Address of the notify Worker in `notify-worker/` (push_plan.md). */
+/** Address of the notify Worker in `notify-worker/`. */
 private const val NOTIFY_URL = "https://tripping-notify.n1klasb.workers.dev/notify"
 
 private const val TIMEOUT_MS = 10_000

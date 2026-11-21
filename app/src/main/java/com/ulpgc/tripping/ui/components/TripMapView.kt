@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -29,14 +33,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 import com.ulpgc.tripping.ui.theme.Navy
 import org.maplibre.android.MapLibre
+import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.Point
 
 /**
  * Map style of the app: OpenFreeMap "Liberty", a colorful vector style
@@ -45,6 +54,34 @@ import org.maplibre.android.style.layers.SymbolLayer
  * [hideCommercialPlaces]) so the map stays free of clutter (PLAN.md 5.3).
  */
 private const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+
+private const val USER_LOCATION_SOURCE = "user-location"
+private const val USER_LOCATION_LAYER = "user-location-layer"
+
+/**
+ * Adds the blue dot that marks the user's position (empty until
+ * [showUserLocation]) to a loaded style. Added after the other layers, it
+ * is drawn above the trip pins. Being its own layer, a tap on it is never
+ * taken for a trip pin.
+ */
+fun Style.addUserLocationLayer() {
+    addSource(GeoJsonSource(USER_LOCATION_SOURCE))
+    addLayer(
+        CircleLayer(USER_LOCATION_LAYER, USER_LOCATION_SOURCE).withProperties(
+            PropertyFactory.circleRadius(7f),
+            PropertyFactory.circleColor("#4285F4"),
+            PropertyFactory.circleStrokeColor("#FFFFFF"),
+            PropertyFactory.circleStrokeWidth(2f)
+        )
+    )
+}
+
+/** Moves the blue dot of [addUserLocationLayer] to [location]. */
+fun MapLibreMap.showUserLocation(location: LatLng) {
+    style?.getSourceAs<GeoJsonSource>(USER_LOCATION_SOURCE)?.setGeoJson(
+        Feature.fromGeometry(Point.fromLngLat(location.longitude, location.latitude))
+    )
+}
 
 /** Attribution the map license requires to be visible on top of the map. */
 const val MAP_ATTRIBUTION = "© OpenFreeMap © OpenMapTiles © OpenStreetMap"
@@ -172,6 +209,48 @@ fun MapZoomControls(
     }
 }
 
+/**
+ * Button that centers the map on the user's position, styled like
+ * [MapZoomControls]. While the position is being read ([isLocating]) it
+ * shows a spinner and ignores taps, so the wait gives visible feedback.
+ */
+@Composable
+fun MyLocationButton(
+    isLocating: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White,
+        contentColor = Navy,
+        shadowElevation = 4.dp
+    ) {
+        IconButton(
+            onClick = onClick,
+            enabled = !isLocating,
+            modifier = Modifier
+                .size(48.dp)
+                .semantics {
+                    contentDescription =
+                        if (isLocating) "Finding your location" else "Show my location"
+                }
+        ) {
+            if (isLocating) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = Navy,
+                    strokeWidth = 2.dp
+                )
+            } else {
+                // Described by the button above, so the icon stays silent.
+                Icon(imageVector = Icons.Filled.MyLocation, contentDescription = null)
+            }
+        }
+    }
+}
+
 /** Small label with [MAP_ATTRIBUTION], placed in a corner of every map. */
 @Composable
 fun MapAttribution(modifier: Modifier = Modifier) {
@@ -191,8 +270,17 @@ fun MapAttribution(modifier: Modifier = Modifier) {
 private fun MapControlsPreview() {
     PAMNTheme {
         Column {
+            MyLocationButton(isLocating = false, onClick = {}, modifier = Modifier.padding(8.dp))
             MapZoomControls(onZoomIn = {}, onZoomOut = {}, canZoomIn = true, canZoomOut = false)
             MapAttribution()
         }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFFFFCF4)
+@Composable
+private fun MyLocationButtonLocatingPreview() {
+    PAMNTheme {
+        MyLocationButton(isLocating = true, onClick = {}, modifier = Modifier.padding(8.dp))
     }
 }
