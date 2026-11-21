@@ -268,7 +268,8 @@
     <string name="missing_location">pick a location</string>
     <string name="missing_place_name">name the place</string>
     <string name="add_entry_missing">To save, %1$s.</string>
-    <string name="missing_separator">, </string>
+    <!-- Quoted, or Android would drop the space after the comma. -->
+    <string name="missing_separator">", "</string>
     <string name="cd_discard">Discard</string>
     <string name="add_entry_title_new">New entry</string>
     <string name="add_entry_title_stop">Add stop to trip</string>
