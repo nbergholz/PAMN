@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -729,6 +730,9 @@ class AppViewModelTest {
         repository.failWrites = true
 
         viewModel.removeProfilePhoto()
+        // The removal is only written once the undo snackbar is gone.
+        assertEquals(null, viewModel.currentUser()!!.avatarUrl)
+        viewModel.commitPendingRemoval()
 
         // The optimistic initial must not stay as if the removal had
         // worked: Firestore rejected it, so the photo is shown again.
@@ -1411,6 +1415,22 @@ class AppViewModelTest {
         viewModel.createTrip("Second", "#DB6637", TripPlace(name = "Reykjavik"))
         hold.complete(Unit)
         assertEquals("Second", repository.changedTrips().last().name)
+    }
+
+    @Test
+    fun `a different trip saved while another is in flight is created too`() {
+        val hold = CompletableDeferred<Unit>()
+        repository.holdSaveTrip = hold
+
+        val first = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+        val second = viewModel.createTrip("Norway", "#DB6637", TripPlace(name = "Oslo"))
+
+        // Only a repeated Save of the same input is swallowed: a new trip
+        // started before the first write answered must not be lost.
+        assertNotEquals(first, second)
+        hold.complete(Unit)
+        assertEquals(listOf("Iceland", "Norway"), repository.changedTrips().map { it.name })
+        assertEquals(1, viewModel.uiState.value.feed.count { it.id == second })
     }
 
     @Test
