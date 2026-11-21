@@ -218,7 +218,7 @@ internal fun recoverableUsername(displayName: String?, email: String?): String? 
  *
  * Every read is a filtered query (`where` + `orderBy` + `limit` with a
  * `startAfter` cursor), never a download of a whole collection (point
- * 17). The composite index the feed needs is documented in `db_plan.txt`.
+ * 17). The composite index the feed needs is listed in docs/data-model.md.
  */
 class FirebaseAppDataRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),

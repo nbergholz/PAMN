@@ -6,7 +6,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.messaging.FirebaseMessaging
 
-/** Private per-user document with the FCM tokens and notification preferences (push_plan.md). */
+/** Private per-user document with the FCM tokens and notification preferences (docs/data-model.md). */
 internal const val USER_PRIVATE = "user_private"
 
 /** The FCM token of this device, stored for the signed-in user so the Worker can reach it. */
