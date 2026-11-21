@@ -71,8 +71,9 @@ Derived from the brand logo. Orange is the main brand color, split into two tone
 *   **Text (`Navy`):** `#243A4F` – Main text and outlines.
 *   **Secondary (`SteelBlue`):** `#688DAA` – Secondary accents, tags.
 *   **Tertiary (`Amber`):** `#EFA741` – Highlights, badges.
-*   **Muted Text (`TextMuted`):** `#5E6C79` – Secondary text, hints, unselected icons.
-*   **Error (`Maroon`):** `#B0545B` – Error messages and destructive actions.
+*   **Muted Text (`TextMuted`):** `#566470` – Secondary text, hints, unselected icons.
+*   **Error (`Maroon`):** `#A6484F` – Error messages and destructive actions (the pins keep the logo's `#B0545B`).
+*   **Outline (`OutlineStrong`):** `#867D6C` – Borders of text fields, switches and page dots (3:1 or more). Dividers and decorative frames use the light `OutlineWarm` (`#D9D1BF`, `outlineVariant`).
 *   **Background / Surface (`Cream`):** `#F5EFDF` – Default screen background.
 *   **Cards (`WarmWhite`):** `#FFFCF4` – Cards, bottom sheets, chat bubbles, dialogs.
 *   **Dark Theme:** Navy surfaces (`#1A2634` / `#213143`) with `Amber` as primary and cream text.
@@ -83,10 +84,12 @@ Derived from the brand logo. Orange is the main brand color, split into two tone
 *   **Contrast Ratios:**
     *   Normal text (< 18pt) needs a contrast ratio of at least **4.5:1** against its background.
     *   Non-text graphics (icons, pins, outlines of controls) need at least **3:1**.
-    *   *Verified Pairings:* `Navy` on `Cream` **10.2:1** · White on `OrangeDark` **5.9:1** · `OrangeDark` on `Cream` **5.1:1** · `OrangeDark` on `OrangeContainer` **4.6:1** · `TextMuted` on `Cream` **4.7:1** · `Amber` on dark background `#1A2634` **7.5:1** · Snackbar "Undo": `Amber` on `Navy` **5.7:1** (light theme), `OrangeDark` on `Cream` **5.1:1** (dark theme).
+    *   *Verified Pairings:* `Navy` on `Cream` **10.2:1** · White on `OrangeDark` **5.9:1** · `OrangeDark` on `Cream` **5.1:1** · `OrangeDark` on `OrangeContainer` **4.6:1** · `TextMuted` on `Cream` **5.3:1** · `Maroon` on `Cream` **5.0:1** · `Amber` on dark background `#1A2634` **7.5:1** · Snackbar "Undo": `Amber` on `Navy` **5.7:1** (light theme), `OrangeDark` on `Cream` **5.1:1** (dark theme) · Field borders: `OutlineStrong` on `Cream` **3.5:1**, dark `#7A8DA1` on `#1A2634` **4.5:1**.
     *   *Warning Pairings:* The brand `Orange` (`#DB6637`) fails for text in every combination: white on it **3.5:1**, `Navy` on it **3.3:1**, it on `Cream` **3.1:1**. Use it only for graphics (≥ 3:1 on `Cream`) and use `OrangeDark` for anything with text.
 *   **Touch Targets:** All interactive elements (pins, nav items, icons, buttons) have a touch target of at least **48dp x 48dp** (`Modifier.minimumInteractiveComponentSize()`).
-*   **Screen Readers (TalkBack):** Every meaningful `Icon`, `Image` and map pin has a clear `contentDescription`. Decorative elements set `contentDescription = null`.
+*   **Screen Readers (TalkBack):** Every meaningful `Icon` and `Image` has a clear `contentDescription`; decorative elements (and the avatar initial) are hidden. Screen and section titles are headings, form results are live regions, and a row with a switch is one toggleable element.
+*   **Map:** the pins are drawn by MapLibre, where TalkBack cannot reach them. The map view therefore describes itself ("Map with 6 pins of 2 trips") and offers every trip as an accessibility action ("Show trip …"), which does the same as a tap on its first pin.
+*   **Large Fonts:** every screen works at 200 % system font size; long texts shorten with an ellipsis. Text inside fixed-size circles (avatar initial, badge count) keeps its size.
 *   **Color Independence:** A selected trip on the map is not shown by color alone: its pins also grow and get a halo.
 
 ---
@@ -233,7 +236,8 @@ Real-time push through **Firebase Cloud Messaging** and a free **Cloudflare Work
 *   [x] **Phase 5: Social Feed** – user and trip search; messenger-style feed with likes; Firestore queries respecting private profiles; pagination.
 *   [x] **Phase 5b: Notifications** – FCM and Cloudflare Worker; Activity screen with bell and unread badge; deep links; channels, permission and lock screen visibility; switches in Settings; security rules for `user_private` and `notifications`.
 *   [ ] **Phase 6: Accessibility Audit & Performance Profiling**
-    *   [ ] Run the Android Accessibility Scanner on all screens (48 dp touch targets, TalkBack labels).
+    *   [x] Accessibility audit of all screens in the emulator: touch targets, labels, contrast, 200 % font size; ten problems fixed (see [docs/pruebas.md](docs/pruebas.md), section 3.1).
+    *   [ ] Full pass with TalkBack turned on, including the map's trip actions.
     *   [ ] Profile memory and frame rates on an emulated low-end device (e.g. 2 GB RAM).
 
 ---

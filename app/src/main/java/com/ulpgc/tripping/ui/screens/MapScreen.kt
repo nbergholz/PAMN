@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -73,6 +74,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -81,6 +83,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
+import androidx.core.view.ViewCompat
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.MapSelection
@@ -685,12 +688,31 @@ private fun TripMap(
     }
 
     val pinCount = trips.sumOf { trip -> trip.places.count { it.hasLocation } }
+    // The pins are drawn on the map surface, where TalkBack cannot reach
+    // them. So the map view describes itself and offers every trip as an
+    // accessibility action (TalkBack's "Actions" menu), which does the same
+    // as a tap on the trip's first pin. A Compose semantics modifier would
+    // not work here: MapLibre's view replaces it with its own text.
+    DisposableEffect(mapView, trips) {
+        val tripsOnMap = trips.filter { trip -> trip.places.any { it.hasLocation } }
+        mapView.contentDescription = if (tripsOnMap.isEmpty()) {
+            "Map without trips yet"
+        } else {
+            "Map with $pinCount pins of ${tripsOnMap.size} trips. Use actions to show a trip."
+        }
+        val actionIds = tripsOnMap.map { trip ->
+            val firstStop = trip.places.indexOfFirst { it.hasLocation }
+            ViewCompat.addAccessibilityAction(mapView, "Show trip ${trip.name}") { _, _ ->
+                currentOnPinClick(trip.id, firstStop)
+                true
+            }
+        }
+        onDispose { actionIds.forEach { ViewCompat.removeAccessibilityAction(mapView, it) } }
+    }
     Box(modifier = modifier) {
         AndroidView(
             factory = { mapView },
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics { contentDescription = "Map with $pinCount pins of your trips" }
+            modifier = Modifier.fillMaxSize()
         )
 
         Column(modifier = Modifier.align(Alignment.BottomStart)) {
@@ -992,6 +1014,7 @@ private fun TripOverviewSheet(
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = trip.name,
+                modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -1100,6 +1123,7 @@ private fun EntryDetailSheet(
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = place.name,
+                modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -1179,6 +1203,7 @@ private fun NewLocationSheet(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = "New entry here?",
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface

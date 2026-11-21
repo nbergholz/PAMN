@@ -118,6 +118,41 @@ resultado obtenido se rellena en cada ejecución:
 | Mapa con varios pines juntos | Alejar el zoom | Los pines cercanos se agrupan en un *cluster*; el viaje seleccionado nunca se agrupa | — |
 | Búsqueda | Escribir un prefijo de persona o viaje | Solo coinciden los valores que **empiezan** por él | — |
 
+### 3.1 Auditoría de accesibilidad (WCAG 2.1 AA, 21/11/2026)
+
+**Método.** En el emulador `Medium_Phone_API_37.0` (420 dpi, cuenta `test`) se recorrieron todas las
+pantallas: tour, login, registro, mapa, creación de entrada, feed, detalle y edición de viaje,
+perfil, actividad, ajustes y diálogos. En cada una se volcó el árbol de accesibilidad con
+`uiautomator dump`, que es lo que lee TalkBack, y un script comprobó dos cosas: elementos
+interactivos de menos de 48 × 48 dp y elementos interactivos sin etiqueta. Después se repitió el
+recorrido con el tamaño de fuente del sistema al **200 %** (`font_scale 2.0`, WCAG 1.4.4). Los
+contrastes se calcularon con la fórmula de WCAG para todos los pares de colores del tema claro y
+del oscuro. No se usó la app Accessibility Scanner porque necesita la Play Store con una cuenta
+de Google.
+
+**Resultado general.** Todos los textos cumplen 4.5:1 en ambos temas. Todos los elementos
+interactivos miden al menos 48 dp y tienen etiqueta. Con la fuente al 200 % ninguna pantalla
+pierde contenido ni funciones: los textos largos se acortan con "…" y el texto completo sigue
+en el detalle. Los errores de los formularios se anuncian. Se encontraron y corrigieron estos
+problemas:
+
+| # | Problema | Criterio WCAG | Corrección |
+|---|---|---|---|
+| A1 | El borde de los campos de texto, interruptores y puntos del tour (`outline`) tenía 1.3:1 sobre el fondo crema (1.8:1 en el tema oscuro) | 1.4.11 (3:1 para componentes) | `outline` nuevo: `#867D6C` (3.5:1) y `#7A8DA1` en oscuro (4.5:1); los separadores decorativos usan `outlineVariant` |
+| A2 | Los pines del mapa se dibujan en la superficie de MapLibre: TalkBack no los veía y el mapa se anunciaba con el texto genérico de MapLibre | 1.1.1, 2.1.1 | El mapa se describe ("Map with 6 pins of 2 trips") y ofrece cada viaje como acción de accesibilidad ("Show trip …"), que equivale a tocar su primer pin |
+| A3 | El avatar junto a cada burbuja del feed medía 34 dp y TalkBack solo leía la inicial | Regla del proyecto de 48 dp (2.5.5 es AAA), 4.1.2 | Área táctil de 48 dp con el mismo círculo de 34 dp; se anuncia "Profile of anna, button" |
+| A4 | El interruptor "Private profile" no tenía nombre ("On, switch") | 4.1.2 | Toda la fila es el interruptor (`toggleable`), como los de notificaciones |
+| A5 | Los avatares leían la inicial ("T") aunque hubiera foto, también la foto ampliable del perfil | 1.1.1 | La inicial es decorativa; la foto ampliable se anuncia "Profile photo of …" y la de la actividad "Profile of …" |
+| A6 | Los títulos de pantalla y de sección no eran encabezados, así que no se podía saltar entre ellos | 1.3.1, 2.4.6 | `heading()` en todos los títulos de pantalla, en las secciones de ajustes, creación, búsqueda y edición, y en cada parada del detalle |
+| A7 | Los mensajes de éxito y error de Ajustes (p. ej. "Password changed") no se anunciaban | 4.1.3 | `liveRegion` educada, como en login y registro |
+| A8 | El contador de likes se leía suelto ("1") después del botón | 1.3.1 | El número es el estado del botón: "Like trip, 1 like" |
+| A9 | Los contadores de seguidores/seguidos no tenían rol de botón | 4.1.2 | `Role.Button` con la acción "Show list" y altura mínima de 48 dp |
+| A10 | Al 200 % el número del distintivo de la campana quedaba cortado y además se leía dos veces | 1.4.4 | El número mantiene su tamaño (el recuento ya está en la descripción de la campana) y no se lee aparte |
+
+**Pendiente de comprobar a mano.** Hace falta un recorrido completo con TalkBack activado, sobre
+todo el menú de acciones del mapa (A2), porque `adb` no puede hacer los gestos de varios dedos de
+TalkBack.
+
 ---
 
 ## 4. Errores detectados y correcciones

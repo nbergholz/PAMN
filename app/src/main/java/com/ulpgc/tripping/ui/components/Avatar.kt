@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -83,7 +84,11 @@ fun Avatar(
             // with the system font scale: dividing the sp by the scale
             // keeps it fitting inside at 200% too (Phase 3, point 46).
             fontSize = ((size.value / 2.3f) / fontScale).sp,
-            maxLines = 1
+            maxLines = 1,
+            // Decorative like the photo: the username is always shown
+            // next to the avatar, so TalkBack should not read a bare "T"
+            // (also not while a photo covers the letter).
+            modifier = Modifier.clearAndSetSemantics {}
         )
         if (photoUrl != null) {
             AsyncImage(

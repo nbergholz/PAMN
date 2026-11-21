@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -325,7 +326,7 @@ fun AddEntryScreen(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).semantics { heading() }
             )
             TextButton(onClick = ::save, enabled = canSave) {
                 Text("Save")
@@ -567,6 +568,7 @@ fun AddEntryScreen(
 private fun SectionTitle(text: String) {
     Text(
         text = text,
+        modifier = Modifier.semantics { heading() },
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface
@@ -895,7 +897,7 @@ private fun LocationPickerDialog(
                             LazyColumn(modifier = Modifier.heightIn(max = minOf(320.dp, dialogHeight * 0.35f))) {
                                 items(results) { result ->
                                     SearchResultRow(result = result, onClick = { choose(result) })
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
                             }
                         } else if (!isSearching && query.trim().length >= 3 && chosen == null) {

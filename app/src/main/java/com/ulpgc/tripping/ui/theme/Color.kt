@@ -54,7 +54,14 @@ val OwnTripContainerDark = Color(0xFF4A382C)
 // the orange own-trip bubble (4.2:1 -> 4.8:1); on cream it goes from
 // 4.7:1 to 5.3:1 (Phase 4, point 11).
 val TextMuted = Color(0xFF566470)       // 5.3:1 on cream (WCAG AA)
+// Light line for dividers and decorative frames only (1.3:1 on cream).
 val OutlineWarm = Color(0xFFD9D1BF)
+// Borders that mark a control (text fields, switches, outlined buttons,
+// page dots) need 3:1 against what is around them (WCAG 1.4.11):
+// 3.5:1 on cream, 4.0:1 on cards, 3.2:1 on the orange container.
+val OutlineStrong = Color(0xFF867D6C)
+// Dark theme counterpart: 4.5:1 on the background, 3.9:1 on cards.
+val OutlineStrongDark = Color(0xFF7A8DA1)
 
 // Dark theme surfaces (deep navy, keeps the same brand feel)
 val NavyBackground = Color(0xFF1A2634)

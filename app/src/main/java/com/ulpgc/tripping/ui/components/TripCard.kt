@@ -31,6 +31,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -112,13 +117,7 @@ fun TripCard(
         verticalAlignment = Alignment.Top
     ) {
         if (!isOwnTrip) {
-            Avatar(
-                username = author?.username ?: "T",
-                size = 34.dp,
-                photoUrl = author?.avatarUrl,
-                modifier = Modifier.clickable(onClick = onAuthorClick)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+            AuthorAvatarButton(author = author, onClick = onAuthorClick)
         }
 
         Column(
@@ -238,14 +237,31 @@ fun TripCard(
         }
 
         if (isOwnTrip) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Avatar(
-                username = author?.username ?: "T",
-                size = 34.dp,
-                photoUrl = author?.avatarUrl,
-                modifier = Modifier.clickable(onClick = onAuthorClick)
-            )
+            AuthorAvatarButton(author = author, onClick = onAuthorClick)
         }
+    }
+}
+
+/**
+ * The small avatar next to a feed bubble, which opens the author's
+ * profile. The circle stays 34 dp, but the touch target around it is
+ * 48 dp (WCAG target size), and TalkBack reads "Profile of anna" instead
+ * of the bare initial.
+ */
+@Composable
+private fun AuthorAvatarButton(author: User?, onClick: () -> Unit) {
+    val name = author?.username ?: "Traveler"
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = "Open profile", role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = "Profile of $name" },
+        // Top-aligned so the circle lines up with the sender line,
+        // as before; the extra target area hangs below it.
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Avatar(username = author?.username ?: "T", size = 34.dp, photoUrl = author?.avatarUrl)
     }
 }
 
@@ -261,7 +277,14 @@ fun LikeButton(
     modifier: Modifier = Modifier
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+        // The count belongs to the button ("Like trip, 3 likes"), so
+        // TalkBack does not read a lone number after it.
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(32.dp)
+                .semantics { stateDescription = if (count == 1) "1 like" else "$count likes" }
+        ) {
             Icon(
                 imageVector = if (isLiked) {
                     Icons.Filled.Favorite
@@ -281,7 +304,8 @@ fun LikeButton(
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clearAndSetSemantics {}
             )
         }
     }

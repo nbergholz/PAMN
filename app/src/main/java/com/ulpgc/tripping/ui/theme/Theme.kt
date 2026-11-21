@@ -39,7 +39,10 @@ private val LightColorScheme = lightColorScheme(
     onSurface = Navy,
     surfaceVariant = WarmWhite,
     onSurfaceVariant = TextMuted,
-    outline = OutlineWarm,
+    // outline draws the border of text fields, switches and outlined
+    // buttons, so it must reach 3:1 (WCAG 1.4.11); dividers and other
+    // decorative lines use the lighter outlineVariant.
+    outline = OutlineStrong,
     outlineVariant = OutlineWarm,
     error = Maroon,
     onError = Color.White,
@@ -74,7 +77,7 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = CreamOnDark,
     surfaceVariant = NavySurface,
     onSurfaceVariant = Color(0xFFA9B6C2),
-    outline = Color(0xFF3C4E60),
+    outline = OutlineStrongDark,
     outlineVariant = Color(0xFF2A3D51),
     error = Color(0xFFE98B8B),
     onError = Navy,

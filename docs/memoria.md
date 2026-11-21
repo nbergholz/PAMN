@@ -98,6 +98,10 @@ Implementación: `ui/viewmodel/` (lógica de negocio, probada en la JVM con *fak
 Detalle en [pruebas.md](pruebas.md): tests automatizados (140, 0 fallos, con CI), casos manuales con
 condición / acción / resultado esperado y obtenido, errores detectados y correcciones, dispositivos
 y evidencias. En curso: la tabla de casos manuales con los resultados obtenidos en el emulador.
+La auditoría de accesibilidad (WCAG 2.1 AA, sección 3.1 de pruebas.md) revisó todas las pantallas
+en el emulador, también con la fuente al 200 %, y corrigió diez problemas: el contraste de los
+bordes de los campos, los pines del mapa inaccesibles para TalkBack, áreas táctiles, etiquetas,
+encabezados y mensajes de estado.
 
 ## Apartado 8 — Proceso de desarrollo y gestión del proyecto
 

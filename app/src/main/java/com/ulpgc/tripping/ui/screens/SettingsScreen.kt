@@ -43,7 +43,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -146,6 +150,7 @@ fun SettingsScreen(
             }
             Text(
                 text = "Settings",
+                modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -328,7 +333,11 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Privacy")
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        // The whole row is the switch, so TalkBack reads its label and
+                        // explanation with it and a tap on the text toggles it too.
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = user.isPrivate, role = Role.Switch, onValueChange = onSetPrivate),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(
@@ -347,10 +356,7 @@ fun SettingsScreen(
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Switch(
-                            checked = user.isPrivate,
-                            onCheckedChange = onSetPrivate
-                        )
+                        Switch(checked = user.isPrivate, onCheckedChange = null)
                     }
                 }
             }
@@ -507,7 +513,7 @@ private fun NotificationsOffNotice(onTurnOn: () -> Unit) {
 private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
-        modifier = modifier,
+        modifier = modifier.semantics { heading() },
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary
@@ -520,6 +526,9 @@ private fun ResultMessage(message: String, success: Boolean) {
     if (message.isNotEmpty()) {
         Text(
             text = message,
+            // Announced by TalkBack as soon as it appears (WCAG 4.1.3),
+            // like the errors of the login and register forms.
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodyMedium,
             color = if (success) MaterialTheme.colorScheme.secondary
             else MaterialTheme.colorScheme.error

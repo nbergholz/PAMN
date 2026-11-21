@@ -350,7 +350,7 @@ private fun Screenshot(@DrawableRes image: Int, description: String?) {
             .shadow(elevation = 10.dp, shape = shape)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
     )
 }
 

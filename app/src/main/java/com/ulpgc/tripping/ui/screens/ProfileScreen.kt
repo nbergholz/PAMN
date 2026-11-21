@@ -43,7 +43,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -165,7 +170,21 @@ fun ProfileScreen(
                 IconButton(onClick = onActivityClick) {
                     BadgedBox(
                         badge = {
-                            if (unreadActivity > 0) Badge { Text(if (unreadActivity > 99) "99+" else "$unreadActivity") }
+                            if (unreadActivity > 0) {
+                                Badge {
+                                    // The badge has a fixed height and the icon button
+                                    // clips it, so the digit keeps its normal size at
+                                    // large font scales instead of being cut off. The
+                                    // count is part of the bell's description, so the
+                                    // badge itself is hidden from TalkBack.
+                                    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                                    Text(
+                                        text = if (unreadActivity > 99) "99+" else "$unreadActivity",
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize / fontScale,
+                                        modifier = Modifier.clearAndSetSemantics {}
+                                    )
+                                }
+                            }
                         }
                     ) {
                         Icon(
@@ -212,10 +231,12 @@ fun ProfileScreen(
                         size = 64.dp,
                         photoUrl = photoUrl,
                         modifier = if (photoUrl != null) {
-                            Modifier.clickable(
-                                onClickLabel = "Enlarge profile photo",
-                                role = Role.Button
-                            ) { showPhoto = true }
+                            Modifier
+                                .clickable(
+                                    onClickLabel = "Enlarge",
+                                    role = Role.Button
+                                ) { showPhoto = true }
+                                .semantics { contentDescription = "Profile photo of ${user.username}" }
                         } else Modifier
                     )
                     if (showPhoto && photoUrl != null) {
@@ -229,6 +250,7 @@ fun ProfileScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = user.username,
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -340,7 +362,7 @@ fun ProfileScreen(
             // Trips (hidden on locked profiles), page by page (point 14)
             if (!isContentLocked) {
                 item(key = "divider") {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 if (trips.isEmpty()) {
                     // While the first page is still being fetched the
@@ -363,7 +385,7 @@ fun ProfileScreen(
                                 null
                             }
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
                 if (tripsLoading || tripsError || !tripsEnd) {
@@ -568,7 +590,16 @@ private fun StatItem(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            // Read as one button ("12 Followers, button, double tap to
+            // show list") and at least 48 dp tall at any font scale.
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(onClickLabel = "Show list", role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier.semantics(mergeDescendants = true) {}
+                }
+            )
+            .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Text(
