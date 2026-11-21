@@ -238,6 +238,10 @@ fun AddEntryScreen(
     var showLocationPicker by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
+    // A double tap on Save must not fire twice: saving navigates away
+    // at once, so the flag only has to outlive the first tap.
+    var saving by remember { mutableStateOf(false) }
+
     // Suggests a name for a spot picked on the map (reverse geocoding).
     LaunchedEffect(isLookupPending, latitude, longitude) {
         val lat = latitude
@@ -280,6 +284,9 @@ fun AddEntryScreen(
     val canSave = missing.isEmpty()
 
     fun save() {
+        // A double tap on Save must not create the trip or the stop twice.
+        if (saving) return
+        saving = true
         val place = TripPlace(
             name = placeName.trim(),
             date = date,
@@ -314,7 +321,7 @@ fun AddEntryScreen(
                 Icon(imageVector = Icons.Filled.Close, contentDescription = "Discard")
             }
             Text(
-                text = "New entry",
+                text = if (isNewTrip) "New entry" else "Add stop to trip",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,

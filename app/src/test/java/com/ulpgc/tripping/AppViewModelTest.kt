@@ -16,6 +16,7 @@ import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.PushEvent
 import com.ulpgc.tripping.data.remote.PushNotifier
 import com.ulpgc.tripping.ui.viewmodel.AppViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -233,6 +234,34 @@ class AppViewModelTest {
         // Asking again at the end does nothing.
         vm.loadMoreFeed()
         assertEquals(31, vm.uiState.value.feed.size)
+    }
+
+    @Test
+    fun `a feed page that fails is flagged and retried from the same cursor`() {
+        val fake = FakeAppDataRepository(extraTrips = extraTrips("u_sofia", 25))
+        val vm = AppViewModel(repository = fake, activityRepository = FakeActivityRepository())
+        vm.load()
+        assertEquals(20, vm.uiState.value.feed.size)
+
+        // The connection drops while asking for the second page.
+        fake.failLoads = true
+        vm.loadMoreFeed()
+
+        // The screen is told about it, the spinner stops and nothing of
+        // the missing page is appended (point 14).
+        assertTrue(vm.uiState.value.feedPageError)
+        assertFalse(vm.uiState.value.feedLoading)
+        assertEquals(20, vm.uiState.value.feed.size)
+
+        // The connection comes back: the retry runs from the same cursor,
+        // so the page is loaded once and the list still ends at 31.
+        fake.failLoads = false
+        vm.loadMoreFeed()
+
+        assertFalse(vm.uiState.value.feedPageError)
+        assertFalse(vm.uiState.value.feedLoading)
+        assertEquals(31, vm.uiState.value.feed.size)
+        assertTrue(vm.uiState.value.feedEnd)
     }
 
     @Test
@@ -694,6 +723,20 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `a profile photo that cannot be removed brings the old one back and warns`() {
+        runBlocking { viewModel.setProfilePhoto("content://picked/1") }
+        val photo = viewModel.currentUser()!!.avatarUrl!!
+        repository.failWrites = true
+
+        viewModel.removeProfilePhoto()
+
+        // The optimistic initial must not stay as if the removal had
+        // worked: Firestore rejected it, so the photo is shown again.
+        assertEquals(photo, viewModel.currentUser()!!.avatarUrl)
+        assertTrue(viewModel.uiState.value.writeError)
+    }
+
+    @Test
     fun `a profile photo that cannot be saved keeps the old one and warns`() {
         val failing = AppViewModel(repository = FakeAppDataRepository(failWrites = true), activityRepository = FakeActivityRepository())
         failing.load()
@@ -927,7 +970,11 @@ class AppViewModelTest {
                 TripPlace(
                     name = "Puerto de la Cruz",
                     photos = listOf(
-                        TripPhoto(id = "new_photo", url = "u", description = "By the pool")
+                        TripPhoto(
+                            id = "new_photo",
+                            url = "https://photos.test/pool.jpg",
+                            description = "By the pool"
+                        )
                     )
                 )
             )
@@ -938,6 +985,9 @@ class AppViewModelTest {
         assertEquals(listOf("Puerto de la Cruz"), trip.places.map { it.name })
         // The description belongs to the photo and is saved with the trip.
         assertEquals("By the pool", trip.places[0].photos[0].description)
+        // An already hosted photo keeps its URL and is never uploaded again.
+        assertEquals("https://photos.test/pool.jpg", trip.places[0].photos[0].url)
+        assertTrue(repository.tripPhotos.isEmpty())
         // The rest of the trips stay untouched.
         assertEquals("Gran Canaria", viewModel.tripById("t_gran_canaria")!!.name)
     }
@@ -961,6 +1011,32 @@ class AppViewModelTest {
         assertTrue(saved.places.none { place -> place.photos.any { it.url.startsWith("content://") } })
         // The bytes were stored first, under the id of the photo.
         assertEquals("content://draft/1", repository.tripPhotos["${trip.id}/draft"])
+    }
+
+    @Test
+    fun `a draft photo that cannot be uploaded is dropped and warns`() {
+        // Only the blob write fails: the trip document itself can be saved.
+        repository.failTripPhotoUploads = true
+        val trip = viewModel.tripById("t_gran_canaria")!!
+        val photosBefore = trip.places[0].photos.size
+        val draft = trip.places[0].copy(
+            photos = trip.places[0].photos + TripPhoto(id = "draft", url = "content://draft/1")
+        )
+
+        viewModel.updateTrip(trip.id, trip.name, listOf(draft) + trip.places.drop(1))
+
+        // The rest of the edit still lands, without the photo nobody
+        // could store, and the user is warned instead of thinking it was
+        // saved with the trip.
+        val saved = viewModel.tripById(trip.id)!!
+        assertEquals(photosBefore, saved.places[0].photos.size)
+        assertTrue(saved.places[0].photos.none { it.id == "draft" })
+        assertTrue(viewModel.uiState.value.writeError)
+        // No local picker URI ever reaches Firestore...
+        val persisted = repository.changedTrips().last()
+        assertTrue(persisted.places.none { place -> place.photos.any { it.url.startsWith("content://") } })
+        // ...and the blob was never stored either.
+        assertFalse(repository.tripPhotos.containsKey("${trip.id}/draft"))
     }
 
     @Test
@@ -1251,6 +1327,30 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `a trip that could not be saved leaves the feed and warns`() {
+        val fake = FakeAppDataRepository(failWrites = true)
+        val vm = AppViewModel(repository = fake, activityRepository = FakeActivityRepository())
+        vm.load()
+        val feedBefore = vm.uiState.value.feed.size
+        val tripsBefore = vm.uiState.value.trips.size
+        val postsBefore = vm.uiState.value.postCounts["u_daniela"]
+
+        val tripId = vm.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+
+        // The optimistic trip existed only on this screen: it is removed
+        // again so the feed never shows a trip the database does not have.
+        assertEquals(null, vm.tripById(tripId))
+        assertEquals(feedBefore, vm.uiState.value.feed.size)
+        assertEquals(tripsBefore, vm.uiState.value.trips.size)
+        assertEquals(postsBefore, vm.uiState.value.postCounts["u_daniela"])
+        assertEquals(MapSelection.None, vm.uiState.value.mapSelection)
+        // Nothing was persisted and the user is warned.
+        assertEquals(null, fake.storedTrip(tripId))
+        assertTrue(fake.changedTrips().isEmpty())
+        assertEquals(null, vm.uiState.value.savedNotice)
+    }
+
+    @Test
     fun `saving a trip or stop offers to add another stop to it`() {
         val tripId = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
         val created = viewModel.uiState.value.savedNotice!!
@@ -1286,6 +1386,34 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `a double tap on Save stores a single trip`() {
+        // The write is held in flight, like a Firestore save that has not
+        // answered yet when the second tap of a double tap arrives.
+        val hold = CompletableDeferred<Unit>()
+        repository.holdSaveTrip = hold
+
+        val first = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+        val second = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+
+        // The second tap works on the same trip instead of creating a
+        // duplicate one.
+        assertEquals(first, second)
+        hold.complete(Unit)
+
+        // One trip in the database, in the feed and in the profile...
+        assertEquals(1, repository.changedTrips().count { it.id == first })
+        assertEquals(1, viewModel.uiState.value.feed.count { it.id == first })
+        assertEquals(1, viewModel.tripsOf("u_daniela").count { it.id == first })
+        // ...and the followers are notified exactly once.
+        assertEquals(listOf<PushEvent>(PushEvent.NewTrip(first)), pushes.events)
+        // The guard is released once the save finished: the next Save
+        // creates a new trip as usual.
+        viewModel.createTrip("Second", "#DB6637", TripPlace(name = "Reykjavik"))
+        hold.complete(Unit)
+        assertEquals("Second", repository.changedTrips().last().name)
+    }
+
+    @Test
     fun `addPlaceToTrip appends the stop and keeps the trip in place`() {
         val orderBefore = viewModel.uiState.value.trips.map { it.id }
         val createdBefore = viewModel.tripById("t_tenerife")!!.createdAt
@@ -1303,6 +1431,26 @@ class AppViewModelTest {
         assertEquals(createdBefore, trip.createdAt)
         assertEquals(trip.createdAt, repository.storedTrip("t_tenerife")!!.createdAt)
         assertEquals(orderBefore, viewModel.uiState.value.trips.map { it.id })
+    }
+
+    @Test
+    fun `a stop that could not be saved rolls the trip back and warns`() {
+        val fake = FakeAppDataRepository(failWrites = true)
+        val vm = AppViewModel(repository = fake, activityRepository = FakeActivityRepository())
+        vm.load()
+        val before = vm.tripById("t_tenerife")!!
+
+        vm.addPlaceToTrip("t_tenerife", newPlace)
+
+        // The optimistic stop never reached Firestore, so the trip is
+        // shown as it really is and the user is warned.
+        assertEquals(before, vm.tripById("t_tenerife"))
+        assertEquals(before, fake.storedTrip("t_tenerife"))
+        assertTrue(fake.changedTrips().isEmpty())
+        assertTrue(vm.uiState.value.writeError)
+        // The pin selection falls back to the trip: the index set while
+        // the stop was still optimistic points past the restored trip.
+        assertEquals(MapSelection.TripSelected("t_tenerife"), vm.uiState.value.mapSelection)
     }
 
     @Test

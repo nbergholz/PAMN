@@ -5,6 +5,7 @@ import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.data.remote.AppDataRepository
 import com.ulpgc.tripping.data.remote.Page
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -42,6 +43,7 @@ class FakeAppDataRepository(
     var failLoads: Boolean = false,
     var failWrites: Boolean = false,
     var emitSnapshots: Boolean = true,
+    var failTripPhotoUploads: Boolean = false,
     extraUsers: List<User> = emptyList(),
     extraTrips: List<Trip> = emptyList()
 ) : AppDataRepository {
@@ -209,6 +211,12 @@ class FakeAppDataRepository(
     /** Local URIs whose photo was saved as the profile photo, in order. */
     val avatarPhotos = mutableListOf<String>()
 
+    /**
+     * When set, [saveTrip] waits on it before storing anything, so a test
+     * can hold a write in flight (e.g. to simulate a double tap).
+     */
+    var holdSaveTrip: CompletableDeferred<Unit>? = null
+
     override suspend fun setAvatarPhoto(id: String, localUri: String): String {
         if (failWrites) throw IOException("network unreachable")
         avatarPhotos += localUri
@@ -235,7 +243,10 @@ class FakeAppDataRepository(
     val tripPhotos = linkedMapOf<String, String>()
 
     override suspend fun setTripPhoto(tripId: String, photoId: String, localUri: String): String {
-        if (failWrites) throw IOException("network unreachable")
+        // A blob write can fail while the document writes still work, so
+        // the tests can check that a draft photo is dropped instead of a
+        // local picker URI reaching Firestore.
+        if (failWrites || failTripPhotoUploads) throw IOException("network unreachable")
         tripPhotos["$tripId/$photoId"] = localUri
         // Like the real repository: the blob lives in the trip document
         // and the returned URL is this device's local copy of it.
@@ -260,6 +271,7 @@ class FakeAppDataRepository(
 
     override suspend fun saveTrip(trip: Trip) {
         if (failWrites) throw IOException("network unreachable")
+        holdSaveTrip?.await()
         changedTrips.add(trip)
         trips.update { list ->
             if (list.any { it.id == trip.id }) {
