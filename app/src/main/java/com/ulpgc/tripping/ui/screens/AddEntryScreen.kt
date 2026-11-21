@@ -238,11 +238,20 @@ fun AddEntryScreen(
         val lat = latitude
         val lon = longitude
         if (!isLookupPending || lat == null || lon == null) return@LaunchedEffect
-        isLookupPending = false
-        if (isPlaceNameEdited) return@LaunchedEffect
+        if (isPlaceNameEdited) {
+            isLookupPending = false
+            return@LaunchedEffect
+        }
         isLookingUp = true
-        lookUpPlaceName(lat, lon)?.let { placeName = it }
-        isLookingUp = false
+        try {
+            lookUpPlaceName(lat, lon)?.let { placeName = it }
+            // Cleared only now: isLookupPending is a key of this effect, so
+            // changing it before the lookup would cancel the request.
+            isLookupPending = false
+        } finally {
+            // Also runs when a new spot cancels the lookup.
+            isLookingUp = false
+        }
     }
 
     val photoPicker = rememberLauncherForActivityResult(
