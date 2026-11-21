@@ -31,7 +31,9 @@ APKs and test reports there, not in `app/build/`. Do not remove this workaround.
 4. Instrumented tests (`app/src/androidTest`, `connectedAndroidTest`) need a running emulator, so the
    same rule applies to them.
 5. To log in when testing in the emulator, use the test account: username **`test`**, password
-   **`passwort`**. A second test account can be accessed via: username **`test2`**, password **`passwort`**. Do not use or create other accounts for testing unless told to.
+   **`passwort`**. A second test account can be accessed via: username **`test2`**, password **`passwort`**. A third
+   account, **`Pedro`** (`test3@gmail.com`, password **`passwort`**), holds the demo trips shown in the
+   onboarding screenshots; keep its content tidy. Do not use or create other accounts for testing unless told to.
 
 ## Git rules
 
@@ -82,7 +84,11 @@ of the plan:
   in `data/remote/PushNotifier.kt`, `DeviceTokens.kt`, `ActivityRepository.kt`, the `notifications/`
   package and `ui/screens/ActivityScreen.kt`. The Worker's service account key is a Cloudflare secret and must never
   be committed.
-- Not built yet: onboarding screen, language selector, mini-map on the trip detail screen.
+- The onboarding tour (`ui/screens/OnboardingScreen.kt`) shows real screenshots stored in
+  `res/drawable-nodpi/onboarding_*.webp`. When a screen they show changes noticeably, retake them in
+  the emulator with the demo account **`Pedro`** (`test3@gmail.com`, password **`passwort`**), crop
+  the status and gesture bars (720 x 1516 px WebP) and keep the descriptions in `onboardingPages` in sync.
+- Not built yet: language selector, mini-map on the trip detail screen.
 
 ## Architecture and code conventions
 

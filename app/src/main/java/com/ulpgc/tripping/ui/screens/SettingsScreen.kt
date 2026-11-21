@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.outlined.Tour
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -74,7 +75,8 @@ import kotlinx.coroutines.launch
  * - **Notifications**: one switch per push type (new trips, follow
  *   requests, likes). Turning one on asks for the notification permission
  *   on Android 13+ if it is missing.
- * - **Log out**: after a confirmation, back to the Login / Register screens.
+ * - **Account**: "Show app tour" opens the onboarding tour again; **Log
+ *   out**, after a confirmation, goes back to the Login / Register screens.
  *
  * The screen only keeps UI state (fields, open dialogs); every action is a
  * lambda wired to the ViewModel.
@@ -91,7 +93,8 @@ fun SettingsScreen(
     onRemovePhoto: () -> Unit,
     notificationPrefs: NotificationPrefs,
     onNotificationPrefsChange: (NotificationPrefs) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onShowTour: () -> Unit = {}
 ) {
     // Photo Picker: no storage permission needed.
     val photoPicker = rememberLauncherForActivityResult(
@@ -382,6 +385,17 @@ fun SettingsScreen(
             item(key = "account") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Account")
+                    OutlinedButton(
+                        onClick = onShowTour,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Tour,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Show app tour")
+                    }
                     OutlinedButton(
                         onClick = { confirmLogout = true },
                         modifier = Modifier.fillMaxWidth(),

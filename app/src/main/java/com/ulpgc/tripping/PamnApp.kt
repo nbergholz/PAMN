@@ -58,6 +58,7 @@ import com.ulpgc.tripping.ui.screens.EditTripScreen
 import com.ulpgc.tripping.ui.screens.ExploreScreen
 import com.ulpgc.tripping.ui.screens.LoginScreen
 import com.ulpgc.tripping.ui.screens.MapScreen
+import com.ulpgc.tripping.ui.screens.OnboardingScreen
 import com.ulpgc.tripping.ui.screens.ProfileScreen
 import com.ulpgc.tripping.ui.screens.RegisterScreen
 import com.ulpgc.tripping.ui.screens.SettingsScreen
@@ -68,6 +69,10 @@ import kotlinx.coroutines.launch
 
 /** Navigation routes of the app. */
 object Routes {
+    /** Onboarding tour on the first launch, before Login / Register. */
+    const val ONBOARDING = "onboarding"
+    /** The same tour opened again from Settings. */
+    const val TOUR = "tour"
     const val AUTH = "auth"
     const val LOGIN = "login"
     const val REGISTER = "register"
@@ -101,6 +106,18 @@ object Routes {
         return if (params.isEmpty()) "add" else "add?" + params.joinToString("&")
     }
 }
+
+/**
+ * First screen of the app: the Map when somebody is signed in, otherwise
+ * the onboarding tour until it has been seen once on this device, and
+ * Login after that.
+ */
+fun startDestinationOf(isLoggedIn: Boolean, hasSeenOnboarding: Boolean): String =
+    when {
+        isLoggedIn -> Routes.MAP
+        !hasSeenOnboarding -> Routes.ONBOARDING
+        else -> Routes.AUTH
+    }
 
 /**
  * Navigates to [route] without ever leaving two copies of the same screen on
@@ -166,7 +183,9 @@ private fun tabRouteOf(route: String?): String? =
  * other people's profiles, the full content of a trip and Settings.
  *
  * While nobody is signed in, the app starts on the auth graph (Login /
- * Register) without the bottom bar instead.
+ * Register) without the bottom bar instead; on the first launch of an
+ * install the onboarding tour comes before it ([hasSeenOnboarding], saved
+ * through [onOnboardingSeen]).
  *
  * [pushTarget] is the screen of a tapped notification; it is opened once
  * somebody is signed in, then reported back with [onPushTargetOpened].
@@ -175,6 +194,8 @@ private fun tabRouteOf(route: String?): String? =
 fun PamnApp(
     pushTarget: PushTarget? = null,
     onPushTargetOpened: () -> Unit = {},
+    hasSeenOnboarding: Boolean = true,
+    onOnboardingSeen: () -> Unit = {},
     viewModel: AppViewModel = viewModel(),
     authViewModel: AuthViewModel = viewModel()
 ) {
@@ -198,8 +219,15 @@ fun PamnApp(
     // Decided once at startup; every later change of the session (login,
     // logout, a session restored late or dropped from another device) is
     // handled by the LaunchedEffect below.
-    val startDestination = remember { if (authState.isLoggedIn) Routes.MAP else Routes.AUTH }
-    val isAuthScreen = currentRoute == Routes.LOGIN || currentRoute == Routes.REGISTER
+    val startDestination = remember { startDestinationOf(authState.isLoggedIn, hasSeenOnboarding) }
+    // The screens shown while signed out. The first-launch tour belongs
+    // here: the session effect below must neither kick it to Login nor
+    // treat it as part of the app. The replay from Settings (TOUR) is
+    // inside the app and only hides the bottom bar.
+    val isAuthScreen = currentRoute == Routes.LOGIN ||
+        currentRoute == Routes.REGISTER ||
+        currentRoute == Routes.ONBOARDING
+    val showBottomBar = !isAuthScreen && currentRoute != Routes.TOUR
 
     // Back on the first screen of the stack (nothing left to pop) would
     // close the app, so it asks first; a second Back while the dialog is
@@ -235,6 +263,9 @@ fun PamnApp(
     // navigation in exactly one place.
     LaunchedEffect(authState.isLoggedIn) {
         if (authState.isLoggedIn) {
+            // Somebody who already uses the app (e.g. signed in before
+            // the tour existed) does not need it after a logout.
+            onOnboardingSeen()
             // A rotation recreates the Activity (and this effect) but the
             // ViewModel keeps the session in memory. Reloading then would
             // wipe the state, flash the loading screen over the open
@@ -305,7 +336,7 @@ fun PamnApp(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (!isAuthScreen) {
+            if (showBottomBar) {
                 // Your own photo for the Profile tab of the bar, the same
                 // one the feed and the profile header show (point 8).
                 val me = state.users.find { it.id == state.currentUserId }
@@ -343,6 +374,34 @@ fun PamnApp(
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
         ) {
+            composable(Routes.ONBOARDING) {
+                // Leaving the tour replaces it with the auth graph, so
+                // Back from Login closes the app instead of reopening it.
+                fun leaveTour(openRegister: Boolean) {
+                    onOnboardingSeen()
+                    navController.navigate(Routes.AUTH) {
+                        popUpTo(Routes.ONBOARDING) { inclusive = true }
+                    }
+                    // Register always has Login below it on the stack.
+                    if (openRegister) navController.navigate(Routes.REGISTER)
+                }
+                OnboardingScreen(
+                    isReplay = false,
+                    onLogin = { leaveTour(openRegister = false) },
+                    onCreateAccount = { leaveTour(openRegister = true) },
+                    onClose = { leaveTour(openRegister = false) }
+                )
+            }
+
+            composable(Routes.TOUR) {
+                OnboardingScreen(
+                    isReplay = true,
+                    onLogin = {},
+                    onCreateAccount = {},
+                    onClose = { navController.popBackStack() }
+                )
+            }
+
             navigation(startDestination = Routes.LOGIN, route = Routes.AUTH) {
                 composable(Routes.LOGIN) {
                     LoginScreen(
@@ -760,6 +819,7 @@ fun PamnApp(
                         onRemovePhoto = viewModel::removeProfilePhoto,
                         notificationPrefs = state.notificationPrefs,
                         onNotificationPrefsChange = viewModel::setNotificationPrefs,
+                        onShowTour = { navController.navigateSingle(Routes.TOUR) },
                         onLogout = {
                             // The LaunchedEffect above sees isLoggedIn turn
                             // false and clears the whole back stack (incl.

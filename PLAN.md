@@ -66,6 +66,7 @@ com.ulpgc.tripping
 com.ulpgc.tripping
 ├── MainActivity.kt, PamnApp.kt   # Single activity, NavHost, routes, bottom bar
 ├── data
+│   ├── local          # OnboardingStore (SharedPreferences: tour already seen)
 │   ├── model          # UI/data models (User, Trip, TripPlace, MapSelection, AppUiState, auth form errors)
 │   ├── remote         # Service interfaces + implementations: AppDataRepository (Firestore),
 │   │                  # AuthRepository (Firebase Auth), PhotoStore (Storage), Nominatim, Photon
@@ -73,7 +74,7 @@ com.ulpgc.tripping
 └── ui
     ├── components     # Avatar, TripCard, TripRow, TripMapView, UserRow, AuthFields, DataState,
     │                  # LoadMoreFooter, ExitAppDialog
-    ├── screens        # Login, Register, Explore, Map, AddEntry, TripDetail, EditTrip, Profile, Settings
+    ├── screens        # Onboarding, Login, Register, Explore, Map, AddEntry, TripDetail, EditTrip, Profile, Settings
     ├── theme          # Color.kt, Theme.kt, Type.kt
     └── viewmodel      # AppViewModel, AuthViewModel
 ```
@@ -241,11 +242,11 @@ Written on app start and in `FirebaseMessagingService.onNewToken`; deleted on lo
 ## 5. Detailed Feature & Screen Specifications
 
 ### 5.1. Onboarding & Authentication Flow
-1.  **Splash / Session Check:** Check `FirebaseAuth.getInstance().currentUser`. *(Current: Firebase Auth keeps the session, so a logged-in user starts directly on the Map; there is no Onboarding screen yet.)*
+1.  **Splash / Session Check:** Check `FirebaseAuth.getInstance().currentUser`. *(Current: Firebase Auth keeps the session, so a logged-in user starts directly on the Map. The "first launch" flag is stored in SharedPreferences (`data/local/OnboardingStore`) instead of DataStore, and is also set once anybody signs in on the device.)*
     *   If logged in -> Navigate directly to **Main Page (Map)**.
     *   If first app launch ever (stored via `DataStorePreferences`) -> Show **Onboarding Screen**.
     *   Otherwise -> Show **Login Screen**.
-2.  **Onboarding Screen:** Single clean screen showcasing the logo[cite: 1], a brief value proposition ("Track your journeys. Share your adventures."), and a "Get Started" CTA button leading to Login/Register.
+2.  **Onboarding Screen:** Single clean screen showcasing the logo[cite: 1], a brief value proposition ("Track your journeys. Share your adventures."), and a "Get Started" CTA button leading to Login/Register. *(Current: a six-page swipeable tour (`OnboardingScreen`) with real screenshots of the app in `res/drawable-nodpi/onboarding_*.webp`: welcome, map, adding stops, friends feed, privacy and notifications. "Skip" sits top right; the last page offers "Create account" and "I already have an account". Settings → Account → "Show app tour" opens it again.)*
 3.  **Register Screen[cite: 3]:**
     *   **Fields:** Name and surname (one field), Username (live or on-submit uniqueness check), E-Mail, Password, Repeat Password[cite: 3].
     *   **Validation:** Non-empty required fields, username without spaces, valid email format, password match & min length (8 chars), unique username check against Firestore. *(Current: implemented; the username is claimed in `usernames/{username}` inside the same transaction that writes `users/{uid}`.)*
@@ -409,7 +410,7 @@ Visible on the 3 main screens[cite: 2]. Always displays both **Icon** and **Labe
     *   [x] Create placeholder screens and verify WCAG AA contrast ratios.
 *   [ ] **Phase 2: Firebase Setup & Authentication**
     *   [x] Connect project to Firebase (Auth, Firestore, Storage)[cite: 3]. *(Live sync between devices, transactions for every update, load-error handling with retry.)*
-    *   [ ] Build Onboarding screen (shown once via DataStore).
+    *   [x] Build Onboarding screen (shown once). *(Six-page tour, flag in SharedPreferences, replay from Settings.)*
     *   [x] Build Login, Register (with unique username transaction), and Forgot Password screens[cite: 3]. *(Login with e-mail or username, persistent session, password reset e-mail.)*
 *   [ ] **Phase 2b: Backend hardening** *(open, see `db_plan.txt` "Current limitations")*
     *   [ ] Write Firestore and Storage security rules (currently open) and keep them versioned in the repo.
