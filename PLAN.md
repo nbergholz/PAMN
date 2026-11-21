@@ -57,7 +57,7 @@ com.ulpgc.tripping
     └── viewmodel      # AppViewModel, AuthViewModel
 ```
 
-Outside the app: `notify-worker/` (push Worker), `firebase/` (Firestore security rules and their tests) and `docs/` (data model).
+Outside the app: `notify-worker/` (push Worker), `firebase/` (Firestore security rules and their tests) and `docs/` (data model, testing, report draft). CI: `.github/workflows/android-tests.yml` runs the unit tests on GitHub Actions.
 
 ---
 

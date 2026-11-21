@@ -6,6 +6,8 @@ Guidance for coding agents working on **Tripping**, a native Android travel diar
 - Product vision, architecture, screen specification and roadmap: [PLAN.md](PLAN.md)
 - Overview, setup, known limitations and Git Flow: [README.md](README.md)
 - Implemented Firestore data model and queries: [docs/data-model.md](docs/data-model.md)
+- Test overview, manual test cases and bugs found: [docs/pruebas.md](docs/pruebas.md); draft of
+  the course report: [docs/memoria.md](docs/memoria.md). Both are written in **Spanish**.
 - Push Worker (API, checks, limits, deployment): [notify-worker/README.md](notify-worker/README.md)
 - Security rules and their tests: [firebase/README.md](firebase/README.md)
 
@@ -110,6 +112,8 @@ code:
   (`AppDataRepository`, `AuthRepository`). Keep this pattern for new services (e.g. notifications).
 - `ui/theme/`: use theme colors and typography, no hard-coded colors in screens.
 - Code, identifiers and comments and PR texts in **English**. README in **English** (the professor reads it).
+  Other Markdown files are English too, except `docs/memoria.md` and `docs/pruebas.md` (Spanish,
+  source of the course report); keep their facts (test counts, bugs, features) up to date.
 - No leftover `println` / `Log` debug output.
 
 ## External services
@@ -136,3 +140,5 @@ code:
 - `org.json` is a real test dependency because `android.jar` only ships empty stubs; parsers such as
   the Photon parser can therefore be tested on the JVM.
 - Add or update tests for logic you change.
+- GitHub Actions (`.github/workflows/android-tests.yml`) runs `testDebugUnitTest` on pushes and PRs;
+  keep its SDK package in sync with `compileSdk`.

@@ -343,8 +343,17 @@ class AppViewModel(
 
     // --- Creating trips and entries (Add Trip / Entry menu) ---
 
-    /** Id of a trip whose save is still in flight; swallows a double tap. */
-    private var pendingTripId: String? = null
+    /** A trip whose save is still in flight, with the input that created it. */
+    private data class PendingTrip(
+        val id: String,
+        val name: String,
+        val pinColorHex: String,
+        val firstPlace: TripPlace
+    )
+
+    private var pendingTrip: PendingTrip? = null
+
+    private var lastTripIdMillis = 0L
 
     /**
      * Creates a trip of the logged-in user with its first stop. The trip
@@ -355,10 +364,15 @@ class AppViewModel(
      */
     fun createTrip(name: String, pinColorHex: String, firstPlace: TripPlace): String {
         // A double tap while the first save is still in flight must not
-        // create a second trip: the second tap works on the same one.
-        pendingTripId?.let { return it }
-        val tripId = "t_${System.currentTimeMillis()}"
-        pendingTripId = tripId
+        // create a second trip: the same input returns the same trip. A
+        // different trip saved in the meantime is created as usual.
+        pendingTrip
+            ?.takeIf { it.name == name && it.pinColorHex == pinColorHex && it.firstPlace == firstPlace }
+            ?.let { return it.id }
+        // Two trips created within the same millisecond still get two ids.
+        lastTripIdMillis = maxOf(System.currentTimeMillis(), lastTripIdMillis + 1)
+        val tripId = "t_$lastTripIdMillis"
+        pendingTrip = PendingTrip(tripId, name, pinColorHex, firstPlace)
         showSavedNotice(tripId, "Trip \"${name.trim()}\" saved")
         viewModelScope.launch {
             try {
@@ -412,7 +426,8 @@ class AppViewModel(
                     reportWriteError()
                 }
             } finally {
-                pendingTripId = null
+                // Another trip may have been started in the meantime.
+                if (pendingTrip?.id == tripId) pendingTrip = null
             }
         }
         return tripId
@@ -606,7 +621,7 @@ class AppViewModel(
     /**
      * Makes the photo picked at [localUri] the profile photo of the
      * logged-in user. The [repository] stores it as a blob in the user
-     * document (Fase 4: no Cloud Storage) and returns the URL to display
+     * document (Phase 4: no Cloud Storage) and returns the URL to display
      * on this device.
      */
     suspend fun setProfilePhoto(localUri: String) {
@@ -1552,18 +1567,17 @@ class AppViewModel(
                 _uiState.update { s ->
                     if (s.trips.find { it.id == tripId } != after) s
                     else {
-                        val restored = s.replaceTrip(before)
                         // A pin selected while the change was still
                         // optimistic can point past the restored trip
                         // (the rollback of a just added stop): fall back
                         // to the trip, like updateTrip does for a stop
                         // that no longer exists.
-                        val selection = restored.mapSelection
-                        if (
-                            selection is MapSelection.EntrySelected &&
+                        val selection = s.mapSelection
+                        val pointsPastTrip = selection is MapSelection.EntrySelected &&
                             selection.tripId == tripId &&
                             selection.placeIndex >= before.places.size
-                        ) {
+                        val restored = s.replaceTrip(before)
+                        if (pointsPastTrip) {
                             restored.copy(mapSelection = MapSelection.TripSelected(tripId))
                         } else {
                             restored

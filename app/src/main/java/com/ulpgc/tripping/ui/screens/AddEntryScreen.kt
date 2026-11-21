@@ -176,8 +176,8 @@ private data class PickedLocation(
  * - The stop itself: date, a description (the main text of a place) and
  *   photos, each with an optional caption of its own.
  *
- * Saving only updates the in-memory state for now; uploading the photos
- * and storing the entry in Firebase come with the backend.
+ * Saving hands the stop to the ViewModel, which stores its photos as
+ * blobs and writes the trip to Firestore.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -234,12 +234,13 @@ fun AddEntryScreen(
     // wipe every photo already selected (point 25).
     var photos by rememberSaveable { mutableStateOf(emptyList<TripPhoto>()) }
 
-    // Saveable: rotating the device must not close the picker (Fase 3).
+    // Saveable: rotating the device must not close the picker (Phase 3).
     var showLocationPicker by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    // A double tap on Save must not fire twice: saving navigates away
-    // at once, so the flag only has to outlive the first tap.
+    // A double tap on Save must not create the trip or the stop twice.
+    // Saving navigates away at once, so the flag only has to outlive the
+    // first tap.
     var saving by remember { mutableStateOf(false) }
 
     // Suggests a name for a spot picked on the map (reverse geocoding).
@@ -284,7 +285,6 @@ fun AddEntryScreen(
     val canSave = missing.isEmpty()
 
     fun save() {
-        // A double tap on Save must not create the trip or the stop twice.
         if (saving) return
         saving = true
         val place = TripPlace(
@@ -705,7 +705,7 @@ private fun LocationPickerDialog(
             val keyboard = LocalSoftwareKeyboardController.current
             val density = LocalDensity.current
             // Real window height: the fixed sizes below used to overflow it
-            // in landscape (Fase 3, point 45).
+            // in landscape (Phase 3, point 45).
             val windowHeight = LocalConfiguration.current.screenHeightDp.dp
             // Measured pixel size of the map itself: inside a dialog the
             // configuration can report a stale orientation, and padding
@@ -793,7 +793,7 @@ private fun LocationPickerDialog(
                 delay(300)
                 val areaBounds = result.bounds?.toLatLngBounds()
                 val update = if (areaBounds != null) {
-                    // Insets measured on the real map (Fase 3, point 45):
+                    // Insets measured on the real map (Phase 3, point 45):
                     // together they may never cover more than 60% of it, or
                     // MapLibre clamps the zoom out and shows the whole world.
                     val topInset = with(density) { 120.dp.roundToPx() }

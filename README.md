@@ -167,7 +167,9 @@ Source of truth: [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 | Firestore rules tests (local emulator, needs Java) | `npm test` inside `firebase/` |
 
 The unit tests (JUnit 4, more than 100) cover the ViewModel logic with fakes, the Photon parser, pin
-clustering, activity grouping and the welcome tour.
+clustering, activity grouping and the welcome tour. GitHub Actions
+([`.github/workflows/android-tests.yml`](.github/workflows/android-tests.yml)) runs them on every
+push to the Git Flow branches and on every pull request into `develop` or `main`.
 
 ## ⚠️ Known limitations
 
@@ -187,6 +189,9 @@ clustering, activity grouping and the welcome tour.
 * [PLAN.md](PLAN.md): product vision, architecture, design system, screen specification and roadmap.
 * [docs/data-model.md](docs/data-model.md): every stored field, the queries with their page sizes,
   transactions and live sync, how photos are stored.
+* [docs/pruebas.md](docs/pruebas.md) (Spanish): automated and manual tests, error cases covered,
+  bugs found and their fixes.
+* [docs/memoria.md](docs/memoria.md) (Spanish): draft of the course report.
 * [notify-worker/README.md](notify-worker/README.md): the push Worker's API, checks, duplicate
   protection, free-plan limits and deployment.
 * [firebase/README.md](firebase/README.md): the Firestore security rules, their tests and the open
