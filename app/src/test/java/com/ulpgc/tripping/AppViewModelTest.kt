@@ -449,7 +449,7 @@ class AppViewModelTest {
         assertTrue(vm.uiState.value.writeError)
     }
 
-    // --- Push notifications (push_plan.md) ---
+    // --- Push notifications ---
 
     @Test
     fun `a saved like notifies the trip author, an unlike does not`() {

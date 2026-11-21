@@ -4,8 +4,8 @@ Guidance for coding agents working on **Tripping**, a native Android travel diar
 (Kotlin, Jetpack Compose, Material 3) built for the PAMN course at ULPGC.
 
 - Product vision and target architecture: [PLAN.md](PLAN.md)
-- Implemented Firestore data model, queries and known limitations: [db_plan.txt](db_plan.txt)
-- Setup, team and Git Flow details (Spanish): [README.md](README.md)
+- Overview, implemented Firestore data model, push flow, known limitations, setup and Git Flow:
+  [README.md](README.md)
 
 ## Commands
 
@@ -68,14 +68,20 @@ of the plan:
   Firestore (`FirebaseAppDataRepository`). Photos (profile and trips) are compressed
   (`PhotoCompressor`) and stored as **blobs in Firestore**; Cloud Storage is not used. They are the
   default implementations passed to the ViewModels. The data
-  model that is actually stored differs from PLAN.md section 4; the source of truth is
-  [db_plan.txt](db_plan.txt).
+  model that is actually stored differs from PLAN.md section 4; it is summarised in README.md
+  ("Backend and data model") and the code (`AppDataRepository`, `AuthRepository`) is the source
+  of truth. Keep that README section in sync when the stored model changes.
 - `data/PreviewData.kt` only feeds `@Preview`s; the app itself never reads it.
-- Open points of the backend (see db_plan.txt, "Current limitations"): Firestore
+- Open points of the backend (see README.md, "Known limitations"): Firestore
   **security rules are still open**, the composite index `trips (author_id ASC, created_at DESC)`
   has to exist in the Firebase console, and EXIF rotation is not applied to uploaded photos.
-- **Push notifications are in progress** following [push_plan.md](push_plan.md): FCM plus the
-  Cloudflare Worker in `notify-worker/` (TypeScript, deployed with Wrangler). Likes, follow
+- **Push notifications are built** (flow in README.md, "Push notifications"): FCM plus the
+  Cloudflare Worker in `notify-worker/` (TypeScript, deployed with Wrangler to
+  `https://tripping-notify.n1klasb.workers.dev/notify`; inside `notify-worker/`: `npm test`,
+  `npm run typecheck`, `npm run deploy`. On Windows run `npm test` from a path with an upper-case
+  drive letter, `C:\...`, or Vitest fails with "failed to find the runner"). The app only reports
+  what happened; the Worker verifies the ID token, checks the event in Firestore, derives the
+  recipients itself, writes the activity entry and dedupes with KV. Likes, follow
   requests, new trips and new stops are pushed. The Activity screen (bell on the own profile) and
   the notification switches in Settings are built. Security rules for the new collections are in
   `firebase/firestore.rules` (tested with `npm test` in `firebase/` against the local emulator, published by
@@ -88,7 +94,6 @@ of the plan:
   `res/drawable-nodpi/onboarding_*.webp`. When a screen they show changes noticeably, retake them in
   the emulator with the demo account **`Pedro`** (`test3@gmail.com`, password **`passwort`**), crop
   the status and gesture bars (720 x 1516 px WebP) and keep the descriptions in `onboardingPages` in sync.
-- Not built yet: language selector, mini-map on the trip detail screen.
 
 ## Architecture and code conventions
 
@@ -103,7 +108,7 @@ of the plan:
   `FakeAuthRepository` in the tests). Larger services may use a regular `interface`
   (`AppDataRepository`, `AuthRepository`). Keep this pattern for new services (e.g. notifications).
 - `ui/theme/`: use theme colors and typography, no hard-coded colors in screens.
-- Code, identifiers and comments and PR texts in **English**. README in **Spanish**.
+- Code, identifiers and comments and PR texts in **English**. README in **English** (the professor reads it).
 - No leftover `println` / `Log` debug output.
 
 ## External services

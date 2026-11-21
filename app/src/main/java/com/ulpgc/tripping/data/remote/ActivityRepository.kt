@@ -19,7 +19,7 @@ private val ACTIVITY_MAX_AGE_MS = TimeUnit.DAYS.toMillis(30)
 
 private const val ACTIVITY_LIMIT = 100L
 
-/** The activity list and the notification preferences of a user (push_plan.md). */
+/** The activity list and the notification preferences of a user (README, push notifications). */
 interface ActivityRepository {
     /** Entries of the last 30 days, newest first, updated live. */
     fun observeEntries(userId: String): Flow<List<ActivityEntry>>

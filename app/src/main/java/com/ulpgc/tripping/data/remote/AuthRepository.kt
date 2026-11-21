@@ -83,8 +83,8 @@ interface AuthRepository {
 /**
  * [AuthRepository] backed by Firebase Auth (credentials and session) and
  * the Firestore `users` collection (profile, one document per user id).
- * Usernames are claimed atomically in the `usernames` collection, see
- * `db_plan.txt`.
+ * Usernames are claimed atomically in the `usernames` collection (see
+ * README.md, data model).
  *
  * The password is only stored by Firebase Auth, never in Firestore.
  *
@@ -300,7 +300,7 @@ class FirebaseAuthRepository(
         }
     }
 
-    /** Fields of a brand-new profile document (see `db_plan.txt`). */
+    /** Fields of a brand-new profile document (see README.md, data model). */
     private fun profileOf(fullName: String, username: String, email: String): Map<String, Any?> =
         mapOf(
             "realname" to fullName,
