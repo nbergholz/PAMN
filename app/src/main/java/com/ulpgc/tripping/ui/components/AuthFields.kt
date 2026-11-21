@@ -27,9 +27,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -60,13 +62,17 @@ fun AuthTextField(
     error: AuthFieldError?,
     modifier: Modifier = Modifier,
     keyboardType: KeyboardType = KeyboardType.Text,
+    /** What the field holds, for autofill and password managers (WCAG 1.3.5). */
+    contentType: ContentType? = null,
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: () -> Unit = {}
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .autofillContentType(contentType),
         label = { Text(label) },
         singleLine = true,
         shape = AuthFieldShape,
@@ -77,6 +83,13 @@ fun AuthTextField(
     )
 }
 
+/**
+ * Tells autofill services (Google Password Manager and others) what a field
+ * holds, so they can fill it in and offer to save new accounts (WCAG 1.3.5).
+ */
+fun Modifier.autofillContentType(type: ContentType?): Modifier =
+    if (type == null) this else semantics { contentType = type }
+
 /** [AuthTextField] for passwords, with an eye icon to show / hide the text. */
 @Composable
 fun PasswordField(
@@ -85,6 +98,8 @@ fun PasswordField(
     label: String,
     error: AuthFieldError?,
     modifier: Modifier = Modifier,
+    /** [ContentType.NewPassword] where a password is chosen, so password managers offer to save it. */
+    contentType: ContentType = ContentType.Password,
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: () -> Unit = {}
 ) {
@@ -92,7 +107,9 @@ fun PasswordField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .autofillContentType(contentType),
         label = { Text(label) },
         singleLine = true,
         shape = AuthFieldShape,

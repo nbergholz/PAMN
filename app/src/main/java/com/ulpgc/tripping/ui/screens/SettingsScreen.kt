@@ -43,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -63,6 +64,7 @@ import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.ConfirmDialog
+import com.ulpgc.tripping.ui.components.autofillContentType
 import com.ulpgc.tripping.ui.components.rememberNotificationEnabler
 import com.ulpgc.tripping.ui.components.rememberNotificationsEnabled
 import com.ulpgc.tripping.ui.theme.PAMNTheme
@@ -213,14 +215,18 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .autofillContentType(ContentType.NewUsername),
                         label = { Text(stringResource(R.string.field_username)) },
                         singleLine = true
                     )
                     OutlinedTextField(
                         value = email,
                         onValueChange = { email = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .autofillContentType(ContentType.EmailAddress),
                         label = { Text(stringResource(R.string.field_email)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
@@ -228,7 +234,9 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = profilePassword,
                         onValueChange = { profilePassword = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .autofillContentType(ContentType.Password),
                         label = { Text(stringResource(R.string.field_current_password)) },
                         supportingText = { Text(stringResource(R.string.settings_password_for_email)) },
                         singleLine = true,
@@ -280,7 +288,9 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = currentPassword,
                         onValueChange = { currentPassword = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .autofillContentType(ContentType.Password),
                         label = { Text(stringResource(R.string.field_current_password)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
@@ -289,7 +299,9 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = newPassword,
                         onValueChange = { newPassword = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .autofillContentType(ContentType.NewPassword),
                         label = { Text(stringResource(R.string.field_new_password)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
@@ -298,7 +310,9 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = confirmPassword,
                         onValueChange = { confirmPassword = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .autofillContentType(ContentType.NewPassword),
                         label = { Text(stringResource(R.string.field_confirm_new_password)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),

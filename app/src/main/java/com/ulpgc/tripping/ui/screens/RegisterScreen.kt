@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -97,6 +98,7 @@ fun RegisterScreen(
                 errors = errors.copy(fullName = null)
             },
             label = stringResource(R.string.field_name),
+            contentType = ContentType.PersonFullName,
             error = errors.fullName,
             onImeAction = { next() }
         )
@@ -107,6 +109,7 @@ fun RegisterScreen(
                 errors = errors.copy(username = null)
             },
             label = stringResource(R.string.field_username),
+            contentType = ContentType.NewUsername,
             error = errors.username,
             onImeAction = { next() }
         )
@@ -117,6 +120,7 @@ fun RegisterScreen(
                 errors = errors.copy(email = null)
             },
             label = stringResource(R.string.field_email),
+            contentType = ContentType.EmailAddress,
             error = errors.email,
             keyboardType = KeyboardType.Email,
             onImeAction = { next() }
@@ -128,6 +132,7 @@ fun RegisterScreen(
                 errors = errors.copy(password = null)
             },
             label = stringResource(R.string.field_password),
+            contentType = ContentType.NewPassword,
             error = errors.password,
             onImeAction = { next() }
         )
@@ -138,6 +143,7 @@ fun RegisterScreen(
                 errors = errors.copy(repeatPassword = null)
             },
             label = stringResource(R.string.field_repeat_password),
+            contentType = ContentType.NewPassword,
             error = errors.repeatPassword,
             imeAction = ImeAction.Done,
             onImeAction = submit

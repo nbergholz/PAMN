@@ -28,23 +28,20 @@ criteria that depend on them say **Not tested**.
 
 | | A (30) | AA (20) | Total |
 |---|---|---|---|
-| ✅ Pass | 17 | 15 | 32 |
+| ✅ Pass | 17 | 16 | 33 |
 | ⚠️ Partial | 3 | 0 | 3 |
-| ❌ Fail | 0 | 1 | 1 |
+| ❌ Fail | 0 | 0 | 0 |
 | ➖ N/A | 7 | 3 | 10 |
 | ❔ Not tested | 3 | 1 | 4 |
 
 Open items, most important first:
 
 1. **Keyboard and Switch Access** (2.1.1, 2.1.2, 2.4.3, 2.4.7): not tested yet.
-2. **Autofill hints** (1.3.5): the login and register fields set the keyboard type but no
-   autofill content type (`ContentType.Username`, `Password`, `EmailAddress`), so password
-   managers cannot fill them.
-3. **Language** (3.1.1): all texts are in `strings.xml` but only in English; a Spanish
+2. **Language** (3.1.1): all texts are in `strings.xml` but only in English; a Spanish
    translation (`values-es`) would let the system and TalkBack use the right language.
-4. **Screen changes** (2.4.2): every screen has a visible title marked as a heading, but a
+3. **Screen changes** (2.4.2): every screen has a visible title marked as a heading, but a
    change of screen is not announced as a new pane (`paneTitle`).
-5. **Full TalkBack pass** (1.3.2, 2.4.3): reading order looked right in the dumps but has not
+4. **Full TalkBack pass** (1.3.2, 2.4.3): reading order looked right in the dumps but has not
    been confirmed with TalkBack itself, including the map's "Show trip …" actions.
 
 ## 1. Perceivable
@@ -61,7 +58,7 @@ Open items, most important first:
 | 1.3.2 | Meaningful Sequence | A | ⚠️ Partial | The order of the accessibility tree follows the visual order on every screen dump; not yet confirmed by swiping through with TalkBack. |
 | 1.3.3 | Sensory Characteristics | A | ✅ Pass | Instructions do not rely on shape, position or sound alone. The empty map's "Tap + to add your first trip" names the button by its visible symbol, and the button also has the label "Add trip or location". |
 | 1.3.4 | Orientation | AA | ✅ Pass | The app does not lock the orientation (no `screenOrientation` in the manifest). The landscape layout has not been reviewed visually. |
-| 1.3.5 | Identify Input Purpose | AA | ❌ Fail | Keyboard types are set (e-mail, password), but no autofill content types, so the purpose of the username, e-mail and password fields is not exposed to autofill services. |
+| 1.3.5 | Identify Input Purpose | AA | ✅ Pass | The account fields declare their purpose to autofill services and password managers (`ContentType`): login (username or e-mail, password), register (full name, new username, e-mail, new password) and the profile and password fields in Settings. Trip and search fields hold no personal data, so they have none. |
 | 1.4.1 | Use of Color | A | ✅ Pass | A selected trip on the map grows and gets a halo, not only a color; unread activity says "New"; the selected pin color shows a check mark; errors are written out. |
 | 1.4.2 | Audio Control | A | ➖ N/A | The app plays no sound. |
 | 1.4.3 | Contrast (Minimum) | AA | ✅ Pass | All text pairs of both themes measured at 4.5:1 or more (lowest: 4.64:1 for `OrangeDark` on `OrangeContainer`). Disabled controls are exempt. |
