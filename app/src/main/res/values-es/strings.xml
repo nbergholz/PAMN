@@ -254,6 +254,13 @@
     <string name="settings_account">Cuenta</string>
     <string name="settings_show_tour">Ver el recorrido de la app</string>
     <string name="action_log_out">Cerrar sesión</string>
+    <string name="settings_delete_account">Eliminar cuenta</string>
+    <string name="delete_account_title">¿Eliminar tu cuenta?</string>
+    <string name="delete_account_message">Se eliminarán para siempre tu perfil, todos tus viajes y fotos, tus me gusta, a quién sigues y tus solicitudes de seguimiento. No se puede deshacer.</string>
+    <string name="delete_account_password_hint">Introduce tu contraseña para confirmar.</string>
+    <string name="delete_account_wrong_password">La contraseña no es correcta</string>
+    <string name="delete_account_failed">No se ha podido eliminar tu cuenta por completo. Comprueba tu conexión y vuelve a intentarlo.</string>
+    <string name="delete_account_in_progress">Eliminando tu cuenta…</string>
     <string name="confirm_remove_avatar_title">¿Quitar la foto de perfil?</string>
     <string name="confirm_remove_avatar_message">Tu perfil mostrará tu inicial en su lugar.</string>
     <string name="confirm_logout_title">¿Cerrar sesión?</string>

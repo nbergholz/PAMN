@@ -2,6 +2,8 @@ package com.ulpgc.tripping.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ulpgc.tripping.data.model.AccountDeletion
+import com.ulpgc.tripping.data.model.AccountDeletionError
 import com.ulpgc.tripping.data.model.ActivityGroup
 import com.ulpgc.tripping.data.model.AppUiState
 import com.ulpgc.tripping.data.model.MapSelection
@@ -17,9 +19,11 @@ import com.ulpgc.tripping.data.model.groupActivity
 import com.ulpgc.tripping.data.remote.ActivityRepository
 import com.ulpgc.tripping.data.remote.AppDataRepository
 import com.ulpgc.tripping.data.remote.AuthRepository
+import com.ulpgc.tripping.data.remote.DeviceTokens
 import com.ulpgc.tripping.data.remote.FirebaseActivityRepository
 import com.ulpgc.tripping.data.remote.FirebaseAppDataRepository
 import com.ulpgc.tripping.data.remote.FirebaseAuthRepository
+import com.ulpgc.tripping.data.remote.FirebaseDeviceTokens
 import com.ulpgc.tripping.data.remote.NominatimGeocoder
 import com.ulpgc.tripping.data.remote.PlaceGeocoder
 import com.ulpgc.tripping.data.remote.PlaceResult
@@ -59,7 +63,8 @@ class AppViewModel(
     private val placeSearch: PlaceSearch = PhotonPlaceSearch(),
     private val authRepository: AuthRepository = FirebaseAuthRepository(),
     private val pushNotifier: PushNotifier = WorkerPushNotifier(),
-    private val activityRepository: ActivityRepository = FirebaseActivityRepository()
+    private val activityRepository: ActivityRepository = FirebaseActivityRepository(),
+    private val deviceTokens: DeviceTokens = FirebaseDeviceTokens()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -1349,12 +1354,7 @@ class AppViewModel(
         sessionGen++
         // Stop the live collectors first, so a late emission cannot
         // repopulate the state of the next session with this session's data.
-        watchJobs.forEach { it.cancel() }
-        watchJobs = emptyList()
-        feedWatchJob?.cancel()
-        feedWatchJob = null
-        searchJob?.cancel()
-        searchJob = null
+        stopWatching()
         feedCursor = null
         profileAuthorId = null
         profileCursor = null
@@ -1362,6 +1362,77 @@ class AppViewModel(
         myTripsLoading = false
         pendingUserLoads.clear()
         _uiState.update { AppUiState(currentUserId = "", users = emptyList(), trips = emptyList()) }
+    }
+
+    /** Stops every live query (own profile, feed, activity) and a running search. */
+    private fun stopWatching() {
+        watchJobs.forEach { it.cancel() }
+        watchJobs = emptyList()
+        feedWatchJob?.cancel()
+        feedWatchJob = null
+        searchJob?.cancel()
+        searchJob = null
+    }
+
+    // --- Account deletion (Settings) ---
+
+    /**
+     * Deletes the signed-in account for good: checks [password] (Firebase
+     * requires a fresh login and it confirms the intent), removes all of
+     * the user's data from Firestore ([AppDataRepository.deleteUserData]),
+     * invalidates this device's push token and finally deletes the Firebase
+     * Auth account, which ends the session and brings back Login.
+     *
+     * It runs in [viewModelScope], not in the screen's scope: the profile
+     * disappears on the way, and the Settings screen with it, which must
+     * not cancel a half-finished deletion. The live queries are stopped
+     * first for the same reason, and a removal still waiting for its undo
+     * snackbar is dropped instead of being written into the deleted data.
+     *
+     * Progress and errors are reported in [AppUiState.accountDeletion].
+     */
+    fun deleteAccount(password: String) {
+        if (_uiState.value.accountDeletion == AccountDeletion.InProgress) return
+        val userId = _uiState.value.currentUserId
+        if (password.isEmpty() || userId.isEmpty()) {
+            _uiState.update { it.copy(accountDeletion = AccountDeletion.Failed(AccountDeletionError.WRONG_PASSWORD)) }
+            return
+        }
+        _uiState.update { it.copy(accountDeletion = AccountDeletion.InProgress) }
+        viewModelScope.launch {
+            authRepository.verifyPassword(password)?.let { error ->
+                _uiState.update { it.copy(accountDeletion = AccountDeletion.Failed(error)) }
+                return@launch
+            }
+            pendingRemoval = null
+            stopWatching()
+            try {
+                repository.deleteUserData(userId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Part of the data may be gone already; a new attempt picks
+                // up the rest. Until then the app shows what is left.
+                _uiState.update { it.copy(accountDeletion = AccountDeletion.Failed(AccountDeletionError.FAILED)) }
+                watchData()
+                return@launch
+            }
+            deviceTokens.unregister()
+            if (authRepository.deleteAccount()) {
+                _uiState.update { it.copy(accountDeletion = AccountDeletion.Done) }
+            } else {
+                // The data is gone but the login still exists: the dialog
+                // stays open, and trying again deletes the login.
+                _uiState.update { it.copy(accountDeletion = AccountDeletion.Failed(AccountDeletionError.FAILED)) }
+            }
+        }
+    }
+
+    /** The delete-account dialog was closed: forget a shown error. */
+    fun clearAccountDeletionError() {
+        if (_uiState.value.accountDeletion is AccountDeletion.Failed) {
+            _uiState.update { it.copy(accountDeletion = AccountDeletion.Idle) }
+        }
     }
 
     // --- Removals with undo (Shneiderman: easy reversal of actions) ---

@@ -875,6 +875,9 @@ fun PamnApp(
                         onShowTour = { navController.navigateSingle(Routes.TOUR) },
                         language = language,
                         onLanguageChange = onLanguageChange,
+                        accountDeletion = state.accountDeletion,
+                        onDeleteAccount = viewModel::deleteAccount,
+                        onDeleteAccountDialogClosed = viewModel::clearAccountDeletionError,
                         onLogout = {
                             // The LaunchedEffect above sees isLoggedIn turn
                             // false and clears the whole back stack (incl.

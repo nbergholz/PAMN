@@ -40,6 +40,13 @@ private const val USERS = "users"
 /** Name of the trips collection in Firestore. */
 private const val TRIPS = "trips"
 
+/** Username claims (see AuthRepository) and the activity subcollection of a user. */
+private const val USERNAMES = "usernames"
+private const val NOTIFICATIONS = "notifications"
+
+/** Firestore takes at most 500 writes per batch. */
+private const val BATCH_LIMIT = 500
+
 /**
  * Firestore allows at most 30 comparison values per `in` clause, so the
  * ids of a feed (me + everyone I follow) are queried in chunks of 30
@@ -197,6 +204,16 @@ interface AppDataRepository {
 
     /** Deletes one trip document. */
     suspend fun deleteTrip(tripId: String)
+
+    /**
+     * Removes everything of user [userId] from Firestore, for "Delete
+     * account": the user's trips (with their photos), the user's likes,
+     * follows and follow requests in other people's documents, the activity
+     * list, the private data, the username claim and finally the profile.
+     * Safe to call again after a failure: what is already gone is skipped.
+     * The Firebase Auth account is deleted separately, afterwards.
+     */
+    suspend fun deleteUserData(userId: String)
 }
 
 /**
@@ -657,6 +674,44 @@ class FirebaseAppDataRepository(
 
     override suspend fun deleteTrip(tripId: String) {
         trips.document(tripId).delete().await()
+    }
+
+    override suspend fun deleteUserData(userId: String) {
+        val profile = users.document(userId).get().await()
+        // Own trips; their photos are blobs inside them.
+        deleteAll(trips.whereEqualTo("author_id", userId))
+        // Traces in other people's documents. Found by query rather than
+        // from the user's own lists, so stray leftovers go too.
+        removeFromArrays(trips.whereArrayContains("liked_by", userId), "liked_by", userId)
+        removeFromArrays(users.whereArrayContains("follower_ids", userId), "follower_ids", userId)
+        removeFromArrays(users.whereArrayContains("following_ids", userId), "following_ids", userId)
+        removeFromArrays(users.whereArrayContains("pending_requests", userId), "pending_requests", userId)
+        // Activity list and private data (FCM tokens, notification switches).
+        deleteAll(users.document(userId).collection(NOTIFICATIONS))
+        db.collection(USER_PRIVATE).document(userId).delete().await()
+        // The username claim, unless somebody else already holds the name.
+        profile.getString("username")?.let { username ->
+            val claim = db.collection(USERNAMES).document(username)
+            if (claim.get().await().getString("uid") == userId) claim.delete().await()
+        }
+        // Last, so a failed run can be repeated from the start.
+        users.document(userId).delete().await()
+    }
+
+    /** Deletes every document [query] returns, in batches. */
+    private suspend fun deleteAll(query: Query) {
+        query.get().await().documents.chunked(BATCH_LIMIT).forEach { chunk ->
+            db.batch().apply { chunk.forEach { delete(it.reference) } }.commit().await()
+        }
+    }
+
+    /** Removes [value] from the array [field] of every document [query] returns. */
+    private suspend fun removeFromArrays(query: Query, field: String, value: String) {
+        query.get().await().documents.chunked(BATCH_LIMIT).forEach { chunk ->
+            db.batch().apply {
+                chunk.forEach { update(it.reference, field, FieldValue.arrayRemove(value)) }
+            }.commit().await()
+        }
     }
 
     // --- Mappers: Firestore document maps <-> Kotlin models ---

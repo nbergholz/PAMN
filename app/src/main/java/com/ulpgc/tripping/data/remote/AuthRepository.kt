@@ -15,6 +15,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.firestore
+import com.ulpgc.tripping.data.model.AccountDeletionError
 import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
@@ -76,6 +77,19 @@ interface AuthRepository {
      * never disagree. Null on success or the error to show.
      */
     suspend fun updateEmail(newEmail: String, currentPassword: String): ProfileEditError?
+
+    /**
+     * Checks [password] by re-authenticating the signed-in account. Firebase
+     * only deletes an account that signed in recently, so this runs right
+     * before the deletion and doubles as its confirmation. Null when correct.
+     */
+    suspend fun verifyPassword(password: String): AccountDeletionError?
+
+    /**
+     * Deletes the signed-in Firebase Auth account; the session ends with it.
+     * Call [verifyPassword] first. False when Firebase refused.
+     */
+    suspend fun deleteAccount(): Boolean
 
     fun signOut()
 }
@@ -235,6 +249,33 @@ class FirebaseAuthRepository(
                 is FirebaseAuthWeakPasswordException -> PasswordChangeError.TOO_SHORT
                 else -> PasswordChangeError.FAILED
             }
+        }
+    }
+
+    override suspend fun verifyPassword(password: String): AccountDeletionError? {
+        val account = auth.currentUser ?: return AccountDeletionError.FAILED
+        val email = account.email ?: return AccountDeletionError.FAILED
+        return try {
+            account.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            AccountDeletionError.WRONG_PASSWORD
+        } catch (e: Exception) {
+            AccountDeletionError.FAILED
+        }
+    }
+
+    override suspend fun deleteAccount(): Boolean {
+        val account = auth.currentUser ?: return false
+        return try {
+            account.delete().await()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
         }
     }
 

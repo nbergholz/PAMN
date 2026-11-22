@@ -117,6 +117,8 @@ resultado obtenido se rellena en cada ejecución:
 | Pantalla de actividad | Abrir una entrada | Solo esa entrada se marca como leída | — |
 | Mapa con varios pines juntos | Alejar el zoom | Los pines cercanos se agrupan en un *cluster*; el viaje seleccionado nunca se agrupa | — |
 | Búsqueda | Escribir un prefijo de persona o viaje | Solo coinciden los valores que **empiezan** por él | — |
+| Cuenta de prueba nueva (no `test`/`test2`/`Pedro`) | Ajustes → Eliminar cuenta con una contraseña incorrecta | Mensaje de error; no se borra nada | — |
+| Ídem, con viajes, likes y seguidores | Ajustes → Eliminar cuenta con la contraseña correcta | Vuelve al inicio de sesión; la cuenta ya no puede entrar; sus viajes, likes y relaciones desaparecen de las demás cuentas | — |
 
 ### 3.1 Auditoría de accesibilidad (WCAG 2.1 AA, 21/11/2026)
 
@@ -176,7 +178,7 @@ TalkBack.
 ## 5. Evidencias
 
 - **CI:** cada ejecución queda registrada en la pestaña *Actions* del repositorio (ejecuciones de
-  las ramas `feature/*` y de los PRs contra `develop`). Última suite en verde: 144 tests, 0 fallos.
+  las ramas `feature/*` y de los PRs contra `develop`). Última suite en verde: 150 tests, 0 fallos.
 - **Informes locales:** `app/build/reports/tests/testDebugUnitTest/index.html`, o bajo
   `%TEMP%/pamn-build/app/` cuando la ruta del proyecto supera los 140 caracteres.
 - **Capturas de pantalla:** `docs/screenshots/` *(pendiente de añadir con las pruebas manuales)*.

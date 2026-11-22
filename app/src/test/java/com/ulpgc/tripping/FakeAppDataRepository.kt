@@ -289,6 +289,30 @@ class FakeAppDataRepository(
         trips.update { list -> list.filterNot { it.id == tripId } }
     }
 
+    /** Users whose data [deleteUserData] removed, in order. */
+    val deletedUsers = mutableListOf<String>()
+
+    override suspend fun deleteUserData(userId: String) {
+        if (failWrites) throw IOException("network unreachable")
+        deletedUsers.add(userId)
+        trips.update { list ->
+            list.filterNot { it.authorId == userId }.map { it.copy(likedBy = it.likedBy - userId) }
+        }
+        users.update { list ->
+            list.filterNot { it.id == userId }.map {
+                it.copy(
+                    followerIds = it.followerIds - userId,
+                    followingIds = it.followingIds - userId,
+                    pendingFollowerRequestIds = it.pendingFollowerRequestIds - userId
+                )
+            }
+        }
+    }
+
+    /** What is stored right now, for checking a deletion. */
+    fun storedUsers(): List<User> = users.value
+    fun storedTrips(): List<Trip> = trips.value
+
     // --- Helpers to simulate another device writing while this one works ---
 
     /** Stores a user as if a **second device** had written it. */

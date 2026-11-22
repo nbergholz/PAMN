@@ -102,7 +102,7 @@ Open items, most important first:
 | 3.3.1 | Error Identification | A | ✅ Pass | Field errors appear under the field ("This field is required"); form errors are written out and announced. |
 | 3.3.2 | Labels or Instructions | A | ✅ Pass | Every field has a label; the new-entry form says what is still missing ("To save, name the trip, …"). |
 | 3.3.3 | Error Suggestion | AA | ✅ Pass | Messages say how to fix the error ("The password needs at least 8 characters", "Enter a valid e-mail address"). |
-| 3.3.4 | Error Prevention (Legal, Financial, Data) | AA | ✅ Pass | Deleting a trip, place or photo and logging out ask for confirmation; deleting a trip, removing the profile photo and declining a request can be undone. |
+| 3.3.4 | Error Prevention (Legal, Financial, Data) | AA | ✅ Pass | Deleting a trip, place or photo and logging out ask for confirmation; deleting a trip, removing the profile photo and declining a request can be undone. Deleting the account explains what will be lost and needs the password. |
 
 ## 4. Robust
 

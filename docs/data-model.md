@@ -135,6 +135,29 @@ The Activity screen groups likes and new stops of the same trip into one row (`g
 the picker never reaches the database: it dies on restart and other devices cannot read it. The blob of
 a photo removed from every stop is dropped in the same transaction that saves the edit.
 
+## Deleting an account
+
+Settings -> Account -> "Delete account" asks for the password (Firebase only deletes an account that
+re-authenticated recently), then `AppDataRepository.deleteUserData` removes, in this order:
+
+1. the user's trips (`trips where author_id == uid`), photos included;
+2. the user's likes and relations in other documents: `liked_by` of other trips, `follower_ids`,
+   `following_ids` and `pending_requests` of other users (each found with an `array-contains` query and
+   removed with `arrayRemove` in batches of at most 500 writes);
+3. `users/{uid}/notifications`, `user_private/{uid}` and the `usernames` claim (only if it still points
+   to this uid);
+4. `users/{uid}`, last, so a failed run can simply be repeated.
+
+Only then the app invalidates its FCM token and deletes the Firebase Auth account, which ends the
+session. Auth goes last because the rules of `user_private` and `notifications` need a signed-in owner.
+
+- Activity entries **in other users' lists** that mention the deleted user (`actor_name`, trips) stay:
+  only the Worker and their owners may delete them. Opening one shows "Trip not found".
+- The trip queries download whole documents, photo blobs included (the Android SDK has no field masks);
+  acceptable for a one-time action.
+- The future rules for `users` and `trips` must allow this cleanup (removing the own uid from other
+  people's arrays, deleting own documents).
+
 ## Writes and live sync
 
 - **Every change to an existing document runs in a transaction** (`updateUser`, `updateUserBatch`,

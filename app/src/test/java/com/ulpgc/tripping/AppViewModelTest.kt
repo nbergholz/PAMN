@@ -1,6 +1,8 @@
 package com.ulpgc.tripping
 
 import com.ulpgc.tripping.data.PreviewData
+import com.ulpgc.tripping.data.model.AccountDeletion
+import com.ulpgc.tripping.data.model.AccountDeletionError
 import com.ulpgc.tripping.data.model.ActivityEntry
 import com.ulpgc.tripping.data.model.ActivityType
 import com.ulpgc.tripping.data.model.GeoBounds
@@ -13,6 +15,7 @@ import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.startDate
+import com.ulpgc.tripping.data.remote.DeviceTokens
 import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.PushEvent
 import com.ulpgc.tripping.data.remote.PushNotifier
@@ -43,6 +46,17 @@ class AppViewModelTest {
 
         override suspend fun notify(event: PushEvent) {
             events += event
+        }
+    }
+
+    /** Counts how often the push token of this device was invalidated. */
+    private class FakeDeviceTokens : DeviceTokens {
+        var unregistered = 0
+
+        override fun register() = Unit
+
+        override fun unregister() {
+            unregistered++
         }
     }
 
@@ -1508,5 +1522,109 @@ class AppViewModelTest {
         val stop = viewModel.tripById(tripId)!!.places.single()
         assertEquals(PlaceKind.COUNTRY, stop.kind)
         assertEquals(bounds, stop.bounds)
+    }
+
+    // --- Account deletion ---
+
+    private fun deletionViewModel(tokens: FakeDeviceTokens = FakeDeviceTokens()) =
+        AppViewModel(
+            repository = repository,
+            authRepository = auth,
+            pushNotifier = pushes,
+            activityRepository = activity,
+            deviceTokens = tokens
+        ).also { it.load() }
+
+    @Test
+    fun `deleting the account removes the user's data, the push token and the login`() {
+        val tokens = FakeDeviceTokens()
+        val vm = deletionViewModel(tokens)
+
+        vm.deleteAccount("passwort")
+
+        assertEquals(AccountDeletion.Done, vm.uiState.value.accountDeletion)
+        assertEquals(listOf("passwort"), auth.verifiedPasswords)
+        assertEquals(listOf("u_daniela"), repository.deletedUsers)
+        assertTrue(auth.accountDeleted)
+        assertEquals(1, tokens.unregistered)
+        // Nothing of the user is left, neither own data nor traces elsewhere.
+        assertTrue(repository.storedUsers().none { it.id == "u_daniela" })
+        assertTrue(repository.storedTrips().none { it.authorId == "u_daniela" })
+        assertTrue(repository.storedTrips().none { "u_daniela" in it.likedBy })
+        assertTrue(
+            repository.storedUsers().none {
+                "u_daniela" in it.followerIds + it.followingIds + it.pendingFollowerRequestIds
+            }
+        )
+    }
+
+    @Test
+    fun `a wrong password deletes nothing`() {
+        auth.verifyPasswordError = AccountDeletionError.WRONG_PASSWORD
+        val vm = deletionViewModel()
+
+        vm.deleteAccount("wrong")
+
+        assertEquals(
+            AccountDeletion.Failed(AccountDeletionError.WRONG_PASSWORD),
+            vm.uiState.value.accountDeletion
+        )
+        assertTrue(repository.deletedUsers.isEmpty())
+        assertFalse(auth.accountDeleted)
+    }
+
+    @Test
+    fun `an empty password is rejected without asking Firebase`() {
+        val vm = deletionViewModel()
+
+        vm.deleteAccount("")
+
+        assertEquals(
+            AccountDeletion.Failed(AccountDeletionError.WRONG_PASSWORD),
+            vm.uiState.value.accountDeletion
+        )
+        assertTrue(auth.verifiedPasswords.isEmpty())
+    }
+
+    @Test
+    fun `when the data cannot be deleted, the login is kept so the user can try again`() {
+        val vm = deletionViewModel()
+        repository.failWrites = true
+
+        vm.deleteAccount("passwort")
+
+        assertEquals(AccountDeletion.Failed(AccountDeletionError.FAILED), vm.uiState.value.accountDeletion)
+        assertFalse(auth.accountDeleted)
+
+        // Closing the dialog forgets the error; a new attempt succeeds.
+        vm.clearAccountDeletionError()
+        assertEquals(AccountDeletion.Idle, vm.uiState.value.accountDeletion)
+        repository.failWrites = false
+        vm.deleteAccount("passwort")
+        assertEquals(AccountDeletion.Done, vm.uiState.value.accountDeletion)
+    }
+
+    @Test
+    fun `when Firebase refuses to delete the login, the error is shown`() {
+        auth.deleteAccountFails = true
+        val vm = deletionViewModel()
+
+        vm.deleteAccount("passwort")
+
+        assertEquals(AccountDeletion.Failed(AccountDeletionError.FAILED), vm.uiState.value.accountDeletion)
+        assertFalse(auth.accountDeleted)
+    }
+
+    @Test
+    fun `a removal waiting for its undo snackbar is dropped, not written into the deleted account`() {
+        val vm = deletionViewModel()
+        val ownTrip = vm.uiState.value.trips.first { it.authorId == "u_daniela" }
+        vm.deleteTrip(ownTrip.id)
+
+        vm.deleteAccount("passwort")
+        vm.onSignOut()
+
+        // The trip went with the account data, never through deleteTrip.
+        assertTrue(repository.deletedTrips().isEmpty())
     }
 }

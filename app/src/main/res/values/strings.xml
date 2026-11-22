@@ -245,6 +245,13 @@
     <string name="settings_account">Account</string>
     <string name="settings_show_tour">Show app tour</string>
     <string name="action_log_out">Log out</string>
+    <string name="settings_delete_account">Delete account</string>
+    <string name="delete_account_title">Delete your account?</string>
+    <string name="delete_account_message">This permanently deletes your profile, all your trips and photos, your likes, the people you follow and your follow requests. It cannot be undone.</string>
+    <string name="delete_account_password_hint">Enter your password to confirm.</string>
+    <string name="delete_account_wrong_password">The password is not correct</string>
+    <string name="delete_account_failed">Your account couldn\'t be deleted completely. Check your connection and try again.</string>
+    <string name="delete_account_in_progress">Deleting your account…</string>
     <string name="confirm_remove_avatar_title">Remove profile photo?</string>
     <string name="confirm_remove_avatar_message">Your profile will show your initial instead.</string>
     <string name="confirm_logout_title">Log out?</string>

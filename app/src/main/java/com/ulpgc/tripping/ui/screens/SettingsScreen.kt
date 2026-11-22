@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,10 +24,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Tour
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +71,8 @@ import androidx.compose.ui.unit.dp
 import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.local.AppLanguage
+import com.ulpgc.tripping.data.model.AccountDeletion
+import com.ulpgc.tripping.data.model.AccountDeletionError
 import com.ulpgc.tripping.data.model.NotificationPrefs
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
@@ -115,7 +121,10 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onShowTour: () -> Unit = {},
     language: AppLanguage = AppLanguage.DEFAULT,
-    onLanguageChange: (AppLanguage) -> Unit = {}
+    onLanguageChange: (AppLanguage) -> Unit = {},
+    accountDeletion: AccountDeletion = AccountDeletion.Idle,
+    onDeleteAccount: (password: String) -> Unit = {},
+    onDeleteAccountDialogClosed: () -> Unit = {}
 ) {
     // Photo Picker: no storage permission needed.
     val photoPicker = rememberLauncherForActivityResult(
@@ -148,6 +157,7 @@ fun SettingsScreen(
     // Confirmations for the profile photo removal and the logout.
     var confirmRemovePhoto by rememberSaveable { mutableStateOf(false) }
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
+    var showDeleteAccount by rememberSaveable { mutableStateOf(false) }
 
     // IME: shrinks the screen (top bar + list) when the keyboard opens,
     // so the focused field and the Save buttons of the LazyColumn below
@@ -480,9 +490,33 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.action_log_out))
                     }
+                    TextButton(
+                        onClick = { showDeleteAccount = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Icon(imageVector = Icons.Outlined.DeleteForever, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.settings_delete_account))
+                    }
                 }
             }
         }
+    }
+
+    if (showDeleteAccount) {
+        DeleteAccountDialog(
+            state = accountDeletion,
+            onDelete = onDeleteAccount,
+            onDismiss = {
+                showDeleteAccount = false
+                onDeleteAccountDialogClosed()
+            }
+        )
     }
 
     if (confirmRemovePhoto) {
@@ -547,6 +581,77 @@ private fun LanguageOption(
             color = MaterialTheme.colorScheme.onSurface
         )
     }
+}
+
+/**
+ * Asks for the password before deleting the account: Firebase only deletes
+ * an account that just proved its password, and it confirms a step that
+ * cannot be undone (WCAG 3.3.4). While the deletion runs, the dialog shows
+ * a spinner and cannot be dismissed; errors are announced (WCAG 4.1.3).
+ */
+@Composable
+private fun DeleteAccountDialog(
+    state: AccountDeletion,
+    onDelete: (password: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var password by rememberSaveable { mutableStateOf("") }
+    val busy = state == AccountDeletion.InProgress
+    val error = (state as? AccountDeletion.Failed)?.error
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(stringResource(R.string.delete_account_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.delete_account_message))
+                Text(stringResource(R.string.delete_account_password_hint))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .autofillContentType(ContentType.Password),
+                    label = { Text(stringResource(R.string.field_password)) },
+                    singleLine = true,
+                    enabled = !busy,
+                    isError = error == AccountDeletionError.WRONG_PASSWORD,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+                if (busy) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.delete_account_in_progress),
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                    }
+                }
+                if (error != null) {
+                    Text(
+                        text = stringResource(
+                            if (error == AccountDeletionError.WRONG_PASSWORD) R.string.delete_account_wrong_password
+                            else R.string.delete_account_failed
+                        ),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onDelete(password) }, enabled = password.isNotEmpty() && !busy) {
+                Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
 }
 
 @Composable

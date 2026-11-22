@@ -1,5 +1,6 @@
 package com.ulpgc.tripping
 
+import com.ulpgc.tripping.data.model.AccountDeletionError
 import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
@@ -86,5 +87,23 @@ class FakeAuthRepository(
         // A real update replaces the address Auth signs in with.
         currentEmail = newEmail
         return null
+    }
+
+    var verifyPasswordError: AccountDeletionError? = null
+    var verifiedPasswords = mutableListOf<String>()
+    var deleteAccountFails = false
+    var accountDeleted = false
+
+    override suspend fun verifyPassword(password: String): AccountDeletionError? {
+        verifiedPasswords += password
+        return verifyPasswordError
+    }
+
+    override suspend fun deleteAccount(): Boolean {
+        if (deleteAccountFails) return false
+        accountDeleted = true
+        // Deleting the Firebase account ends its session.
+        isSignedIn = false
+        return true
     }
 }

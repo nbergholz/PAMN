@@ -45,7 +45,8 @@ chat-style feed, and friends get push notifications when you post something.
   trips and stops of the people you follow. The bell on your own profile opens the activity list,
   grouped per trip (e.g. "anna and 2 others liked …"). Each type can be turned on or off in *Settings*.
 * **Settings**: profile photo, username, e-mail, password, private profile, notifications,
-  language, welcome tour and log out.
+  language, welcome tour, log out and **delete account** (with password; removes all the user's
+  data and the login).
 * **Languages**: English (default) and Spanish, chosen in *Settings*.
 
 Cross-cutting requirements: **WCAG 2.1 AA** accessibility (contrast, 48 dp touch targets, TalkBack
@@ -184,6 +185,8 @@ push to the Git Flow branches and on every pull request into `develop` or `main`
 * If the phone is offline when saving, the change syncs later, but **no push notification** is sent
   for that event.
 * A new trip or stop is pushed to at most **40 devices** (subrequest limit of Cloudflare's free plan).
+* After an account is deleted, entries about it can remain in **other users' activity lists** (only
+  the Worker and their owners may delete them).
 
 ## 📚 Further documentation
 

@@ -185,6 +185,19 @@ enum class ProfileEditError {
  */
 enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH, FAILED }
 
+/** Why "Delete account" in Settings did not finish. */
+enum class AccountDeletionError { WRONG_PASSWORD, FAILED }
+
+/** Progress of "Delete account" in Settings. */
+sealed interface AccountDeletion {
+    data object Idle : AccountDeletion
+    data object InProgress : AccountDeletion
+    data class Failed(val error: AccountDeletionError) : AccountDeletion
+
+    /** Everything is gone; the session ends and the app shows Login. */
+    data object Done : AccountDeletion
+}
+
 /**
  * Global UI state exposed by [com.ulpgc.tripping.ui.viewmodel.AppViewModel].
  *
@@ -252,7 +265,8 @@ data class AppUiState(
     val activity: List<ActivityEntry> = emptyList(),
     val notificationPrefs: NotificationPrefs = NotificationPrefs(),
     val undoNotice: UndoNotice? = null,
-    val savedNotice: SavedNotice? = null
+    val savedNotice: SavedNotice? = null,
+    val accountDeletion: AccountDeletion = AccountDeletion.Idle
 )
 
 /**
