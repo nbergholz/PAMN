@@ -131,6 +131,23 @@ información real del proyecto.
   pantalla como evidencia y crear la versión identificable (tag).
 - Hecho: la app está traducida al español y el idioma se puede elegir en Ajustes.
 
+## Presentación y defensa
+
+- La sesión tendrá una duración orientativa de 12–13 minutos por equipo, incluidas las preguntas. Se
+  propone dedicar unos 8 minutos a la presentación y demostración, y 4–5 minutos a la defensa técnica;
+  todos los componentes del grupo deberán intervenir.
+- **Presentación del proyecto**: finalidad, público objetivo y alcance; decisiones principales de
+  arquitectura, interfaz y datos, sin convertir la presentación en una lectura de la memoria.
+- **Demostración de la aplicación**: recorrido funcional representativo y alguna situación de error o
+  caso límite relevante; se preparará previamente el dispositivo o el emulador y los datos de prueba.
+- **Defensa técnica**: el profesorado podrá preguntar a cualquiera de los integrantes sobre requisitos,
+  arquitectura, código, datos, pruebas, contribución personal y uso de IA; cada estudiante deberá
+  explicar las decisiones del proyecto y el código de las partes en las que ha trabajado, además de
+  comprender el funcionamiento general.
+- **Uso de IA generativa en la defensa**: se permite como apoyo al análisis, diseño, programación,
+  depuración, pruebas o documentación, siempre que se declare conforme al PDA y se documente en el
+  apartado 9; el equipo es responsable de la corrección del resultado.
+
 ## Relación de fuentes consultadas
 
 - Enunciado oficial del Trabajo Final PAMN.
