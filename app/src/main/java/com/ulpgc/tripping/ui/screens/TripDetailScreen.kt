@@ -182,7 +182,7 @@ fun TripDetailScreen(
             if (trip.places.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = "This trip has no stops yet.",
+                        text = stringResource(R.string.trip_detail_no_stops),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp)

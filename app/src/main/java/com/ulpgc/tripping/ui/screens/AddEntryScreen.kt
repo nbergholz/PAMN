@@ -606,9 +606,9 @@ fun AddEntryScreen(
     // (point 32): dropping everything and removing a chosen photo.
     if (confirmDiscard) {
         ConfirmDialog(
-            title = "Discard this stop?",
-            message = "The name, the description and the photos you chose will be lost.",
-            confirmLabel = "Discard",
+            title = stringResource(R.string.confirm_discard_stop_title),
+            message = stringResource(R.string.confirm_discard_stop_message),
+            confirmLabel = stringResource(R.string.action_discard),
             onConfirm = {
                 confirmDiscard = false
                 onBack()
@@ -619,9 +619,9 @@ fun AddEntryScreen(
 
     if (confirmRemovePhotoIndex >= 0) {
         ConfirmDialog(
-            title = "Remove photo?",
-            message = "The photo and its caption will be removed from this stop.",
-            confirmLabel = "Remove",
+            title = stringResource(R.string.confirm_remove_photo_title),
+            message = stringResource(R.string.confirm_remove_photo_entry_message),
+            confirmLabel = stringResource(R.string.action_remove),
             onConfirm = {
                 val index = confirmRemovePhotoIndex
                 photos = photos.filterIndexed { i, _ -> i != index }

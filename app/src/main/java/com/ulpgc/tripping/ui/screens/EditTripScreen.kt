@@ -260,14 +260,14 @@ fun EditTripScreen(
             }
             if (namedStops == 0) {
                 Text(
-                    text = "A trip needs at least one stop with a name.",
+                    text = stringResource(R.string.edit_trip_needs_stop),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(top = 8.dp)
                 )
             } else if (places.size > namedStops) {
                 Text(
-                    text = "Stops without a name are removed when you save.",
+                    text = stringResource(R.string.edit_trip_unnamed_removed),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp)
