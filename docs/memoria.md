@@ -123,8 +123,12 @@ información real del proyecto.
 ## Apartado 10 — Conclusiones y trabajo futuro
 
 - Ciclo completo realizado: diseño → implementación → pruebas → documentación → defensa.
-- Pendiente: memoria final en PDF, capturas de pantalla como evidencia, una versión identificable
-  (tag).
+- Entregables alineados con el enunciado del profesorado (memoria en PDF con los diez apartados,
+  nombre de la aplicación, integrantes y enlace al repositorio; versión identificable mediante una
+  etiqueta o release y el commit correspondiente; instrucciones y recursos para la demostración y las
+  pruebas).
+- Pendiente: regenerar la memoria final en PDF a partir del borrador actualizado, añadir capturas de
+  pantalla como evidencia y crear la versión identificable (tag).
 - Hecho: la app está traducida al español y el idioma se puede elegir en Ajustes.
 
 ## Relación de fuentes consultadas
