@@ -14,8 +14,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
@@ -49,19 +51,19 @@ fun LoadMoreFooter(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Loading more trips…",
+                    text = stringResource(R.string.load_more_loading),
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
             error -> {
                 Text(
-                    text = "Couldn't load more trips",
+                    text = stringResource(R.string.load_more_failed),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                TextButton(onClick = onLoadMore) { Text("Retry") }
+                TextButton(onClick = onLoadMore) { Text(stringResource(R.string.action_retry)) }
             }
-            else -> TextButton(onClick = onLoadMore) { Text("Load more trips") }
+            else -> TextButton(onClick = onLoadMore) { Text(stringResource(R.string.load_more_trips)) }
         }
     }
 }

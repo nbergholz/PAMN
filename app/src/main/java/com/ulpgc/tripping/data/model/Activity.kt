@@ -52,32 +52,51 @@ fun groupActivity(entries: List<ActivityEntry>): List<ActivityGroup> =
         .values
         .map { group -> ActivityGroup(latest = group.first(), entries = group) }
 
-/** The text of an activity row, e.g. `anna and 2 others liked "Iceland"`. */
-fun ActivityGroup.summary(): String {
-    val actors = actorNames.map { it.ifEmpty { "Someone" } }
-    val who = when (actors.size) {
-        1 -> actors.first()
-        2 -> "${actors[0]} and 1 other"
-        else -> "${actors[0]} and ${actors.size - 1} others"
-    }
-    val trip = "\"${latest.tripName.ifEmpty { "a trip" }}\""
-    return when (latest.type) {
-        ActivityType.LIKE -> "$who liked $trip"
-        ActivityType.FOLLOW_REQUEST -> "$who wants to follow you"
-        ActivityType.NEW_TRIP -> "$who posted a new trip $trip"
-        ActivityType.NEW_STOP ->
-            if (entries.size == 1) "$who added \"${latest.placeName.ifEmpty { "a stop" }}\" to $trip"
-            else "$who added ${entries.size} stops to $trip"
-    }
+/**
+ * What an activity row says, e.g. `anna and 2 others liked "Iceland"`. The
+ * screen puts it into words from the string resources; here only the parts
+ * are worked out, so the grouping rules can be tested on the JVM.
+ *
+ * @param firstActor the newest actor, empty when the entry has no name.
+ * @param otherActors how many other people did the same.
+ * @param tripName empty when the entry has no trip name.
+ * @param placeName the stop's name (new stops only), may be empty.
+ * @param stopCount how many stops were added (new stops only).
+ */
+data class ActivitySummary(
+    val type: ActivityType,
+    val firstActor: String,
+    val otherActors: Int,
+    val tripName: String,
+    val placeName: String,
+    val stopCount: Int
+)
+
+fun ActivityGroup.summary(): ActivitySummary {
+    val actors = actorNames
+    return ActivitySummary(
+        type = latest.type,
+        firstActor = actors.first(),
+        otherActors = actors.size - 1,
+        tripName = latest.tripName,
+        placeName = latest.placeName,
+        stopCount = entries.size
+    )
 }
 
-/** Short age of a timestamp for the activity list: "now", "5 min", "3 h", "2 d". */
-fun shortAge(timestamp: Long, now: Long): String {
+/** Unit of [ShortAge]. */
+enum class AgeUnit { NOW, MINUTES, HOURS, DAYS }
+
+/** Short age of an activity entry: [value] is unused for [AgeUnit.NOW]. */
+data class ShortAge(val value: Long, val unit: AgeUnit)
+
+/** Age of a timestamp for the activity list: now, minutes, hours or days. */
+fun shortAge(timestamp: Long, now: Long): ShortAge {
     val minutes = (now - timestamp).coerceAtLeast(0) / 60_000
     return when {
-        minutes < 1 -> "now"
-        minutes < 60 -> "$minutes min"
-        minutes < 24 * 60 -> "${minutes / 60} h"
-        else -> "${minutes / (24 * 60)} d"
+        minutes < 1 -> ShortAge(0, AgeUnit.NOW)
+        minutes < 60 -> ShortAge(minutes, AgeUnit.MINUTES)
+        minutes < 24 * 60 -> ShortAge(minutes / 60, AgeUnit.HOURS)
+        else -> ShortAge(minutes / (24 * 60), AgeUnit.DAYS)
     }
 }

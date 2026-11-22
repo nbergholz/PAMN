@@ -71,11 +71,14 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -86,17 +89,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.PlaceKind
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.TripPlace
+import com.ulpgc.tripping.data.remote.AndroidCurrentLocation
 import com.ulpgc.tripping.data.remote.PlaceResult
+import com.ulpgc.tripping.data.remote.hasLocationPermission
 import com.ulpgc.tripping.ui.components.ConfirmDialog
 import com.ulpgc.tripping.ui.components.MapAttribution
 import com.ulpgc.tripping.ui.components.PhotoThumb
+import com.ulpgc.tripping.ui.components.addUserLocationLayer
 import com.ulpgc.tripping.ui.components.rememberTripMapView
+import com.ulpgc.tripping.ui.components.showUserLocation
 import com.ulpgc.tripping.ui.theme.Navy
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 import com.ulpgc.tripping.ui.theme.PinPalette
@@ -111,7 +119,9 @@ import java.util.TimeZone
 
 /** Names of the colors of [PinPalette], in the same order (for TalkBack). */
 private val pinColorNames = listOf(
-    "Orange", "Steel blue", "Maroon", "Green", "Purple", "Teal", "Indigo", "Navy"
+    R.string.pin_color_orange, R.string.pin_color_steel_blue, R.string.pin_color_maroon,
+    R.string.pin_color_green, R.string.pin_color_purple, R.string.pin_color_teal,
+    R.string.pin_color_indigo, R.string.pin_color_navy
 )
 
 /**
@@ -137,12 +147,20 @@ internal fun todayLabel(at: Date = Date()): String =
 
 private fun Color.toHex(): String = String.format("#%06X", toArgb() and 0xFFFFFF)
 
-/** Label shown for regions and countries, null for towns and spots. */
+/** Label shown for regions and countries ("Region"), null for towns and spots. */
 internal val PlaceKind.label: String?
-    get() = when (this) {
+    @Composable get() = when (this) {
         PlaceKind.LOCALITY -> null
-        PlaceKind.REGION -> "Region"
-        PlaceKind.COUNTRY -> "Country"
+        PlaceKind.REGION -> stringResource(R.string.place_kind_region)
+        PlaceKind.COUNTRY -> stringResource(R.string.place_kind_country)
+    }
+
+/** "Whole region" / "Whole country", null for towns and spots. */
+internal val PlaceKind.wholeLabel: String?
+    @Composable get() = when (this) {
+        PlaceKind.LOCALITY -> null
+        PlaceKind.REGION -> stringResource(R.string.place_whole_region)
+        PlaceKind.COUNTRY -> stringResource(R.string.place_whole_country)
     }
 
 internal val PlaceKind.icon: ImageVector
@@ -172,8 +190,8 @@ private data class PickedLocation(
  * - The stop itself: date, a description (the main text of a place) and
  *   photos, each with an optional caption of its own.
  *
- * Saving only updates the in-memory state for now; uploading the photos
- * and storing the entry in Firebase come with the backend.
+ * Saving hands the stop to the ViewModel, which stores its photos as
+ * blobs and writes the trip to Firestore.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -230,12 +248,13 @@ fun AddEntryScreen(
     // wipe every photo already selected (point 25).
     var photos by rememberSaveable { mutableStateOf(emptyList<TripPhoto>()) }
 
-    // Saveable: rotating the device must not close the picker (Fase 3).
+    // Saveable: rotating the device must not close the picker (Phase 3).
     var showLocationPicker by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    // A double tap on Save must not fire twice: saving navigates away
-    // at once, so the flag only has to outlive the first tap.
+    // A double tap on Save must not create the trip or the stop twice.
+    // Saving navigates away at once, so the flag only has to outlive the
+    // first tap.
     var saving by remember { mutableStateOf(false) }
 
     // Destructive actions behind a confirmation (point 32): discarding
@@ -258,11 +277,20 @@ fun AddEntryScreen(
         val lat = latitude
         val lon = longitude
         if (!isLookupPending || lat == null || lon == null) return@LaunchedEffect
-        isLookupPending = false
-        if (isPlaceNameEdited) return@LaunchedEffect
+        if (isPlaceNameEdited) {
+            isLookupPending = false
+            return@LaunchedEffect
+        }
         isLookingUp = true
-        lookUpPlaceName(lat, lon)?.let { placeName = it }
-        isLookingUp = false
+        try {
+            lookUpPlaceName(lat, lon)?.let { placeName = it }
+            // Cleared only now: isLookupPending is a key of this effect, so
+            // changing it before the lookup would cancel the request.
+            isLookupPending = false
+        } finally {
+            // Also runs when a new spot cancels the lookup.
+            isLookingUp = false
+        }
     }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -275,18 +303,17 @@ fun AddEntryScreen(
     }
 
     val missing = buildList {
-        if (isNewTrip && tripName.isBlank()) add("name the trip")
+        if (isNewTrip && tripName.isBlank()) add(R.string.missing_trip_name)
         // The trip has to exist *right now*: right after a restart the
         // list may still be empty (loading), and the id may point to a
         // trip deleted from another device.
-        if (!isNewTrip && trips.none { it.id == selectedTripId }) add("choose a trip")
-        if (latitude == null) add("pick a location")
-        if (placeName.isBlank()) add("name the place")
+        if (!isNewTrip && trips.none { it.id == selectedTripId }) add(R.string.missing_trip)
+        if (latitude == null) add(R.string.missing_location)
+        if (placeName.isBlank()) add(R.string.missing_place_name)
     }
     val canSave = missing.isEmpty()
 
     fun save() {
-        // A double tap on Save must not create the trip or the stop twice.
         if (saving) return
         saving = true
         val place = TripPlace(
@@ -324,17 +351,17 @@ fun AddEntryScreen(
                 // empty one goes back right away.
                 if (formHasContent) confirmDiscard = true else onBack()
             }) {
-                Icon(imageVector = Icons.Filled.Close, contentDescription = "Discard")
+                Icon(imageVector = Icons.Filled.Close, contentDescription = stringResource(R.string.cd_discard))
             }
             Text(
-                text = if (isNewTrip) "New entry" else "Add stop to trip",
+                text = stringResource(if (isNewTrip) R.string.add_entry_title_new else R.string.add_entry_title_stop),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).semantics { heading() }
             )
             TextButton(onClick = ::save, enabled = canSave) {
-                Text("Save")
+                Text(stringResource(R.string.action_save))
             }
         }
 
@@ -357,12 +384,12 @@ fun AddEntryScreen(
                         selected = isNewTrip,
                         onClick = { isNewTrip = true },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-                    ) { Text("New trip") }
+                    ) { Text(stringResource(R.string.add_entry_new_trip)) }
                     SegmentedButton(
                         selected = !isNewTrip,
                         onClick = { isNewTrip = false },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-                    ) { Text("Existing trip") }
+                    ) { Text(stringResource(R.string.add_entry_existing_trip)) }
                 }
             }
 
@@ -370,11 +397,11 @@ fun AddEntryScreen(
                 OutlinedTextField(
                     value = tripName,
                     onValueChange = { tripName = it },
-                    label = { Text("Trip name") },
+                    label = { Text(stringResource(R.string.field_trip_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                SectionTitle("Pin color")
+                SectionTitle(stringResource(R.string.add_entry_pin_color))
                 PinColorPicker(
                     selectedIndex = pinColorIndex,
                     onSelect = { pinColorIndex = it }
@@ -388,7 +415,7 @@ fun AddEntryScreen(
             }
 
             // Step 2: the stop.
-            SectionTitle("Location")
+            SectionTitle(stringResource(R.string.add_entry_location))
             val lat = latitude
             val lon = longitude
             if (lat == null || lon == null) {
@@ -398,7 +425,7 @@ fun AddEntryScreen(
                 ) {
                     Icon(imageVector = Icons.Filled.Search, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Search or pick on map")
+                    Text(stringResource(R.string.add_entry_search_or_pick))
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -411,13 +438,13 @@ fun AddEntryScreen(
                     Text(
                         // Whole regions / countries show their kind instead
                         // of the coordinates of their middle.
-                        text = placeKind.label?.let { "Whole ${it.lowercase()}" } ?: formatCoordinates(lat, lon),
+                        text = placeKind.wholeLabel ?: formatCoordinates(lat, lon),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { showLocationPicker = true }) {
-                        Text("Change")
+                        Text(stringResource(R.string.action_change))
                     }
                 }
             }
@@ -427,8 +454,8 @@ fun AddEntryScreen(
                     placeName = it
                     isPlaceNameEdited = true
                 },
-                label = { Text("Place name") },
-                placeholder = { Text("e.g. Las Palmas GC") },
+                label = { Text(stringResource(R.string.field_place_name)) },
+                placeholder = { Text(stringResource(R.string.field_place_name_placeholder)) },
                 singleLine = true,
                 trailingIcon = {
                     if (isLookingUp) {
@@ -445,12 +472,12 @@ fun AddEntryScreen(
                 value = date,
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("Date") },
+                label = { Text(stringResource(R.string.field_date)) },
                 trailingIcon = {
                     IconButton(onClick = { showDatePicker = true }) {
                         Icon(
                             imageVector = Icons.Filled.CalendarMonth,
-                            contentDescription = "Choose date"
+                            contentDescription = stringResource(R.string.cd_choose_date)
                         )
                     }
                 },
@@ -461,19 +488,23 @@ fun AddEntryScreen(
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text("Description") },
-                placeholder = { Text("What happened here?") },
+                label = { Text(stringResource(R.string.field_description)) },
+                placeholder = { Text(stringResource(R.string.field_description_placeholder)) },
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            SectionTitle("Photos")
+            SectionTitle(stringResource(R.string.add_entry_photos))
             photos.forEachIndexed { index, photo ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PhotoThumb(
                         photo = photo,
                         modifier = Modifier.size(64.dp),
-                        contentDescription = "Photo ${index + 1} for ${placeName.ifBlank { "this stop" }}"
+                        contentDescription = stringResource(
+                            R.string.cd_photo_for_place,
+                            index + 1,
+                            placeName.ifBlank { stringResource(R.string.add_entry_this_stop) }
+                        )
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     // Optional caption of this single photo.
@@ -484,14 +515,14 @@ fun AddEntryScreen(
                                 if (i == index) p.copy(description = text) else p
                             }
                         },
-                        label = { Text("Caption (optional)") },
+                        label = { Text(stringResource(R.string.field_caption)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { confirmRemovePhotoIndex = index }) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Remove photo ${index + 1}",
+                            contentDescription = stringResource(R.string.cd_remove_photo, index + 1),
                             tint = MaterialTheme.colorScheme.error
                         )
                     }
@@ -507,18 +538,21 @@ fun AddEntryScreen(
             ) {
                 Icon(imageVector = Icons.Filled.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Add photos")
+                Text(stringResource(R.string.add_entry_add_photos))
             }
 
             if (!canSave) {
                 Text(
-                    text = "To save, " + missing.joinToString(", ") + ".",
+                    text = stringResource(
+                        R.string.add_entry_missing,
+                        missing.map { stringResource(it) }.joinToString(stringResource(R.string.missing_separator))
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Button(onClick = ::save, enabled = canSave, modifier = Modifier.fillMaxWidth()) {
-                Text("Save")
+                Text(stringResource(R.string.action_save))
             }
         }
     }
@@ -558,10 +592,10 @@ fun AddEntryScreen(
                 TextButton(onClick = {
                     pickerState.selectedDateMillis?.let { date = format.format(Date(it)) }
                     showDatePicker = false
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.action_ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         ) {
             DatePicker(state = pickerState)
@@ -602,6 +636,7 @@ fun AddEntryScreen(
 private fun SectionTitle(text: String) {
     Text(
         text = text,
+        modifier = Modifier.semantics { heading() },
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface
@@ -617,6 +652,7 @@ private fun PinColorPicker(selectedIndex: Int, onSelect: (Int) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         PinPalette.forEachIndexed { index, color ->
             val isSelected = index == selectedIndex
+            val colorDescription = stringResource(R.string.cd_pin_color, stringResource(pinColorNames[index]))
             Box(
                 modifier = Modifier
                     .size(48.dp)
@@ -624,7 +660,7 @@ private fun PinColorPicker(selectedIndex: Int, onSelect: (Int) -> Unit) {
                     .semantics {
                         role = Role.RadioButton
                         selected = isSelected
-                        contentDescription = "Pin color ${pinColorNames[index]}"
+                        contentDescription = colorDescription
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -670,7 +706,7 @@ private fun TripSelector(
             selected?.let { TripColorDot(it) }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = selected?.name ?: "Choose a trip",
+                text = selected?.name ?: stringResource(R.string.add_entry_choose_trip),
                 modifier = Modifier.weight(1f)
             )
             Icon(imageVector = Icons.Filled.ArrowDropDown, contentDescription = null)
@@ -708,6 +744,10 @@ private fun TripColorDot(trip: Trip) {
  *   in typing). A town moves the map there so the spot can be refined; a
  *   region or country is chosen as a whole and the map frames its area.
  * - Map: move the map under the fixed pin in the middle and confirm.
+ *
+ * It opens on the entry's spot if it has one, else on the user's position
+ * (permission already granted), else on all trip pins. The user's position
+ * is marked with the same blue dot as on the main map.
  */
 @Composable
 private fun LocationPickerDialog(
@@ -736,7 +776,7 @@ private fun LocationPickerDialog(
             val keyboard = LocalSoftwareKeyboardController.current
             val density = LocalDensity.current
             // Real window height: the fixed sizes below used to overflow it
-            // in landscape (Fase 3, point 45).
+            // in landscape (Phase 3, point 45).
             val windowHeight = LocalConfiguration.current.screenHeightDp.dp
             // Measured pixel size of the map itself: inside a dialog the
             // configuration can report a stale orientation, and padding
@@ -749,6 +789,9 @@ private fun LocationPickerDialog(
                 ?.let { with(density) { it.toDp() } }
                 ?: windowHeight
             var map by remember { mutableStateOf<MapLibreMap?>(null) }
+            // True once the user moved the map with a finger: a position
+            // that arrives late must not pull the camera away from there.
+            var isMovedByUser by remember { mutableStateOf(false) }
             val mapView = rememberTripMapView { readyMap ->
                 if (initialLatitude != null && initialLongitude != null) {
                     readyMap.moveCamera(
@@ -757,7 +800,33 @@ private fun LocationPickerDialog(
                 } else {
                     readyMap.showAllPins(trips, edge = with(density) { 48.dp.roundToPx() })
                 }
+                // Blue dot of the user's position, like on the main map.
+                readyMap.style?.addUserLocationLayer()
+                readyMap.addOnCameraMoveStartedListener { reason ->
+                    if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                        isMovedByUser = true
+                    }
+                }
                 map = readyMap
+            }
+
+            // The user's position, read only with the location permission
+            // already granted (it is never asked for here) and location
+            // turned on. It always gets the blue dot. Without a spot yet, the
+            // picker also moves there instead of the pins / world view. The
+            // last known position is instant, a first fix can take a few
+            // seconds: if the user moved the map or chose a search result
+            // meanwhile, the camera stays where it is.
+            val context = LocalContext.current
+            LaunchedEffect(map) {
+                val readyMap = map ?: return@LaunchedEffect
+                if (!hasLocationPermission(context)) return@LaunchedEffect
+                val position = AndroidCurrentLocation(context).current() ?: return@LaunchedEffect
+                val at = LatLng(position.latitude, position.longitude)
+                readyMap.showUserLocation(at)
+                val hasSpot = initialLatitude != null && initialLongitude != null
+                if (hasSpot || isMovedByUser || chosen != null) return@LaunchedEffect
+                readyMap.animateCamera(CameraUpdateFactory.newLatLngZoom(at, USER_LOCATION_ZOOM))
             }
 
             // Search as you type, but only after a pause of 350 ms: every
@@ -795,7 +864,7 @@ private fun LocationPickerDialog(
                 delay(300)
                 val areaBounds = result.bounds?.toLatLngBounds()
                 val update = if (areaBounds != null) {
-                    // Insets measured on the real map (Fase 3, point 45):
+                    // Insets measured on the real map (Phase 3, point 45):
                     // together they may never cover more than 60% of it, or
                     // MapLibre clamps the zoom out and shows the whole world.
                     val topInset = with(density) { 120.dp.roundToPx() }
@@ -823,12 +892,13 @@ private fun LocationPickerDialog(
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
+                val mapDescription = stringResource(R.string.cd_location_map)
                 AndroidView(
                     factory = { mapView },
                     modifier = Modifier
                         .fillMaxSize()
                         .onSizeChanged { mapSize = it }
-                        .semantics { contentDescription = "Map to choose the location" }
+                        .semantics { contentDescription = mapDescription }
                 )
 
                 // Fixed pin in the middle: its tip marks the chosen spot. A
@@ -856,7 +926,7 @@ private fun LocationPickerDialog(
                     Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onDismiss) {
-                                Icon(imageVector = Icons.Filled.Close, contentDescription = "Cancel")
+                                Icon(imageVector = Icons.Filled.Close, contentDescription = stringResource(R.string.action_cancel))
                             }
                             OutlinedTextField(
                                 value = query,
@@ -864,7 +934,7 @@ private fun LocationPickerDialog(
                                     query = it
                                     chosen = null
                                 },
-                                placeholder = { Text("Search a town, region or country") },
+                                placeholder = { Text(stringResource(R.string.location_search_placeholder)) },
                                 leadingIcon = {
                                     Icon(imageVector = Icons.Filled.Search, contentDescription = null)
                                 },
@@ -880,7 +950,7 @@ private fun LocationPickerDialog(
                                         }) {
                                             Icon(
                                                 imageVector = Icons.Filled.Close,
-                                                contentDescription = "Clear search"
+                                                contentDescription = stringResource(R.string.cd_clear_search)
                                             )
                                         }
                                     }
@@ -897,12 +967,12 @@ private fun LocationPickerDialog(
                             LazyColumn(modifier = Modifier.heightIn(max = minOf(320.dp, dialogHeight * 0.35f))) {
                                 items(results) { result ->
                                     SearchResultRow(result = result, onClick = { choose(result) })
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
                             }
                         } else if (!isSearching && query.trim().length >= 3 && chosen == null) {
                             Text(
-                                text = "No places found.",
+                                text = stringResource(R.string.location_no_results),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(start = 56.dp, top = 8.dp, bottom = 4.dp)
@@ -939,7 +1009,7 @@ private fun LocationPickerDialog(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Whole ${chosenArea.kind.label?.lowercase()}: ${chosenArea.name}",
+                                    text = stringResource(R.string.place_whole_named, chosenArea.kind.wholeLabel.orEmpty(), chosenArea.name),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -961,7 +1031,10 @@ private fun LocationPickerDialog(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (chosenArea != null) "Use ${chosenArea.name}" else "Use this location")
+                        Text(
+                            if (chosenArea != null) stringResource(R.string.location_use_named, chosenArea.name)
+                            else stringResource(R.string.location_use_this)
+                        )
                     }
                 }
             }

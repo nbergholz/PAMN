@@ -185,6 +185,19 @@ enum class ProfileEditError {
  */
 enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH, FAILED }
 
+/** Why "Delete account" in Settings did not finish. */
+enum class AccountDeletionError { WRONG_PASSWORD, FAILED }
+
+/** Progress of "Delete account" in Settings. */
+sealed interface AccountDeletion {
+    data object Idle : AccountDeletion
+    data object InProgress : AccountDeletion
+    data class Failed(val error: AccountDeletionError) : AccountDeletion
+
+    /** Everything is gone; the session ends and the app shows Login. */
+    data object Done : AccountDeletion
+}
+
 /**
  * Global UI state exposed by [com.ulpgc.tripping.ui.viewmodel.AppViewModel].
  *
@@ -222,6 +235,8 @@ enum class PasswordChangeError { WRONG_CURRENT, TOO_SHORT, MISMATCH, FAILED }
  * @param writeError true when a background save failed (like, follow,
  * delete, privacy switch...); the app warns the user once and resets it
  * with `clearWriteError`.
+ * @param undoNotice snackbar offering to undo the last removal, or null.
+ * @param savedNotice snackbar confirming the last saved trip or stop, or null.
  */
 data class AppUiState(
     val currentUserId: String,
@@ -248,5 +263,43 @@ data class AppUiState(
     val writeError: Boolean = false,
     /** Activity list of the logged-in user, newest first (live). */
     val activity: List<ActivityEntry> = emptyList(),
-    val notificationPrefs: NotificationPrefs = NotificationPrefs()
+    val notificationPrefs: NotificationPrefs = NotificationPrefs(),
+    val undoNotice: UndoNotice? = null,
+    val savedNotice: SavedNotice? = null,
+    val accountDeletion: AccountDeletion = AccountDeletion.Idle
 )
+
+/**
+ * Snackbar after saving a new trip or stop: it confirms the save and offers
+ * "Add another stop", which opens the Add menu for the same trip, so a trip
+ * with several stops is logged without going through the menu every time.
+ *
+ * @param id tells two notices with the same text apart.
+ * @param tripId the trip the next stop is added to.
+ */
+data class SavedNotice(val id: Long, val tripId: String, val message: NoticeText)
+
+/**
+ * Snackbar with "Undo" after a removal (a deleted trip, the removed profile
+ * photo, a declined follow request). The screens show the removal at once,
+ * but it only reaches Firestore once the snackbar is gone, so "Undo" simply
+ * puts the item back.
+ *
+ * @param id tells two notices with the same text apart, so each one gets
+ * its own snackbar and a late answer to an old one is ignored.
+ */
+data class UndoNotice(val id: Long, val message: NoticeText)
+
+/**
+ * What a snackbar notice says. The screen puts it into words from the
+ * string resources, so the ViewModel stays free of UI texts.
+ */
+sealed interface NoticeText {
+    data class TripSaved(val tripName: String) : NoticeText
+    data class StopAdded(val tripName: String) : NoticeText
+    data class TripDeleted(val tripName: String) : NoticeText
+    data object AvatarRemoved : NoticeText
+
+    /** [username] is null when the requester's profile is not loaded. */
+    data class RequestDeclined(val username: String?) : NoticeText
+}

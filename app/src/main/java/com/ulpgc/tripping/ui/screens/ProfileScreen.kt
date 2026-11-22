@@ -43,11 +43,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.User
@@ -122,7 +130,7 @@ fun ProfileScreen(
 
     // Height budget for the lists of the two dialogs below: they laid
     // every user out in a fixed Column, so a long list was cut off with
-    // no way to scroll it (Fase 4, point 40). Half the window (capped)
+    // no way to scroll it (Phase 4, point 40). Half the window (capped)
     // keeps the title and the Close button on screen even in landscape.
     // Read here, outside the dialog, so it is the activity's own
     // configuration and never a stale one.
@@ -156,7 +164,7 @@ fun ProfileScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back"
+                        contentDescription = stringResource(R.string.action_back)
                     )
                 }
             }
@@ -165,13 +173,30 @@ fun ProfileScreen(
                 IconButton(onClick = onActivityClick) {
                     BadgedBox(
                         badge = {
-                            if (unreadActivity > 0) Badge { Text(if (unreadActivity > 99) "99+" else "$unreadActivity") }
+                            if (unreadActivity > 0) {
+                                Badge {
+                                    // The badge has a fixed height and the icon button
+                                    // clips it, so the digit keeps its normal size at
+                                    // large font scales instead of being cut off. The
+                                    // count is part of the bell's description, so the
+                                    // badge itself is hidden from TalkBack.
+                                    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                                    Text(
+                                        text = if (unreadActivity > 99) "99+" else "$unreadActivity",
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize / fontScale,
+                                        modifier = Modifier.clearAndSetSemantics {}
+                                    )
+                                }
+                            }
                         }
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Notifications,
-                            contentDescription =
-                                if (unreadActivity > 0) "Activity, $unreadActivity unread" else "Activity",
+                            contentDescription = if (unreadActivity > 0) {
+                                pluralStringResource(R.plurals.cd_activity_unread, unreadActivity, unreadActivity)
+                            } else {
+                                stringResource(R.string.cd_activity)
+                            },
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -179,7 +204,7 @@ fun ProfileScreen(
                 IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = Icons.Filled.Settings,
-                        contentDescription = "Settings",
+                        contentDescription = stringResource(R.string.cd_settings),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -207,15 +232,18 @@ fun ProfileScreen(
                     // private profile. Without a photo there is nothing to
                     // enlarge, so the avatar is not clickable then.
                     val photoUrl = user.avatarUrl
+                    val photoDescription = stringResource(R.string.cd_profile_photo_of, user.username)
                     Avatar(
                         username = user.username,
                         size = 64.dp,
                         photoUrl = photoUrl,
                         modifier = if (photoUrl != null) {
-                            Modifier.clickable(
-                                onClickLabel = "Enlarge profile photo",
-                                role = Role.Button
-                            ) { showPhoto = true }
+                            Modifier
+                                .clickable(
+                                    onClickLabel = stringResource(R.string.action_enlarge),
+                                    role = Role.Button
+                                ) { showPhoto = true }
+                                .semantics { contentDescription = photoDescription }
                         } else Modifier
                     )
                     if (showPhoto && photoUrl != null) {
@@ -229,6 +257,7 @@ fun ProfileScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = user.username,
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -269,7 +298,7 @@ fun ProfileScreen(
                 } else {
                     // The stats sit in a centered block with a maximum
                     // width: on a tablet they used to spread across the
-                    // whole screen (Fase 3, point 47). On phones the
+                    // whole screen (Phase 3, point 47). On phones the
                     // block is the full width, exactly as before.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -282,15 +311,15 @@ fun ProfileScreen(
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            StatItem(count = postCount, label = "posts")
+                            StatItem(count = postCount, label = pluralStringResource(R.plurals.stat_posts, postCount))
                             StatItem(
                                 count = followers.size,
-                                label = "followers",
+                                label = pluralStringResource(R.plurals.stat_followers, followers.size),
                                 onClick = { listToShow = "followers" }
                             )
                             StatItem(
                                 count = following.size,
-                                label = "following",
+                                label = pluralStringResource(R.plurals.stat_following, following.size),
                                 onClick = { listToShow = "following" }
                             )
                         }
@@ -313,7 +342,7 @@ fun ProfileScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
                         ) {
-                            Text("Unfollow")
+                            Text(stringResource(R.string.profile_unfollow))
                         }
 
                         isRequestPending -> OutlinedButton(
@@ -322,7 +351,7 @@ fun ProfileScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
                         ) {
-                            Text("Requested")
+                            Text(stringResource(R.string.profile_requested))
                         }
 
                         else -> Button(
@@ -331,7 +360,7 @@ fun ProfileScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
                         ) {
-                            Text("Follow")
+                            Text(stringResource(R.string.profile_follow))
                         }
                     }
                 }
@@ -340,14 +369,14 @@ fun ProfileScreen(
             // Trips (hidden on locked profiles), page by page (point 14)
             if (!isContentLocked) {
                 item(key = "divider") {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 if (trips.isEmpty()) {
                     // While the first page is still being fetched the
                     // footer spinner speaks; "No trips yet" only after.
                     if (!tripsLoading) {
                         item(key = "empty") {
-                            EmptyState(message = "No trips yet")
+                            EmptyState(message = stringResource(R.string.profile_no_trips))
                         }
                     }
                 } else {
@@ -363,7 +392,7 @@ fun ProfileScreen(
                                 null
                             }
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
                 if (tripsLoading || tripsError || !tripsEnd) {
@@ -381,9 +410,9 @@ fun ProfileScreen(
 
     if (confirmUnfollow) {
         ConfirmDialog(
-            title = "Unfollow ${user.username}?",
-            message = "This account is private. To see its trips again, you will have to send a new follow request.",
-            confirmLabel = "Unfollow",
+            title = stringResource(R.string.profile_unfollow_title, user.username),
+            message = stringResource(R.string.profile_unfollow_message),
+            confirmLabel = stringResource(R.string.profile_unfollow),
             onConfirm = {
                 confirmUnfollow = false
                 onToggleFollow?.invoke()
@@ -396,10 +425,10 @@ fun ProfileScreen(
     if (showRequests && pendingRequests.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { showRequests = false },
-            title = { Text("Follow requests") },
+            title = { Text(stringResource(R.string.profile_follow_requests_title)) },
             text = {
                 // Scrollable: with many requests the fixed Column ran
-                // past the bottom of the dialog (Fase 4, point 40).
+                // past the bottom of the dialog (Phase 4, point 40).
                 LazyColumn(
                     modifier = Modifier.heightIn(max = dialogListMax),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -421,10 +450,10 @@ fun ProfileScreen(
                                 OutlinedButton(
                                     onClick = { onDeclineRequest(requester.id) }
                                 ) {
-                                    Text("Decline")
+                                    Text(stringResource(R.string.activity_decline))
                                 }
                                 Button(onClick = { onAcceptRequest(requester.id) }) {
-                                    Text("Accept")
+                                    Text(stringResource(R.string.activity_accept))
                                 }
                             }
                         }
@@ -432,7 +461,7 @@ fun ProfileScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showRequests = false }) { Text("Close") }
+                TextButton(onClick = { showRequests = false }) { Text(stringResource(R.string.action_close)) }
             }
         )
     }
@@ -440,7 +469,7 @@ fun ProfileScreen(
     // Followers / following dialog
     if (listToShow.isNotEmpty()) {
         val isFollowers = listToShow == "followers"
-        val title = if (isFollowers) "Followers" else "Following"
+        val title = stringResource(if (isFollowers) R.string.profile_followers_title else R.string.profile_following_title)
         val list = if (isFollowers) followers else following
 
         AlertDialog(
@@ -449,8 +478,9 @@ fun ProfileScreen(
             text = {
                 if (list.isEmpty()) {
                     Text(
-                        text = if (isFollowers) "No followers yet"
-                        else "Not following anyone yet",
+                        text = stringResource(
+                            if (isFollowers) R.string.profile_no_followers else R.string.profile_no_following
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -471,7 +501,7 @@ fun ProfileScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { listToShow = "" }) { Text("Close") }
+                TextButton(onClick = { listToShow = "" }) { Text(stringResource(R.string.action_close)) }
             }
         )
     }
@@ -507,14 +537,13 @@ private fun FollowRequestsBanner(count: Int, onClick: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = if (count == 1) "1 follow request"
-                    else "$count follow requests",
+                    text = pluralStringResource(R.plurals.profile_follow_requests_count, count, count),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Accept or decline the people who want to follow you",
+                    text = stringResource(R.string.profile_requests_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -545,13 +574,13 @@ private fun PrivateProfileNotice() {
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = "This profile is private",
+            text = stringResource(R.string.profile_private_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "Only followers can see the posts and followers of this profile.",
+            text = stringResource(R.string.profile_private_message),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -568,7 +597,20 @@ private fun StatItem(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            // Read as one button ("12 Followers, button, double tap to
+            // show list") and at least 48 dp tall at any font scale.
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        onClickLabel = stringResource(R.string.action_show_list),
+                        role = Role.Button,
+                        onClick = onClick
+                    )
+                } else {
+                    Modifier.semantics(mergeDescendants = true) {}
+                }
+            )
+            .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Text(

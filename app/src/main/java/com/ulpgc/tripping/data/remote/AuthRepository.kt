@@ -15,6 +15,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.firestore
+import com.ulpgc.tripping.data.model.AccountDeletionError
 import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
@@ -77,14 +78,27 @@ interface AuthRepository {
      */
     suspend fun updateEmail(newEmail: String, currentPassword: String): ProfileEditError?
 
+    /**
+     * Checks [password] by re-authenticating the signed-in account. Firebase
+     * only deletes an account that signed in recently, so this runs right
+     * before the deletion and doubles as its confirmation. Null when correct.
+     */
+    suspend fun verifyPassword(password: String): AccountDeletionError?
+
+    /**
+     * Deletes the signed-in Firebase Auth account; the session ends with it.
+     * Call [verifyPassword] first. False when Firebase refused.
+     */
+    suspend fun deleteAccount(): Boolean
+
     fun signOut()
 }
 
 /**
  * [AuthRepository] backed by Firebase Auth (credentials and session) and
  * the Firestore `users` collection (profile, one document per user id).
- * Usernames are claimed atomically in the `usernames` collection, see
- * `db_plan.txt`.
+ * Usernames are claimed atomically in the `usernames` collection (see
+ * docs/data-model.md).
  *
  * The password is only stored by Firebase Auth, never in Firestore.
  *
@@ -238,6 +252,33 @@ class FirebaseAuthRepository(
         }
     }
 
+    override suspend fun verifyPassword(password: String): AccountDeletionError? {
+        val account = auth.currentUser ?: return AccountDeletionError.FAILED
+        val email = account.email ?: return AccountDeletionError.FAILED
+        return try {
+            account.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            AccountDeletionError.WRONG_PASSWORD
+        } catch (e: Exception) {
+            AccountDeletionError.FAILED
+        }
+    }
+
+    override suspend fun deleteAccount(): Boolean {
+        val account = auth.currentUser ?: return false
+        return try {
+            account.delete().await()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     // updateEmail is deprecated in favour of verifyBeforeUpdateEmail,
     // which only changes the address after the user clicks a link in the
     // new mailbox. That would leave Firebase Auth and the Firestore
@@ -300,7 +341,7 @@ class FirebaseAuthRepository(
         }
     }
 
-    /** Fields of a brand-new profile document (see `db_plan.txt`). */
+    /** Fields of a brand-new profile document (see docs/data-model.md). */
     private fun profileOf(fullName: String, username: String, email: String): Map<String, Any?> =
         mapOf(
             "realname" to fullName,

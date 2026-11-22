@@ -27,7 +27,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +41,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.AuthFieldError
 import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
@@ -57,13 +62,17 @@ fun AuthTextField(
     error: AuthFieldError?,
     modifier: Modifier = Modifier,
     keyboardType: KeyboardType = KeyboardType.Text,
+    /** What the field holds, for autofill and password managers (WCAG 1.3.5). */
+    contentType: ContentType? = null,
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: () -> Unit = {}
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .autofillContentType(contentType),
         label = { Text(label) },
         singleLine = true,
         shape = AuthFieldShape,
@@ -74,6 +83,13 @@ fun AuthTextField(
     )
 }
 
+/**
+ * Tells autofill services (Google Password Manager and others) what a field
+ * holds, so they can fill it in and offer to save new accounts (WCAG 1.3.5).
+ */
+fun Modifier.autofillContentType(type: ContentType?): Modifier =
+    if (type == null) this else semantics { contentType = type }
+
 /** [AuthTextField] for passwords, with an eye icon to show / hide the text. */
 @Composable
 fun PasswordField(
@@ -82,6 +98,8 @@ fun PasswordField(
     label: String,
     error: AuthFieldError?,
     modifier: Modifier = Modifier,
+    /** [ContentType.NewPassword] where a password is chosen, so password managers offer to save it. */
+    contentType: ContentType = ContentType.Password,
     imeAction: ImeAction = ImeAction.Next,
     onImeAction: () -> Unit = {}
 ) {
@@ -89,7 +107,9 @@ fun PasswordField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .autofillContentType(contentType),
         label = { Text(label) },
         singleLine = true,
         shape = AuthFieldShape,
@@ -100,7 +120,7 @@ fun PasswordField(
             IconButton(onClick = { visible = !visible }) {
                 Icon(
                     imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                    contentDescription = if (visible) "Hide password" else "Show password"
+                    contentDescription = stringResource(if (visible) R.string.cd_hide_password else R.string.cd_show_password)
                 )
             }
         },
@@ -167,22 +187,30 @@ fun AuthErrorMessage(error: AuthError?, modifier: Modifier = Modifier) {
     )
 }
 
-private fun AuthError.message(): String = when (this) {
-    AuthError.WRONG_CREDENTIALS -> "Wrong e-mail, username or password"
-    AuthError.EMAIL_TAKEN -> "There is already an account with this e-mail"
-    AuthError.USERNAME_TAKEN -> "This username is already taken"
-    AuthError.NETWORK -> "No connection. Check your internet and try again"
-    AuthError.UNKNOWN -> "Something went wrong. Please try again"
-}
+@Composable
+private fun AuthError.message(): String = stringResource(
+    when (this) {
+        AuthError.WRONG_CREDENTIALS -> R.string.auth_error_wrong_credentials
+        AuthError.EMAIL_TAKEN -> R.string.auth_error_email_taken
+        AuthError.USERNAME_TAKEN -> R.string.auth_error_username_taken
+        AuthError.NETWORK -> R.string.auth_error_network
+        AuthError.UNKNOWN -> R.string.auth_error_unknown
+    }
+)
 
 /** Text shown below a field for each [AuthFieldError]. */
+@Composable
 private fun AuthFieldError.message(): String = when (this) {
-    AuthFieldError.REQUIRED -> "This field is required"
-    AuthFieldError.INVALID_EMAIL -> "Enter a valid e-mail address"
-    AuthFieldError.USERNAME_HAS_SPACES -> "The username cannot contain spaces"
+    AuthFieldError.REQUIRED -> stringResource(R.string.field_error_required)
+    AuthFieldError.INVALID_EMAIL -> stringResource(R.string.field_error_invalid_email)
+    AuthFieldError.USERNAME_HAS_SPACES -> stringResource(R.string.field_error_username_spaces)
     AuthFieldError.PASSWORD_TOO_SHORT ->
-        "The password needs at least ${AuthViewModel.MIN_PASSWORD_LENGTH} characters"
-    AuthFieldError.PASSWORD_MISMATCH -> "The passwords do not match"
+        pluralStringResource(
+            R.plurals.field_error_password_short,
+            AuthViewModel.MIN_PASSWORD_LENGTH,
+            AuthViewModel.MIN_PASSWORD_LENGTH
+        )
+    AuthFieldError.PASSWORD_MISMATCH -> stringResource(R.string.field_error_password_mismatch)
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)

@@ -237,23 +237,30 @@ class AuthViewModelTest {
     @Test
     fun `changePassword rejects a short or mismatched new password without asking Firebase`() = runTest {
         assertEquals(PasswordChangeError.TOO_SHORT, viewModel.changePassword("old123", "abc", "abc"))
-        assertEquals(PasswordChangeError.MISMATCH, viewModel.changePassword("old123", "new1234", "other123"))
+        assertEquals(PasswordChangeError.MISMATCH, viewModel.changePassword("old123", "new12345", "other123"))
         // Firebase Auth is never reached with an invalid form.
         assertNull(repository.lastPasswordChange)
     }
 
     @Test
+    fun `changePassword needs the same 8 characters as the registration`() = runTest {
+        // 7 characters would pass Firebase Auth (minimum 6), but not the app.
+        assertEquals(PasswordChangeError.TOO_SHORT, viewModel.changePassword("old123", "new1234", "new1234"))
+        assertNull(viewModel.changePassword("old123", "new12345", "new12345"))
+    }
+
+    @Test
     fun `changePassword sends both passwords to Firebase Auth`() = runTest {
-        assertNull(viewModel.changePassword("old123", "new1234", "new1234"))
-        assertEquals(listOf("old123", "new1234"), repository.lastPasswordChange)
+        assertNull(viewModel.changePassword("old123", "new12345", "new12345"))
+        assertEquals(listOf("old123", "new12345"), repository.lastPasswordChange)
     }
 
     @Test
     fun `changePassword shows the reason Firebase Auth rejected it`() = runTest {
         repository.passwordError = PasswordChangeError.WRONG_CURRENT
-        assertEquals(PasswordChangeError.WRONG_CURRENT, viewModel.changePassword("wrong", "new1234", "new1234"))
+        assertEquals(PasswordChangeError.WRONG_CURRENT, viewModel.changePassword("wrong", "new12345", "new12345"))
 
         repository.passwordError = PasswordChangeError.FAILED
-        assertEquals(PasswordChangeError.FAILED, viewModel.changePassword("old123", "new1234", "new1234"))
+        assertEquals(PasswordChangeError.FAILED, viewModel.changePassword("old123", "new12345", "new12345"))
     }
 }

@@ -31,12 +31,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.User
@@ -55,7 +63,8 @@ fun PhotoThumb(
     photo: TripPhoto,
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 10.dp,
-    contentDescription: String = photo.description.takeIf { it.isNotBlank() } ?: "Trip photo"
+    contentDescription: String = photo.description.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.cd_trip_photo)
 ) {
     Box(
         modifier = modifier
@@ -112,18 +121,12 @@ fun TripCard(
         verticalAlignment = Alignment.Top
     ) {
         if (!isOwnTrip) {
-            Avatar(
-                username = author?.username ?: "T",
-                size = 34.dp,
-                photoUrl = author?.avatarUrl,
-                modifier = Modifier.clickable(onClick = onAuthorClick)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+            AuthorAvatarButton(author = author, onClick = onAuthorClick)
         }
 
         Column(
             // Capped so the bubble (and the photo strip inside it) does
-            // not stretch edge to edge on tablets (Fase 3, point 47).
+            // not stretch edge to edge on tablets (Phase 3, point 47).
             // The cap sits outside the fraction, so on phones — where
             // the screen is narrower than 480dp — nothing changes.
             modifier = Modifier
@@ -137,7 +140,7 @@ fun TripCard(
             // or a large system font (point 46).
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = author?.username ?: "Traveler",
+                    text = author?.username ?: stringResource(R.string.traveler_fallback),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -167,7 +170,7 @@ fun TripCard(
                 colors = CardDefaults.cardColors(
                     // Your trips get a tinted bubble so they are told
                     // apart from the rest at a glance; everyone else's
-                    // keep the neutral surface (Fase 4, point 11).
+                    // keep the neutral surface (Phase 4, point 11).
                     containerColor = if (isOwnTrip) {
                         MaterialTheme.colorScheme.tertiaryContainer
                     } else {
@@ -202,7 +205,9 @@ fun TripCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(84.dp),
-                                contentDescription = "Photo ${index + 1} of ${trip.allPhotos.size} from ${trip.name}"
+                                contentDescription = stringResource(
+                                    R.string.cd_trip_photo_n_of, index + 1, trip.allPhotos.size, trip.name
+                                )
                             )
                         }
                     }
@@ -238,14 +243,32 @@ fun TripCard(
         }
 
         if (isOwnTrip) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Avatar(
-                username = author?.username ?: "T",
-                size = 34.dp,
-                photoUrl = author?.avatarUrl,
-                modifier = Modifier.clickable(onClick = onAuthorClick)
-            )
+            AuthorAvatarButton(author = author, onClick = onAuthorClick)
         }
+    }
+}
+
+/**
+ * The small avatar next to a feed bubble, which opens the author's
+ * profile. The circle stays 34 dp, but the touch target around it is
+ * 48 dp (WCAG target size), and TalkBack reads "Profile of anna" instead
+ * of the bare initial.
+ */
+@Composable
+private fun AuthorAvatarButton(author: User?, onClick: () -> Unit) {
+    val name = author?.username ?: stringResource(R.string.traveler_fallback)
+    val description = stringResource(R.string.cd_profile_of, name)
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = stringResource(R.string.action_open_profile), role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = description },
+        // Top-aligned so the circle lines up with the sender line,
+        // as before; the extra target area hangs below it.
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Avatar(username = author?.username ?: "T", size = 34.dp, photoUrl = author?.avatarUrl)
     }
 }
 
@@ -260,15 +283,23 @@ fun LikeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val likes = pluralStringResource(R.plurals.likes_count, count, count)
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+        // The count belongs to the button ("Like trip, 3 likes"), so
+        // TalkBack does not read a lone number after it.
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(32.dp)
+                .semantics { stateDescription = likes }
+        ) {
             Icon(
                 imageVector = if (isLiked) {
                     Icons.Filled.Favorite
                 } else {
                     Icons.Filled.FavoriteBorder
                 },
-                contentDescription = if (isLiked) "Unlike trip" else "Like trip",
+                contentDescription = stringResource(if (isLiked) R.string.cd_unlike_trip else R.string.cd_like_trip),
                 modifier = Modifier.size(20.dp),
                 tint = if (isLiked) {
                     MaterialTheme.colorScheme.error
@@ -281,7 +312,8 @@ fun LikeButton(
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clearAndSetSemantics {}
             )
         }
     }

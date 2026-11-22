@@ -1,10 +1,13 @@
 package com.ulpgc.tripping
 
 import com.ulpgc.tripping.data.PreviewData
+import com.ulpgc.tripping.data.model.AccountDeletion
+import com.ulpgc.tripping.data.model.AccountDeletionError
 import com.ulpgc.tripping.data.model.ActivityEntry
 import com.ulpgc.tripping.data.model.ActivityType
 import com.ulpgc.tripping.data.model.GeoBounds
 import com.ulpgc.tripping.data.model.MapSelection
+import com.ulpgc.tripping.data.model.NoticeText
 import com.ulpgc.tripping.data.model.NotificationPrefs
 import com.ulpgc.tripping.data.model.PlaceKind
 import com.ulpgc.tripping.data.model.ProfileEditError
@@ -12,6 +15,7 @@ import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.model.TripPhoto
 import com.ulpgc.tripping.data.model.startDate
+import com.ulpgc.tripping.data.remote.DeviceTokens
 import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.PushEvent
 import com.ulpgc.tripping.data.remote.PushNotifier
@@ -25,6 +29,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -41,6 +46,17 @@ class AppViewModelTest {
 
         override suspend fun notify(event: PushEvent) {
             events += event
+        }
+    }
+
+    /** Counts how often the push token of this device was invalidated. */
+    private class FakeDeviceTokens : DeviceTokens {
+        var unregistered = 0
+
+        override fun register() = Unit
+
+        override fun unregister() {
+            unregistered++
         }
     }
 
@@ -478,7 +494,7 @@ class AppViewModelTest {
         assertTrue(vm.uiState.value.writeError)
     }
 
-    // --- Push notifications (push_plan.md) ---
+    // --- Push notifications ---
 
     @Test
     fun `a saved like notifies the trip author, an unlike does not`() {
@@ -588,6 +604,8 @@ class AppViewModelTest {
         val before = vm.tripById("t_gran_canaria")!!
 
         vm.deleteTrip("t_gran_canaria")
+        // The write only starts once the undo snackbar is gone.
+        vm.commitPendingRemoval()
 
         // The trip is in the database again on the screen, and the user
         // is told the delete did not happen.
@@ -674,6 +692,50 @@ class AppViewModelTest {
         viewModel.removeProfilePhoto()
 
         assertEquals(null, viewModel.currentUser()!!.avatarUrl)
+        // Stored until the undo snackbar is gone, then deleted.
+        assertEquals("file:///fake/avatars/u_daniela.jpg", repository.storedUser("u_daniela")!!.avatarUrl)
+        viewModel.commitPendingRemoval()
+        assertEquals(null, repository.storedUser("u_daniela")!!.avatarUrl)
+    }
+
+    @Test
+    fun `undo keeps the profile photo`() {
+        runBlocking { viewModel.setProfilePhoto("content://picked/1") }
+        viewModel.removeProfilePhoto()
+
+        viewModel.undoRemoval(viewModel.uiState.value.undoNotice!!.id)
+
+        assertEquals("file:///fake/avatars/u_daniela.jpg", viewModel.currentUser()!!.avatarUrl)
+        assertEquals("file:///fake/avatars/u_daniela.jpg", repository.storedUser("u_daniela")!!.avatarUrl)
+        assertEquals(null, viewModel.uiState.value.undoNotice)
+    }
+
+    @Test
+    fun `a live update of the own profile keeps a removed photo hidden until it is written`() {
+        runBlocking { viewModel.setProfilePhoto("content://picked/1") }
+        viewModel.removeProfilePhoto()
+
+        // Another device edits the profile while the snackbar is shown:
+        // the snapshot still carries the photo, which is not deleted yet.
+        val stored = repository.storedUser("u_daniela")!!
+        repository.remoteUser(stored.copy(realName = "Daniela M."))
+
+        assertEquals("Daniela M.", viewModel.currentUser()!!.realName)
+        assertEquals(null, viewModel.currentUser()!!.avatarUrl)
+    }
+
+    @Test
+    fun `a new profile photo cancels the pending removal of the old one`() {
+        runBlocking { viewModel.setProfilePhoto("content://picked/1") }
+        viewModel.removeProfilePhoto()
+
+        runBlocking { viewModel.setProfilePhoto("content://picked/2") }
+        // Writing the old removal now would delete the new photo.
+        viewModel.commitPendingRemoval()
+
+        assertEquals(null, viewModel.uiState.value.undoNotice)
+        assertEquals("file:///fake/avatars/u_daniela.jpg", viewModel.currentUser()!!.avatarUrl)
+        assertEquals("file:///fake/avatars/u_daniela.jpg", repository.storedUser("u_daniela")!!.avatarUrl)
     }
 
     @Test
@@ -683,6 +745,9 @@ class AppViewModelTest {
         repository.failWrites = true
 
         viewModel.removeProfilePhoto()
+        // The removal is only written once the undo snackbar is gone.
+        assertEquals(null, viewModel.currentUser()!!.avatarUrl)
+        viewModel.commitPendingRemoval()
 
         // The optimistic initial must not stay as if the removal had
         // worked: Firestore rejected it, so the photo is shown again.
@@ -1021,6 +1086,104 @@ class AppViewModelTest {
         assertTrue(viewModel.uiState.value.feed.none { it.id == "t_gran_canaria" })
     }
 
+    // --- Removals with undo (Shneiderman: easy reversal of actions) ---
+
+    @Test
+    fun `a deleted trip is only removed from Firestore once its snackbar is gone`() {
+        viewModel.deleteTrip("t_gran_canaria")
+
+        // Gone from the screens at once, still stored, and undoable.
+        assertEquals(null, viewModel.tripById("t_gran_canaria"))
+        assertTrue(repository.deletedTrips().isEmpty())
+        val notice = viewModel.uiState.value.undoNotice!!
+        assertEquals(NoticeText.TripDeleted("Gran Canaria"), notice.message)
+
+        viewModel.commitPendingRemoval(notice.id)
+
+        assertEquals(listOf("t_gran_canaria"), repository.deletedTrips())
+        assertEquals(null, viewModel.uiState.value.undoNotice)
+    }
+
+    @Test
+    fun `undo brings a deleted trip back without writing anything`() {
+        val before = viewModel.tripById("t_gran_canaria")!!
+        val feedBefore = viewModel.uiState.value.feed.map { it.id }
+        assertTrue("t_gran_canaria" in feedBefore)
+        viewModel.deleteTrip("t_gran_canaria")
+
+        viewModel.undoRemoval(viewModel.uiState.value.undoNotice!!.id)
+
+        assertEquals(before, viewModel.tripById("t_gran_canaria"))
+        assertEquals(feedBefore, viewModel.uiState.value.feed.map { it.id })
+        assertTrue(repository.deletedTrips().isEmpty())
+        assertEquals(null, viewModel.uiState.value.undoNotice)
+    }
+
+    @Test
+    fun `a live update during the undo window does not bring the deleted trip back`() {
+        viewModel.deleteTrip("t_gran_canaria")
+
+        // Another trip of the feed changes: the live query sends the whole
+        // page again, which still holds the trip that is not deleted yet.
+        val other = viewModel.tripById("t_greece")!!
+        repository.remoteTrip(other.copy(likedBy = other.likedBy + "u_pablo"))
+
+        assertTrue(viewModel.tripById("t_greece")!!.likedBy.contains("u_pablo"))
+        assertEquals(null, viewModel.tripById("t_gran_canaria"))
+        assertTrue(viewModel.uiState.value.feed.none { it.id == "t_gran_canaria" })
+    }
+
+    @Test
+    fun `a new removal writes the pending one first`() {
+        viewModel.deleteTrip("t_gran_canaria")
+        val first = viewModel.uiState.value.undoNotice!!
+
+        viewModel.deleteTrip("t_tenerife")
+
+        assertEquals(listOf("t_gran_canaria"), repository.deletedTrips())
+        // A late "Undo" from the first snackbar changes nothing any more.
+        viewModel.undoRemoval(first.id)
+        assertEquals(null, viewModel.tripById("t_gran_canaria"))
+        assertEquals(null, viewModel.tripById("t_tenerife"))
+    }
+
+    @Test
+    fun `signing out writes the pending removal`() {
+        viewModel.deleteTrip("t_gran_canaria")
+
+        viewModel.onSignOut()
+
+        assertEquals(listOf("t_gran_canaria"), repository.deletedTrips())
+    }
+
+    @Test
+    fun `a declined follow request can be undone until its snackbar is gone`() {
+        viewModel.declineFollowRequest("u_eva")
+
+        assertEquals(listOf("pablo_trip"), viewModel.pendingRequestsForMe().map { it.username })
+        assertTrue(repository.storedUser("u_daniela")!!.pendingFollowerRequestIds.contains("u_eva"))
+        val notice = viewModel.uiState.value.undoNotice!!
+        assertEquals(NoticeText.RequestDeclined("eva.wild"), notice.message)
+
+        viewModel.undoRemoval(notice.id)
+
+        // Back in its old place in the list.
+        assertEquals(
+            listOf("pablo_trip", "eva.wild"),
+            viewModel.pendingRequestsForMe().map { it.username }
+        )
+    }
+
+    @Test
+    fun `a declined follow request is removed from Firestore once its snackbar is gone`() {
+        viewModel.declineFollowRequest("u_eva")
+
+        viewModel.commitPendingRemoval(viewModel.uiState.value.undoNotice!!.id)
+
+        assertFalse(repository.storedUser("u_daniela")!!.pendingFollowerRequestIds.contains("u_eva"))
+        assertEquals(listOf("pablo_trip"), viewModel.pendingRequestsForMe().map { it.username })
+    }
+
     @Test
     fun `going public accepts every pending follow request`() {
         // The sample data gives daniela 2 pending requests while private.
@@ -1226,6 +1389,41 @@ class AppViewModelTest {
         // Nothing was persisted and the user is warned.
         assertEquals(null, fake.storedTrip(tripId))
         assertTrue(fake.changedTrips().isEmpty())
+        assertEquals(null, vm.uiState.value.savedNotice)
+    }
+
+    @Test
+    fun `saving a trip or stop offers to add another stop to it`() {
+        val tripId = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+        val created = viewModel.uiState.value.savedNotice!!
+        assertEquals(tripId, created.tripId)
+        assertEquals(NoticeText.TripSaved("Iceland"), created.message)
+
+        viewModel.addPlaceToTrip(tripId, TripPlace(name = "Vik"))
+        val added = viewModel.uiState.value.savedNotice!!
+        assertEquals(tripId, added.tripId)
+        assertEquals(NoticeText.StopAdded("Iceland"), added.message)
+        assertTrue(added.id != created.id)
+
+        // A late answer to the first snackbar leaves the second one alone.
+        viewModel.clearSavedNotice(created.id)
+        assertEquals(added, viewModel.uiState.value.savedNotice)
+        viewModel.clearSavedNotice(added.id)
+        assertEquals(null, viewModel.uiState.value.savedNotice)
+    }
+
+    @Test
+    fun `a trip that could not be saved offers no further stop`() {
+        val vm = AppViewModel(
+            repository = FakeAppDataRepository(failWrites = true),
+            activityRepository = FakeActivityRepository()
+        )
+        vm.load()
+
+        vm.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+
+        // The trip is gone again, so "Add another stop" would lead nowhere.
+        assertEquals(null, vm.uiState.value.savedNotice)
         assertTrue(vm.uiState.value.writeError)
     }
 
@@ -1255,6 +1453,22 @@ class AppViewModelTest {
         viewModel.createTrip("Second", "#DB6637", TripPlace(name = "Reykjavik"))
         hold.complete(Unit)
         assertEquals("Second", repository.changedTrips().last().name)
+    }
+
+    @Test
+    fun `a different trip saved while another is in flight is created too`() {
+        val hold = CompletableDeferred<Unit>()
+        repository.holdSaveTrip = hold
+
+        val first = viewModel.createTrip("Iceland", "#DB6637", TripPlace(name = "Reykjavik"))
+        val second = viewModel.createTrip("Norway", "#DB6637", TripPlace(name = "Oslo"))
+
+        // Only a repeated Save of the same input is swallowed: a new trip
+        // started before the first write answered must not be lost.
+        assertNotEquals(first, second)
+        hold.complete(Unit)
+        assertEquals(listOf("Iceland", "Norway"), repository.changedTrips().map { it.name })
+        assertEquals(1, viewModel.uiState.value.feed.count { it.id == second })
     }
 
     @Test
@@ -1331,5 +1545,109 @@ class AppViewModelTest {
         val stop = viewModel.tripById(tripId)!!.places.single()
         assertEquals(PlaceKind.COUNTRY, stop.kind)
         assertEquals(bounds, stop.bounds)
+    }
+
+    // --- Account deletion ---
+
+    private fun deletionViewModel(tokens: FakeDeviceTokens = FakeDeviceTokens()) =
+        AppViewModel(
+            repository = repository,
+            authRepository = auth,
+            pushNotifier = pushes,
+            activityRepository = activity,
+            deviceTokens = tokens
+        ).also { it.load() }
+
+    @Test
+    fun `deleting the account removes the user's data, the push token and the login`() {
+        val tokens = FakeDeviceTokens()
+        val vm = deletionViewModel(tokens)
+
+        vm.deleteAccount("passwort")
+
+        assertEquals(AccountDeletion.Done, vm.uiState.value.accountDeletion)
+        assertEquals(listOf("passwort"), auth.verifiedPasswords)
+        assertEquals(listOf("u_daniela"), repository.deletedUsers)
+        assertTrue(auth.accountDeleted)
+        assertEquals(1, tokens.unregistered)
+        // Nothing of the user is left, neither own data nor traces elsewhere.
+        assertTrue(repository.storedUsers().none { it.id == "u_daniela" })
+        assertTrue(repository.storedTrips().none { it.authorId == "u_daniela" })
+        assertTrue(repository.storedTrips().none { "u_daniela" in it.likedBy })
+        assertTrue(
+            repository.storedUsers().none {
+                "u_daniela" in it.followerIds + it.followingIds + it.pendingFollowerRequestIds
+            }
+        )
+    }
+
+    @Test
+    fun `a wrong password deletes nothing`() {
+        auth.verifyPasswordError = AccountDeletionError.WRONG_PASSWORD
+        val vm = deletionViewModel()
+
+        vm.deleteAccount("wrong")
+
+        assertEquals(
+            AccountDeletion.Failed(AccountDeletionError.WRONG_PASSWORD),
+            vm.uiState.value.accountDeletion
+        )
+        assertTrue(repository.deletedUsers.isEmpty())
+        assertFalse(auth.accountDeleted)
+    }
+
+    @Test
+    fun `an empty password is rejected without asking Firebase`() {
+        val vm = deletionViewModel()
+
+        vm.deleteAccount("")
+
+        assertEquals(
+            AccountDeletion.Failed(AccountDeletionError.WRONG_PASSWORD),
+            vm.uiState.value.accountDeletion
+        )
+        assertTrue(auth.verifiedPasswords.isEmpty())
+    }
+
+    @Test
+    fun `when the data cannot be deleted, the login is kept so the user can try again`() {
+        val vm = deletionViewModel()
+        repository.failWrites = true
+
+        vm.deleteAccount("passwort")
+
+        assertEquals(AccountDeletion.Failed(AccountDeletionError.FAILED), vm.uiState.value.accountDeletion)
+        assertFalse(auth.accountDeleted)
+
+        // Closing the dialog forgets the error; a new attempt succeeds.
+        vm.clearAccountDeletionError()
+        assertEquals(AccountDeletion.Idle, vm.uiState.value.accountDeletion)
+        repository.failWrites = false
+        vm.deleteAccount("passwort")
+        assertEquals(AccountDeletion.Done, vm.uiState.value.accountDeletion)
+    }
+
+    @Test
+    fun `when Firebase refuses to delete the login, the error is shown`() {
+        auth.deleteAccountFails = true
+        val vm = deletionViewModel()
+
+        vm.deleteAccount("passwort")
+
+        assertEquals(AccountDeletion.Failed(AccountDeletionError.FAILED), vm.uiState.value.accountDeletion)
+        assertFalse(auth.accountDeleted)
+    }
+
+    @Test
+    fun `a removal waiting for its undo snackbar is dropped, not written into the deleted account`() {
+        val vm = deletionViewModel()
+        val ownTrip = vm.uiState.value.trips.first { it.authorId == "u_daniela" }
+        vm.deleteTrip(ownTrip.id)
+
+        vm.deleteAccount("passwort")
+        vm.onSignOut()
+
+        // The trip went with the account data, never through deleteTrip.
+        assertTrue(repository.deletedTrips().isEmpty())
     }
 }

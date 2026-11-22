@@ -26,13 +26,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.model.ActivityEntry
 import com.ulpgc.tripping.data.model.ActivityGroup
+import com.ulpgc.tripping.data.model.ActivitySummary
 import com.ulpgc.tripping.data.model.ActivityType
+import com.ulpgc.tripping.data.model.AgeUnit
+import com.ulpgc.tripping.data.model.ShortAge
 import com.ulpgc.tripping.data.model.groupActivity
 import com.ulpgc.tripping.data.model.shortAge
 import com.ulpgc.tripping.data.model.summary
@@ -74,22 +83,22 @@ fun ActivityScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
             }
             Text(
-                text = "Activity",
-                modifier = Modifier.weight(1f),
+                text = stringResource(R.string.activity_title),
+                modifier = Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             IconButton(onClick = onMarkAllRead, enabled = groups.any { it.unread }) {
-                Icon(imageVector = Icons.Filled.DoneAll, contentDescription = "Mark all as read")
+                Icon(imageVector = Icons.Filled.DoneAll, contentDescription = stringResource(R.string.activity_mark_all_read))
             }
         }
 
         if (groups.isEmpty()) {
-            EmptyState(message = "No activity in the last 30 days")
+            EmptyState(message = stringResource(R.string.activity_empty))
             return@Column
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -98,7 +107,7 @@ fun ActivityScreen(
                 ActivityRow(
                     group = group,
                     avatarUrl = avatarOf(entry.actorId),
-                    age = shortAge(entry.createdAt, now),
+                    age = shortAge(entry.createdAt, now).text(),
                     isPendingRequest = entry.type == ActivityType.FOLLOW_REQUEST && entry.actorId in pendingRequestIds,
                     onClick = {
                         onMarkRead(group)
@@ -135,6 +144,7 @@ private fun ActivityRow(
     onDecline: () -> Unit
 ) {
     val actorName = group.latest.actorName.ifEmpty { "?" }
+    val actorDescription = stringResource(R.string.cd_profile_of, actorName)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -146,20 +156,25 @@ private fun ActivityRow(
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clickable(onClickLabel = "Open profile of $actorName", role = Role.Button, onClick = onActorClick),
+                .clickable(
+                    onClickLabel = stringResource(R.string.action_open_profile),
+                    role = Role.Button,
+                    onClick = onActorClick
+                )
+                .semantics { contentDescription = actorDescription },
             contentAlignment = Alignment.Center
         ) {
             Avatar(username = actorName, size = 40.dp, photoUrl = avatarUrl)
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = group.summary(),
+                text = group.summary().text(),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (group.unread) FontWeight.Bold else FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = if (group.unread) "$age · New" else age,
+                text = if (group.unread) stringResource(R.string.activity_age_new, age) else age,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -168,8 +183,8 @@ private fun ActivityRow(
                     modifier = Modifier.padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(onClick = onAccept) { Text("Accept") }
-                    OutlinedButton(onClick = onDecline) { Text("Decline") }
+                    Button(onClick = onAccept) { Text(stringResource(R.string.activity_accept)) }
+                    OutlinedButton(onClick = onDecline) { Text(stringResource(R.string.activity_decline)) }
                 }
             }
         }
@@ -182,6 +197,38 @@ private fun ActivityRow(
             )
         }
     }
+}
+
+/** The sentence of an activity row, e.g. `anna and 2 others liked "Iceland"`. */
+@Composable
+private fun ActivitySummary.text(): String {
+    val first = firstActor.ifEmpty { stringResource(R.string.activity_someone) }
+    val who = if (otherActors == 0) {
+        first
+    } else {
+        pluralStringResource(R.plurals.activity_actor_and_others, otherActors, first, otherActors)
+    }
+    val trip = tripName.ifEmpty { stringResource(R.string.activity_a_trip) }
+    return when (type) {
+        ActivityType.LIKE -> pluralStringResource(R.plurals.activity_liked, otherActors + 1, who, trip)
+        ActivityType.FOLLOW_REQUEST -> stringResource(R.string.activity_follow_request, who)
+        ActivityType.NEW_TRIP -> stringResource(R.string.activity_new_trip, who, trip)
+        ActivityType.NEW_STOP -> if (stopCount == 1) {
+            val stop = placeName.ifEmpty { stringResource(R.string.activity_a_stop) }
+            stringResource(R.string.activity_new_stop, who, stop, trip)
+        } else {
+            pluralStringResource(R.plurals.activity_new_stops, stopCount, who, stopCount, trip)
+        }
+    }
+}
+
+/** "now", "5 min", "3 h", "2 d". */
+@Composable
+private fun ShortAge.text(): String = when (unit) {
+    AgeUnit.NOW -> stringResource(R.string.age_now)
+    AgeUnit.MINUTES -> stringResource(R.string.age_minutes, value)
+    AgeUnit.HOURS -> stringResource(R.string.age_hours, value)
+    AgeUnit.DAYS -> stringResource(R.string.age_days, value)
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)

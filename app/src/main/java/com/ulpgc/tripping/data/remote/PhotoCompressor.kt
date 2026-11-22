@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
  * bytes. Every backend needs the same bytes before it can store them:
  * Firestore keeps them as a **blob inside the document** (the profile
  * photo in the user document, the trip photos in the trip document;
- * Fase 4: the project does not use Cloud Storage).
+ * Phase 4: the project does not use Cloud Storage).
  */
 fun interface PhotoCompressor {
     /** JPEG bytes of the photo at [localUri], ready to be stored. */
@@ -23,7 +23,7 @@ fun interface PhotoCompressor {
 }
 
 /**
- * [PhotoCompressor] of PLAN.md section 7.1: the photo is decoded in two
+ * [PhotoCompressor] of PLAN.md section 6: the photo is decoded in two
  * passes so a 12 MP picture never needs 48 MB of memory (first the size
  * without the pixels, then the pixels at 1/2^n), downscaled to at most
  * [maxDimension] px on its longest side and re-encoded as JPEG at

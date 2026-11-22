@@ -1,8 +1,8 @@
 # Trabajo Final PAMN — Borrador de la memoria
 
 Documento en preparación: se irá completando apartado a apartado con el contenido real del
-proyecto. Este archivo es el borrador fuente para el PDF final (apartado del proceso de
-desarrollo, pruebas, arquitectura…).
+proyecto. Este archivo es el borrador fuente para el PDF final (proceso de desarrollo, pruebas,
+arquitectura…).
 
 ---
 
@@ -14,112 +14,121 @@ técnica, en equipos de dos o tres estudiantes.
 
 **Tripping** es una aplicación de diario de viajes y contenido social: los usuarios registran viajes
 con sus paradas (lugares, coordenadas y, cuando las hay, fotos con pies de foto), los comparten en
-un feed social con los amigos del usuario, y los demás pueden dar like. Las fotos se guardan en
-Firestore como blobs de documento (no se usa Cloud Storage, por lo que no requiere plan de pago de
-Firebase).
+un feed social con las personas que los siguen, y los demás pueden dar like. Las fotos se guardan en
+Firestore como blobs de documento (no se usa Cloud Storage, por lo que no hace falta un plan de pago
+de Firebase).
 
 Objetivos del equipo: demostrar el conocimiento del ciclo completo de desarrollo, justificar
-decisiones técnicas y pasar una defensa técnica sólida con pruebas, arquitectura y proceso
+decisiones técnicas y superar una defensa técnica sólida con pruebas, arquitectura y proceso
 documentados.
 
 ## Apartado 2 — Análisis de requisitos
 
-**Funcionales implementados:**
+**Requisitos funcionales implementados:**
 
-- Registro/login/logout; sesión recordada (Firebase Auth).
-- Feed social de viajes del propio usuario y de los perfiles seguidos, con paginación por página.
-- Búsqueda de personas por prefijo y de viajes por prefijo.
-- Perfil propio y de terceros, con privacidad por solicitud de follow.
-- Crear viaje (con parada principal), añadir paradas a viajes existentes, editar nombre/paradas/fotos.
-- Eliminar viajes.
-- Likes con notificación al autor.
-- Notificaciones push (FCM + Cloudflare Worker) y pantalla de actividad de in-app.
-- Mapa con MapLibre/OpenFreeMap, *pins* de viajes, selección de paradas, *clustering* de pines cercanos.
+- Registro, inicio y cierre de sesión; sesión recordada (Firebase Auth).
+- Feed social con los viajes propios y los de los perfiles seguidos, cargado página a página.
+- Búsqueda de personas y de viajes por prefijo.
+- Perfil propio y de otros usuarios, con privacidad mediante solicitudes de seguimiento.
+- Crear un viaje (con su primera parada), añadir paradas a viajes existentes, editar nombre,
+  paradas y fotos.
+- Eliminar viajes (con opción de deshacer).
+- Likes que notifican al autor.
+- Notificaciones push (FCM + Cloudflare Worker) y pantalla de actividad dentro de la app.
+- Mapa con MapLibre/OpenFreeMap, pines de viajes, selección de paradas, *clustering* de pines
+  cercanos.
 - Fotos de perfil y de viajes (comprimidas, almacenadas como blobs).
+- Tour de bienvenida en el primer inicio, que se puede repetir desde Ajustes.
 
-**No funcionales:**
+**Requisitos no funcionales:**
 
-- Rendimiento en dispositivos de gama baja: listas lazy, no trabajo pesado en hilo principal.
-- Accesibilidad: contraste, targets táctiles ≥ 48 dp, content descriptions.
-- Privacidad de datos de ubicación; no usar Cloud Storage (decisión de diseño justificada).
+- Rendimiento en dispositivos de gama baja: listas *lazy*, sin trabajo pesado en el hilo principal.
+- Accesibilidad: contraste, áreas táctiles ≥ 48 dp, descripciones de contenido.
+- Privacidad de los datos de ubicación; sin Cloud Storage (decisión de diseño justificada).
 
 ## Apartado 3 — Diseño de interfaz y experiencia de usuario
 
-- Se diseñaron prototipos iniciales y se aplicaron cambios de diseño sobre ellos (más barras
-  superiores, *clustering* de pines, hilos de UX intuitiva, notificaciones).
-- El detalle de viaje y el mapa se ajustaron para una navegación fluida (reverso geocode, búsqueda
-  por áreas con *bounding box*, etc.).
-- El color de los pines refleja el esquema del viaje (`pinColorHex`).
+- Se diseñaron prototipos iniciales y después se revisaron (barras superiores, *clustering* de
+  pines, flujos de UX más claros, notificaciones).
+- El detalle de viaje y el mapa se ajustaron para una navegación fluida (geocodificación inversa,
+  búsqueda de lugares sesgada al área visible del mapa, etc.).
+- El color de los pines refleja el color elegido para el viaje (`pinColorHex`).
 
 ## Apartado 4 — Arquitectura de la aplicación
 
-Patrón: **MVVM** con un solo `StateFlow` de UI en cada ViewModel y *intents* estilo función.
+Patrón: **MVVM** con un único `StateFlow` de UI por ViewModel y funciones estilo *intent*.
 
 ```
-┌────────────────────────────── UI (Compose) ──────────────────────────────┐
-│  screens / components (stateless)                                          │
-│        ▲                                        ▲                        │
-│        │ intents                                  │ state                │
-│        │                                          ▼                        │
-│  ┌─────┴──────┐  ┌──────────────────────────────────────────┐        │
-│  │ ViewModels │  │ StateFlow (UI state)                     │        │
-│  └─────┬──────┘  └──────────────┬───────────────────────┘        │
-│        │                        │                                  │
-│        ▼                        ▼                                  │
-│  repositorios (interfaces) → Firebase Auth + Firestore (remoto)        │
-└───────────────────────────────────────────────────────────────────────┘
+┌──────────────────────── UI (Compose) ────────────────────────┐
+│  screens / components (sin estado)                           │
+│        │ intents                      ▲ estado               │
+│        ▼                              │                      │
+│  ┌────────────┐ actualiza  ┌──────────┴──────────┐           │
+│  │ ViewModels │ ─────────▶ │ StateFlow (UI state)│           │
+│  └─────┬──────┘            └─────────────────────┘           │
+└────────┼─────────────────────────────────────────────────────┘
+         ▼
+  repositorios (interfaces) → Firebase Auth + Firestore (remoto)
 ```
 
-Implementación: `ui/viewmodel/` (lógica de negocio, sin dependencias de Android), `ui/screens/` y
-`ui/components/` (componibles sin lógica), `data/remote/` (interfaces con fakes para tests).
+Implementación: `ui/viewmodel/` (lógica de negocio, probada en la JVM con *fakes*), `ui/screens/` y
+`ui/components/` (componibles sin lógica), `data/remote/` (interfaces con *fakes* para los tests).
 
 ## Apartado 5 — Gestión y persistencia de datos
 
-- Modelo real implementado en Firestore (ver `db_plan.txt`): usuarios, follow/followRequests,
-  trips con `places` (array) y `photo_blobs`, `user_private`, `users/{uid}/notifications`.
-- Escrituras atómicas: follows en un *batch*; edición de viajes vía transacción sobre la copia más
-  reciente (para no pisar likes de otros dispositivos).
-- Negocio de fotos: los *drafts* de borrador (URIs locales) se convierten en *blobs* antes de
-  persistir; nunca se guarda una URI local.
-- Paginación: consultas con `limit` + cursor; el feed no descarga colecciones enteras.
+- Modelo de datos implementado en Firestore (ver [data-model.md](data-model.md)): usuarios,
+  seguimientos y solicitudes de seguimiento, viajes con `places` (array) y `photo_blobs`,
+  `user_private`, `users/{uid}/notifications`.
+- Escrituras atómicas: los seguimientos en un *batch*; la edición de viajes mediante una
+  transacción sobre la copia guardada más reciente (para no pisar likes de otros dispositivos).
+- Fotos: las fotos del borrador (URIs locales) se convierten en blobs antes de guardar; nunca se
+  guarda una URI local.
+- Paginación: consultas con `limit` + cursor; el feed nunca descarga colecciones enteras.
 
 ## Apartado 6 — Desarrollo e implementación
 
-- Programación asíncrona: `suspend` + corrutinas (`viewModelScope`), *StateFlow* reactivo,
-  transacciones Firestore, push con FCM.
-- MapLibre (MapLibre Android + OpenFreeMap tiles), búsqueda de lugares (Photon), reverse geocoding
-  (Nominatim), geocoding en segundo plano.
+- Programación asíncrona: `suspend` + corrutinas (`viewModelScope`), `StateFlow` reactivo,
+  transacciones de Firestore, push con FCM.
+- MapLibre (MapLibre Android + teselas de OpenFreeMap), búsqueda de lugares (Photon),
+  geocodificación inversa (Nominatim), geocodificación en segundo plano.
 - Compresión de fotos (`PhotoCompressor`).
 
 ## Apartado 7 — Pruebas y validación
 
-Ver detalladamente en [`docs/pruebas.md`](pruebas.md): tests automatizados (121, 0 fallos, con CI),
-casos manuales con condición/acción/resultado esperado/obtenido, errores detectados y correcciones,
-dispositivos y evidencias. En curso: tabla de casos manuales con resultados obtenidos en emulador.
+Detalle en [pruebas.md](pruebas.md): tests automatizados (150, 0 fallos, con CI), casos manuales con
+condición / acción / resultado esperado y obtenido, errores detectados y correcciones, dispositivos
+y evidencias. En curso: la tabla de casos manuales con los resultados obtenidos en el emulador.
+La auditoría de accesibilidad (WCAG 2.1 AA, sección 3.1 de pruebas.md) revisó todas las pantallas
+en el emulador, también con la fuente al 200 %, y corrigió diez problemas: el contraste de los
+bordes de los campos, los pines del mapa inaccesibles para TalkBack, áreas táctiles, etiquetas,
+encabezados y mensajes de estado.
 
 ## Apartado 8 — Proceso de desarrollo y gestión del proyecto
 
-- Git Flow + GitHub PR workflow; Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
-- No se commitea sobre `main`/`develop` directamente.
+- Git Flow + flujo de *pull requests* en GitHub; Conventional Commits (`feat:`, `fix:`, `test:`,
+  `docs:`, `chore:`).
+- No se hacen commits directamente en `main` ni en `develop`.
 - CI con GitHub Actions sobre la suite JVM (Java 17, SDK `platforms;android-37.0`).
 - Ramas: `feature/*`, `release/*`, `hotfix/*`.
 
 ## Apartado 9 — Uso de IA generativa
 
 Durante el desarrollo se ha utilizado asistencia de IA (modelos de lenguaje) para: redacción de
-tests unitarios, revisión de documentación, ayuda en debugging y generación de borradores de
-texto. La integración y verificación del código final ha sido humana (del equipo), y la memoria se
-ha redactado con información real del proyecto.
+tests unitarios, revisión de documentación, ayuda en la depuración y borradores de texto. La
+integración y verificación del código final la ha hecho el equipo, y la memoria se ha redactado con
+información real del proyecto.
 
 ## Apartado 10 — Conclusiones y trabajo futuro
 
-- Construcción completa del ciclo: diseño → implementación → pruebas → documentación → defensa.
-- Pendientes: memoria final en PDF, capturas de pantalla para evidencias, versión identificable
-  (tag), onboarding, selector de idioma.
+- Ciclo completo realizado: diseño → implementación → pruebas → documentación → defensa.
+- Pendiente: memoria final en PDF, capturas de pantalla como evidencia, una versión identificable
+  (tag).
+- Hecho: la app está traducida al español y el idioma se puede elegir en Ajustes.
 
 ## Relación de fuentes consultadas
 
 - Enunciado oficial del Trabajo Final PAMN.
 - Documentación oficial: Android Developers, Firebase (Auth/Firestore), MapLibre, Photon, Nominatim.
-- Documentos internos del repo: `PLAN.md`, `db_plan.txt`, `push_plan.md`, `README.md`, `AGENTS.md`,
-  `docs/pruebas.md`.
+- Documentos internos del repositorio: [PLAN.md](../PLAN.md), [README.md](../README.md),
+  [AGENTS.md](../AGENTS.md), [data-model.md](data-model.md),
+  [notify-worker/README.md](../notify-worker/README.md), [pruebas.md](pruebas.md).

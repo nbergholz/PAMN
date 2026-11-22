@@ -32,10 +32,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
@@ -84,21 +88,21 @@ fun TripDetailScreen(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back"
+                    contentDescription = stringResource(R.string.action_back)
                 )
             }
             Text(
-                text = "Trip",
+                text = stringResource(R.string.trip_detail_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).semantics { heading() }
             )
             if (isOwner) {
                 IconButton(onClick = onEditClick) {
                     Icon(
                         imageVector = Icons.Filled.Edit,
-                        contentDescription = "Edit trip ${trip.name}"
+                        contentDescription = stringResource(R.string.cd_edit_trip, trip.name)
                     )
                 }
             }
@@ -131,7 +135,7 @@ fun TripDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         Text(
-                            text = author?.username ?: "Traveler",
+                            text = author?.username ?: stringResource(R.string.traveler_fallback),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -139,7 +143,7 @@ fun TripDetailScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "View profile",
+                            text = stringResource(R.string.trip_detail_view_profile),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -166,6 +170,7 @@ fun TripDetailScreen(
             item(key = "title") {
                 Text(
                     text = trip.name,
+                    modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -214,7 +219,12 @@ private fun PlaceSection(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // One heading per stop ("Las Palmas, 17/11/2026"), so TalkBack
+        // users can jump from stop to stop.
+        Row(
+            modifier = Modifier.semantics(mergeDescendants = true) { heading() },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Icon(
                 imageVector = place.kind.icon,
                 contentDescription = place.kind.label,
@@ -280,9 +290,11 @@ private fun PhotoGallery(photos: List<TripPhoto>, placeName: String, tripName: S
                         .fillMaxWidth()
                         .height(230.dp),
                     cornerRadius = 16.dp,
-                    contentDescription = buildString {
-                        append("Photo ${page + 1} of ${photos.size} at $placeName on $tripName")
-                        photos[page].description.takeIf { it.isNotBlank() }?.let { append(": $it") }
+                    contentDescription = stringResource(
+                        R.string.cd_trip_detail_photo, page + 1, photos.size, placeName, tripName
+                    ).let { base ->
+                        val caption = photos[page].description
+                        if (caption.isBlank()) base else stringResource(R.string.cd_photo_with_caption, base, caption)
                     }
                 )
             }
@@ -322,7 +334,7 @@ private fun PhotoGallery(photos: List<TripPhoto>, placeName: String, tripName: S
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "${pagerState.currentPage + 1} / ${photos.size}",
+                        text = stringResource(R.string.photo_position, pagerState.currentPage + 1, photos.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.surface
                     )
@@ -361,7 +373,7 @@ private fun GalleryArrow(
     ) {
         Icon(
             imageVector = if (isNext) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
-            contentDescription = if (isNext) "Next photo" else "Previous photo",
+            contentDescription = stringResource(if (isNext) R.string.cd_next_photo else R.string.cd_previous_photo),
             tint = MaterialTheme.colorScheme.surface
         )
     }

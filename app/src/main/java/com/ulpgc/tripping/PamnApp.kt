@@ -1,12 +1,10 @@
 package com.ulpgc.tripping
 
-import android.Manifest
 import android.app.Activity
+import android.content.res.Resources
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -20,8 +18,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -46,18 +48,23 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.ulpgc.tripping.data.local.AppLanguage
 import com.ulpgc.tripping.data.model.MapSelection
+import com.ulpgc.tripping.data.model.NoticeText
 import com.ulpgc.tripping.notifications.PushTarget
 import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.ErrorState
 import com.ulpgc.tripping.ui.components.ExitAppDialog
 import com.ulpgc.tripping.ui.components.LoadingState
+import com.ulpgc.tripping.ui.components.rememberNotificationEnabler
+import com.ulpgc.tripping.ui.components.rememberNotificationsEnabled
 import com.ulpgc.tripping.ui.screens.ActivityScreen
 import com.ulpgc.tripping.ui.screens.AddEntryScreen
 import com.ulpgc.tripping.ui.screens.EditTripScreen
 import com.ulpgc.tripping.ui.screens.ExploreScreen
 import com.ulpgc.tripping.ui.screens.LoginScreen
 import com.ulpgc.tripping.ui.screens.MapScreen
+import com.ulpgc.tripping.ui.screens.OnboardingScreen
 import com.ulpgc.tripping.ui.screens.ProfileScreen
 import com.ulpgc.tripping.ui.screens.RegisterScreen
 import com.ulpgc.tripping.ui.screens.SettingsScreen
@@ -68,6 +75,10 @@ import kotlinx.coroutines.launch
 
 /** Navigation routes of the app. */
 object Routes {
+    /** Onboarding tour on the first launch, before Login / Register. */
+    const val ONBOARDING = "onboarding"
+    /** The same tour opened again from Settings. */
+    const val TOUR = "tour"
     const val AUTH = "auth"
     const val LOGIN = "login"
     const val REGISTER = "register"
@@ -101,6 +112,18 @@ object Routes {
         return if (params.isEmpty()) "add" else "add?" + params.joinToString("&")
     }
 }
+
+/**
+ * First screen of the app: the Map when somebody is signed in, otherwise
+ * the onboarding tour until it has been seen once on this device, and
+ * Login after that.
+ */
+fun startDestinationOf(isLoggedIn: Boolean, hasSeenOnboarding: Boolean): String =
+    when {
+        isLoggedIn -> Routes.MAP
+        !hasSeenOnboarding -> Routes.ONBOARDING
+        else -> Routes.AUTH
+    }
 
 /**
  * Navigates to [route] without ever leaving two copies of the same screen on
@@ -140,17 +163,30 @@ private fun NavController.navigateToProfile(userId: String, currentUserId: Strin
     navigateSingle(route)
 }
 
+/** The snackbar text of a [NoticeText]. */
+private fun NoticeText.text(resources: Resources): String = when (this) {
+    is NoticeText.TripSaved -> resources.getString(R.string.notice_trip_saved, tripName)
+    is NoticeText.StopAdded -> resources.getString(R.string.notice_stop_added, tripName)
+    is NoticeText.TripDeleted -> resources.getString(R.string.notice_trip_deleted, tripName)
+    NoticeText.AvatarRemoved -> resources.getString(R.string.notice_avatar_removed)
+    is NoticeText.RequestDeclined -> if (username != null) {
+        resources.getString(R.string.notice_request_declined_from, username)
+    } else {
+        resources.getString(R.string.notice_request_declined)
+    }
+}
+
 private data class BottomTab(
     val route: String,
-    val label: String,
+    @StringRes val label: Int,
     val icon: ImageVector,
-    val contentDescription: String
+    @StringRes val contentDescription: Int
 )
 
 private val bottomTabs = listOf(
-    BottomTab(Routes.EXPLORE, "Friends", Icons.Filled.Groups, "Friends feed"),
-    BottomTab(Routes.MAP, "Map", Icons.Filled.Public, "Map of my trips"),
-    BottomTab(Routes.PROFILE, "Profile", Icons.Filled.Person, "My profile")
+    BottomTab(Routes.EXPLORE, R.string.tab_friends, Icons.Filled.Groups, R.string.cd_tab_friends),
+    BottomTab(Routes.MAP, R.string.tab_map, Icons.Filled.Public, R.string.cd_tab_map),
+    BottomTab(Routes.PROFILE, R.string.tab_profile, Icons.Filled.Person, R.string.cd_tab_profile)
 )
 
 /** The tab that owns [route], or null when the route is a detail screen. */
@@ -166,7 +202,9 @@ private fun tabRouteOf(route: String?): String? =
  * other people's profiles, the full content of a trip and Settings.
  *
  * While nobody is signed in, the app starts on the auth graph (Login /
- * Register) without the bottom bar instead.
+ * Register) without the bottom bar instead; on the first launch of an
+ * install the onboarding tour comes before it ([hasSeenOnboarding], saved
+ * through [onOnboardingSeen]).
  *
  * [pushTarget] is the screen of a tapped notification; it is opened once
  * somebody is signed in, then reported back with [onPushTargetOpened].
@@ -175,6 +213,10 @@ private fun tabRouteOf(route: String?): String? =
 fun PamnApp(
     pushTarget: PushTarget? = null,
     onPushTargetOpened: () -> Unit = {},
+    hasSeenOnboarding: Boolean = true,
+    onOnboardingSeen: () -> Unit = {},
+    language: AppLanguage = AppLanguage.DEFAULT,
+    onLanguageChange: (AppLanguage) -> Unit = {},
     viewModel: AppViewModel = viewModel(),
     authViewModel: AuthViewModel = viewModel()
 ) {
@@ -198,8 +240,15 @@ fun PamnApp(
     // Decided once at startup; every later change of the session (login,
     // logout, a session restored late or dropped from another device) is
     // handled by the LaunchedEffect below.
-    val startDestination = remember { if (authState.isLoggedIn) Routes.MAP else Routes.AUTH }
-    val isAuthScreen = currentRoute == Routes.LOGIN || currentRoute == Routes.REGISTER
+    val startDestination = remember { startDestinationOf(authState.isLoggedIn, hasSeenOnboarding) }
+    // The screens shown while signed out. The first-launch tour belongs
+    // here: the session effect below must neither kick it to Login nor
+    // treat it as part of the app. The replay from Settings (TOUR) is
+    // inside the app and only hides the bottom bar.
+    val isAuthScreen = currentRoute == Routes.LOGIN ||
+        currentRoute == Routes.REGISTER ||
+        currentRoute == Routes.ONBOARDING
+    val showBottomBar = !isAuthScreen && currentRoute != Routes.TOUR
 
     // Back on the first screen of the stack (nothing left to pop) would
     // close the app, so it asks first; a second Back while the dialog is
@@ -220,11 +269,6 @@ fun PamnApp(
         )
     }
 
-    // Push notifications need the user's consent on Android 13+. Asking when
-    // it is already granted (or denied for good) shows nothing.
-    val notificationPermission =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-
     // Login / Register finish asynchronously: once Firebase signed the user
     // in, leave the auth graph for the Map, so Back cannot return to Login.
     // The data of the session is loaded from Firestore once somebody is in.
@@ -235,6 +279,9 @@ fun PamnApp(
     // navigation in exactly one place.
     LaunchedEffect(authState.isLoggedIn) {
         if (authState.isLoggedIn) {
+            // Somebody who already uses the app (e.g. signed in before
+            // the tour existed) does not need it after a logout.
+            onOnboardingSeen()
             // A rotation recreates the Activity (and this effect) but the
             // ViewModel keeps the session in memory. Reloading then would
             // wipe the state, flash the loading screen over the open
@@ -242,14 +289,11 @@ fun PamnApp(
             // 40). Only a session without data — first start or right
             // after signing in — loads; a failed load keeps its error
             // screen, which offers its own Retry. The notification
-            // permission is asked at the same moment, so a rotation does
-            // not show the dialog again.
+            // permission is not asked here: the end of the tour and
+            // Settings ask for it when the user wants notifications.
             val sessionLoaded = state.users.isNotEmpty() || state.loadError
             if (!sessionLoaded) {
                 viewModel.load()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
             }
             if (isAuthScreen) {
                 navController.navigate(Routes.MAP) {
@@ -292,20 +336,56 @@ fun PamnApp(
     // One warning for every optimistic write that could not reach Firestore
     // (like, follow, delete, privacy switch...): shown once, then cleared.
     val snackbarHostState = remember { SnackbarHostState() }
+    // The snackbars are shown from coroutines, outside composition.
+    val resources = LocalResources.current
     LaunchedEffect(state.writeError) {
         if (state.writeError) {
             snackbarHostState.showSnackbar(
-                "Your last change couldn't be saved. Check your connection and try again."
+                resources.getString(R.string.write_error)
             )
             viewModel.clearWriteError()
         }
+    }
+
+    // Removals (a deleted trip, the profile photo, a declined request) are
+    // shown as done at once but written only once this snackbar is gone, so
+    // "Undo" can still take them back. Material stretches the duration for
+    // users who asked the system for more time to act (accessibility).
+    LaunchedEffect(state.undoNotice) {
+        val notice = state.undoNotice ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = notice.message.text(resources),
+            actionLabel = resources.getString(R.string.action_undo),
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            viewModel.undoRemoval(notice.id)
+        } else {
+            viewModel.commitPendingRemoval(notice.id)
+        }
+    }
+
+    // After saving a trip or stop: confirms the save and offers "Add another
+    // stop", which opens the Add menu with that trip already chosen, so
+    // logging several stops in a row needs no detour through the menu.
+    LaunchedEffect(state.savedNotice) {
+        val notice = state.savedNotice ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = notice.message.text(resources),
+            actionLabel = resources.getString(R.string.action_add_another_stop),
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            navController.navigate(Routes.add(tripId = notice.tripId))
+        }
+        viewModel.clearSavedNotice(notice.id)
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (!isAuthScreen) {
+            if (showBottomBar) {
                 // Your own photo for the Profile tab of the bar, the same
                 // one the feed and the profile header show (point 8).
                 val me = state.users.find { it.id == state.currentUserId }
@@ -343,6 +423,38 @@ fun PamnApp(
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
         ) {
+            composable(Routes.ONBOARDING) {
+                // Leaving the tour replaces it with the auth graph, so
+                // Back from Login closes the app instead of reopening it.
+                fun leaveTour(openRegister: Boolean) {
+                    onOnboardingSeen()
+                    navController.navigate(Routes.AUTH) {
+                        popUpTo(Routes.ONBOARDING) { inclusive = true }
+                    }
+                    // Register always has Login below it on the stack.
+                    if (openRegister) navController.navigate(Routes.REGISTER)
+                }
+                OnboardingScreen(
+                    isReplay = false,
+                    onLogin = { leaveTour(openRegister = false) },
+                    onCreateAccount = { leaveTour(openRegister = true) },
+                    onClose = { leaveTour(openRegister = false) },
+                    notificationsEnabled = rememberNotificationsEnabled(),
+                    onEnableNotifications = rememberNotificationEnabler()
+                )
+            }
+
+            composable(Routes.TOUR) {
+                OnboardingScreen(
+                    isReplay = true,
+                    onLogin = {},
+                    onCreateAccount = {},
+                    onClose = { navController.popBackStack() },
+                    notificationsEnabled = rememberNotificationsEnabled(),
+                    onEnableNotifications = rememberNotificationEnabler()
+                )
+            }
+
             navigation(startDestination = Routes.LOGIN, route = Routes.AUTH) {
                 composable(Routes.LOGIN) {
                     LoginScreen(
@@ -472,21 +584,21 @@ fun PamnApp(
                 when {
                     state.isLoading -> LoadingState()
                     state.loadError -> ErrorState(
-                        title = "Couldn't load your data",
-                        message = "Your trips and profiles couldn't be loaded. Check your connection and try again.",
+                        title = stringResource(R.string.error_data_title),
+                        message = stringResource(R.string.error_data_message),
                         icon = Icons.Outlined.CloudOff,
                         onRetry = viewModel::load
                     )
                     me == null && meId in state.loadingIds -> LoadingState()
                     me == null && meId in state.failedIds -> ErrorState(
-                        title = "Couldn't load your profile",
-                        message = "Your profile couldn't be loaded. Check your connection and try again.",
+                        title = stringResource(R.string.error_own_profile_title),
+                        message = stringResource(R.string.error_own_profile_message),
                         icon = Icons.Outlined.CloudOff,
                         onRetry = { viewModel.ensureProfile(meId) }
                     )
                     me == null -> ErrorState(
-                        title = "Profile not found",
-                        message = "Your user data isn't available. It may have been deleted or never created.",
+                        title = stringResource(R.string.error_own_profile_missing_title),
+                        message = stringResource(R.string.error_own_profile_missing_message),
                         onRetry = viewModel::load
                     )
                     else -> ProfileScreen(
@@ -544,23 +656,23 @@ fun PamnApp(
                 when {
                     state.isLoading -> LoadingState()
                     state.loadError -> ErrorState(
-                        title = "Couldn't load your data",
-                        message = "Your trips and profiles couldn't be loaded. Check your connection and try again.",
+                        title = stringResource(R.string.error_data_title),
+                        message = stringResource(R.string.error_data_message),
                         icon = Icons.Outlined.CloudOff,
                         onRetry = viewModel::load,
                         onBack = { navController.popBackStack() }
                     )
                     user == null && userId in state.loadingIds -> LoadingState()
                     user == null && userId in state.failedIds -> ErrorState(
-                        title = "Couldn't load this profile",
-                        message = "This profile couldn't be loaded. Check your connection and try again.",
+                        title = stringResource(R.string.error_profile_title),
+                        message = stringResource(R.string.error_profile_message),
                         icon = Icons.Outlined.CloudOff,
                         onRetry = { viewModel.ensureProfile(userId) },
                         onBack = { navController.popBackStack() }
                     )
                     user == null -> ErrorState(
-                        title = "Profile not found",
-                        message = "This profile doesn't exist anymore. It may have been deleted.",
+                        title = stringResource(R.string.error_own_profile_missing_title),
+                        message = stringResource(R.string.error_profile_missing_message),
                         onBack = { navController.popBackStack() }
                     )
                     user.id == state.currentUserId -> LoadingState()
@@ -605,23 +717,23 @@ fun PamnApp(
                 when {
                     state.isLoading -> LoadingState()
                     state.loadError -> ErrorState(
-                        title = "Couldn't load your data",
-                        message = "Your trips and profiles couldn't be loaded. Check your connection and try again.",
+                        title = stringResource(R.string.error_data_title),
+                        message = stringResource(R.string.error_data_message),
                         icon = Icons.Outlined.CloudOff,
                         onRetry = viewModel::load,
                         onBack = { navController.popBackStack() }
                     )
                     trip == null && tripId != null && tripId in state.loadingIds -> LoadingState()
                     trip == null && tripId != null && tripId in state.failedIds -> ErrorState(
-                        title = "Couldn't load this trip",
-                        message = "The trip couldn't be loaded. Check your connection and try again.",
+                        title = stringResource(R.string.error_trip_title),
+                        message = stringResource(R.string.error_trip_message),
                         icon = Icons.Outlined.CloudOff,
                         onRetry = { viewModel.ensureTrip(tripId) },
                         onBack = { navController.popBackStack() }
                     )
                     trip == null -> ErrorState(
-                        title = "Trip not found",
-                        message = "This trip doesn't exist anymore. It may have been deleted.",
+                        title = stringResource(R.string.error_trip_missing_title),
+                        message = stringResource(R.string.error_trip_missing_message),
                         onBack = { navController.popBackStack() }
                     )
                     // The author turned their profile private (or stopped
@@ -629,8 +741,8 @@ fun PamnApp(
                     // already filters these trips, so the detail checks
                     // the rule again on every recomposition.
                     !viewModel.canSeeProfileContent(trip.authorId) -> ErrorState(
-                        title = "This trip is private",
-                        message = "Only followers of this profile can see its trips.",
+                        title = stringResource(R.string.error_trip_private_title),
+                        message = stringResource(R.string.error_trip_private_message),
                         icon = Icons.Outlined.Lock,
                         onBack = { navController.popBackStack() }
                     )
@@ -660,23 +772,23 @@ fun PamnApp(
                 when {
                     state.isLoading -> LoadingState()
                     state.loadError -> ErrorState(
-                        title = "Couldn't load your data",
-                        message = "Your trips and profiles couldn't be loaded. Check your connection and try again.",
+                        title = stringResource(R.string.error_data_title),
+                        message = stringResource(R.string.error_data_message),
                         icon = Icons.Outlined.CloudOff,
                         onRetry = viewModel::load,
                         onBack = { navController.popBackStack() }
                     )
                     trip == null && tripId != null && tripId in state.loadingIds -> LoadingState()
                     trip == null && tripId != null && tripId in state.failedIds -> ErrorState(
-                        title = "Couldn't load this trip",
-                        message = "The trip couldn't be loaded. Check your connection and try again.",
+                        title = stringResource(R.string.error_trip_title),
+                        message = stringResource(R.string.error_trip_message),
                         icon = Icons.Outlined.CloudOff,
                         onRetry = { viewModel.ensureTrip(tripId) },
                         onBack = { navController.popBackStack() }
                     )
                     trip == null -> ErrorState(
-                        title = "Trip not found",
-                        message = "This trip doesn't exist anymore. It may have been deleted.",
+                        title = stringResource(R.string.error_trip_missing_title),
+                        message = stringResource(R.string.error_trip_missing_message),
                         onBack = { navController.popBackStack() }
                     )
                     else -> EditTripScreen(
@@ -730,23 +842,23 @@ fun PamnApp(
                 when {
                     state.isLoading -> LoadingState()
                     state.loadError -> ErrorState(
-                        title = "Couldn't load your data",
-                        message = "Your trips and profiles couldn't be loaded. Check your connection and try again.",
+                        title = stringResource(R.string.error_data_title),
+                        message = stringResource(R.string.error_data_message),
                         icon = Icons.Outlined.CloudOff,
                         onRetry = viewModel::load,
                         onBack = { navController.popBackStack() }
                     )
                     me == null && meId in state.loadingIds -> LoadingState()
                     me == null && meId in state.failedIds -> ErrorState(
-                        title = "Couldn't load your profile",
-                        message = "Your profile couldn't be loaded. Check your connection and try again.",
+                        title = stringResource(R.string.error_own_profile_title),
+                        message = stringResource(R.string.error_own_profile_message),
                         icon = Icons.Outlined.CloudOff,
                         onRetry = { viewModel.ensureProfile(meId) },
                         onBack = { navController.popBackStack() }
                     )
                     me == null -> ErrorState(
-                        title = "Profile not found",
-                        message = "Your user data isn't available. It may have been deleted or never created.",
+                        title = stringResource(R.string.error_own_profile_missing_title),
+                        message = stringResource(R.string.error_own_profile_missing_message),
                         onRetry = viewModel::load,
                         onBack = { navController.popBackStack() }
                     )
@@ -760,11 +872,20 @@ fun PamnApp(
                         onRemovePhoto = viewModel::removeProfilePhoto,
                         notificationPrefs = state.notificationPrefs,
                         onNotificationPrefsChange = viewModel::setNotificationPrefs,
+                        onShowTour = { navController.navigateSingle(Routes.TOUR) },
+                        language = language,
+                        onLanguageChange = onLanguageChange,
+                        accountDeletion = state.accountDeletion,
+                        onDeleteAccount = viewModel::deleteAccount,
+                        onDeleteAccountDialogClosed = viewModel::clearAccountDeletionError,
                         onLogout = {
                             // The LaunchedEffect above sees isLoggedIn turn
                             // false and clears the whole back stack (incl.
                             // saved tab states) on its own, so Back cannot
-                            // return into the app.
+                            // return into the app. A removal still waiting
+                            // for its undo snackbar is written while the
+                            // session is still signed in.
+                            viewModel.commitPendingRemoval()
                             authViewModel.logout()
                         }
                     )
@@ -800,11 +921,11 @@ private fun PamnBottomBar(
                     } else {
                         Icon(
                             imageVector = tab.icon,
-                            contentDescription = tab.contentDescription
+                            contentDescription = stringResource(tab.contentDescription)
                         )
                     }
                 },
-                label = { Text(tab.label) },
+                label = { Text(stringResource(tab.label)) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.primary,
                     selectedTextColor = MaterialTheme.colorScheme.primary,

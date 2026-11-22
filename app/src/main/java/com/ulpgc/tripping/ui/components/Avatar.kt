@@ -24,6 +24,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.ui.theme.Amber
 import com.ulpgc.tripping.ui.theme.Maroon
 import com.ulpgc.tripping.ui.theme.Navy
@@ -43,7 +46,7 @@ import com.ulpgc.tripping.ui.theme.SteelBlueDeep
  * 4.5:1 or better (WCAG AA): white on the three dark tints, navy on
  * amber, the only light one. The orange and the blue are darkened
  * versions of the logo colors — with white initials the plain ones
- * only reached 3.5:1 and 2.0:1 (Fase 4, point 33).
+ * only reached 3.5:1 and 2.0:1 (Phase 4, point 33).
  */
 private val avatarColors = listOf(
     Color(0xFFBE5020) to Color.White,
@@ -81,9 +84,13 @@ fun Avatar(
             fontWeight = FontWeight.Bold,
             // The circle is a fixed size, so the letter must not grow
             // with the system font scale: dividing the sp by the scale
-            // keeps it fitting inside at 200% too (Fase 3, point 46).
+            // keeps it fitting inside at 200% too (Phase 3, point 46).
             fontSize = ((size.value / 2.3f) / fontScale).sp,
-            maxLines = 1
+            maxLines = 1,
+            // Decorative like the photo: the username is always shown
+            // next to the avatar, so TalkBack should not read a bare "T"
+            // (also not while a photo covers the letter).
+            modifier = Modifier.clearAndSetSemantics {}
         )
         if (photoUrl != null) {
             AsyncImage(
@@ -118,14 +125,14 @@ fun ProfilePhotoDialog(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClickLabel = "Close",
+                    onClickLabel = stringResource(R.string.action_close),
                     onClick = onDismiss
                 ),
             contentAlignment = Alignment.Center
         ) {
             AsyncImage(
                 model = photoUrl,
-                contentDescription = "Profile photo of $username",
+                contentDescription = stringResource(R.string.cd_profile_photo_of, username),
                 // The whole photo, not the circle crop of the avatar.
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
@@ -140,7 +147,7 @@ fun ProfilePhotoDialog(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
-                    contentDescription = "Close",
+                    contentDescription = stringResource(R.string.action_close),
                     tint = Color.White
                 )
             }

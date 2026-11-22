@@ -2,21 +2,28 @@ package com.ulpgc.tripping.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ulpgc.tripping.data.model.AccountDeletion
+import com.ulpgc.tripping.data.model.AccountDeletionError
 import com.ulpgc.tripping.data.model.ActivityGroup
 import com.ulpgc.tripping.data.model.AppUiState
 import com.ulpgc.tripping.data.model.MapSelection
+import com.ulpgc.tripping.data.model.NoticeText
 import com.ulpgc.tripping.data.model.NotificationPrefs
 import com.ulpgc.tripping.data.model.ProfileEditError
+import com.ulpgc.tripping.data.model.SavedNotice
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPlace
+import com.ulpgc.tripping.data.model.UndoNotice
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.data.model.groupActivity
 import com.ulpgc.tripping.data.remote.ActivityRepository
 import com.ulpgc.tripping.data.remote.AppDataRepository
 import com.ulpgc.tripping.data.remote.AuthRepository
+import com.ulpgc.tripping.data.remote.DeviceTokens
 import com.ulpgc.tripping.data.remote.FirebaseActivityRepository
 import com.ulpgc.tripping.data.remote.FirebaseAppDataRepository
 import com.ulpgc.tripping.data.remote.FirebaseAuthRepository
+import com.ulpgc.tripping.data.remote.FirebaseDeviceTokens
 import com.ulpgc.tripping.data.remote.NominatimGeocoder
 import com.ulpgc.tripping.data.remote.PlaceGeocoder
 import com.ulpgc.tripping.data.remote.PlaceResult
@@ -26,6 +33,8 @@ import com.ulpgc.tripping.data.remote.PushEvent
 import com.ulpgc.tripping.data.remote.PushNotifier
 import com.ulpgc.tripping.data.remote.WorkerPushNotifier
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +63,8 @@ class AppViewModel(
     private val placeSearch: PlaceSearch = PhotonPlaceSearch(),
     private val authRepository: AuthRepository = FirebaseAuthRepository(),
     private val pushNotifier: PushNotifier = WorkerPushNotifier(),
-    private val activityRepository: ActivityRepository = FirebaseActivityRepository()
+    private val activityRepository: ActivityRepository = FirebaseActivityRepository(),
+    private val deviceTokens: DeviceTokens = FirebaseDeviceTokens()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -172,7 +182,7 @@ class AppViewModel(
                 if (gen != sessionGen) return@launch
                 _uiState.update { s ->
                     val users = s.users.withAllUsers(authors + people)
-                    val visible = trips.filter { trip ->
+                    val visible = trips.withoutPendingRemoval().filter { trip ->
                         users.find { it.id == trip.authorId }?.let { owner ->
                             canSee(owner, s.currentUserId, users)
                         } ?: true
@@ -288,46 +298,33 @@ class AppViewModel(
 
     /**
      * Removes a trip from the feed, from the search results and from the
-     * profile of its author (all of them read the same cache).
+     * profile of its author (all of them read the same cache). The trip
+     * is only deleted in Firestore once the undo snackbar is gone
+     * ([commitPendingRemoval]); until then "Undo" puts it back.
      */
     fun deleteTrip(tripId: String) {
-        val before = _uiState.value.trips.find { it.id == tripId }
+        val current = _uiState.value
+        val before = current.trips.find { it.id == tripId } ?: return
+        startRemoval(
+            PendingRemoval.TripDeleted(
+                trip = before,
+                feedIndex = current.feed.indexOfFirst { it.id == tripId },
+                resultsIndex = current.tripResults.indexOfFirst { it.id == tripId }
+            ),
+            NoticeText.TripDeleted(before.name)
+        )
         _uiState.update { state ->
             state.copy(
                 trips = state.trips.filterNot { it.id == tripId },
                 feed = state.feed.filterNot { it.id == tripId },
                 tripResults = state.tripResults.filterNot { it.id == tripId },
-                postCounts = before?.let { trip -> state.postCounts.minusPost(trip) }
-                    ?: state.postCounts,
+                postCounts = state.postCounts.minusPost(before),
                 mapSelection = if (state.mapSelection.tripId == tripId) {
                     MapSelection.None
                 } else {
                     state.mapSelection
                 }
             )
-        }
-        viewModelScope.launch {
-            try {
-                repository.deleteTrip(tripId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // The trip is gone locally but still in the database: put
-                // it back (if no snapshot already restored it) and warn
-                // instead of pretending the delete worked.
-                if (before != null) {
-                    _uiState.update { s ->
-                        if (s.trips.any { it.id == tripId }) s
-                        else s.copy(
-                            trips = (s.trips + before).sortedByDescending { it.createdAt },
-                            feed = if (s.feed.any { it.id == tripId }) s.feed
-                            else (s.feed + before).sortedByDescending { it.createdAt },
-                            postCounts = s.postCounts.plusPost(before)
-                        )
-                    }
-                }
-                reportWriteError()
-            }
         }
     }
 
@@ -372,8 +369,17 @@ class AppViewModel(
 
     // --- Creating trips and entries (Add Trip / Entry menu) ---
 
-    /** Id of a trip whose save is still in flight; swallows a double tap. */
-    private var pendingTripId: String? = null
+    /** A trip whose save is still in flight, with the input that created it. */
+    private data class PendingTrip(
+        val id: String,
+        val name: String,
+        val pinColorHex: String,
+        val firstPlace: TripPlace
+    )
+
+    private var pendingTrip: PendingTrip? = null
+
+    private var lastTripIdMillis = 0L
 
     /**
      * Creates a trip of the logged-in user with its first stop. The trip
@@ -384,10 +390,16 @@ class AppViewModel(
      */
     fun createTrip(name: String, pinColorHex: String, firstPlace: TripPlace): String {
         // A double tap while the first save is still in flight must not
-        // create a second trip: the second tap works on the same one.
-        pendingTripId?.let { return it }
-        val tripId = "t_${System.currentTimeMillis()}"
-        pendingTripId = tripId
+        // create a second trip: the same input returns the same trip. A
+        // different trip saved in the meantime is created as usual.
+        pendingTrip
+            ?.takeIf { it.name == name && it.pinColorHex == pinColorHex && it.firstPlace == firstPlace }
+            ?.let { return it.id }
+        // Two trips created within the same millisecond still get two ids.
+        lastTripIdMillis = maxOf(System.currentTimeMillis(), lastTripIdMillis + 1)
+        val tripId = "t_$lastTripIdMillis"
+        pendingTrip = PendingTrip(tripId, name, pinColorHex, firstPlace)
+        showSavedNotice(tripId, NoticeText.TripSaved(name.trim()))
         viewModelScope.launch {
             try {
                 // The draft's photos are stored as blobs before the trip is
@@ -433,10 +445,15 @@ class AppViewModel(
                             }
                         )
                     }
+                    // The trip was not persisted, so never offer to add another stop.
+                    _uiState.update { s ->
+                        if (s.savedNotice?.tripId == tripId) s.copy(savedNotice = null) else s
+                    }
                     reportWriteError()
                 }
             } finally {
-                pendingTripId = null
+                // Another trip may have been started in the meantime.
+                if (pendingTrip?.id == tripId) pendingTrip = null
             }
         }
         return tripId
@@ -448,6 +465,7 @@ class AppViewModel(
      * selected on the map. Once saved, the followers are notified.
      */
     fun addPlaceToTrip(tripId: String, place: TripPlace) {
+        tripById(tripId)?.let { showSavedNotice(tripId, NoticeText.StopAdded(it.name)) }
         viewModelScope.launch {
             // Photos of the draft stop are stored as blobs before it is saved.
             val prepared = preparePlaces(tripId, listOf(place)).first()
@@ -466,6 +484,23 @@ class AppViewModel(
                 )
             }
         }
+    }
+
+    private var lastSavedNoticeId = 0L
+
+    /**
+     * Shows the snackbar that confirms a saved trip or stop and offers
+     * "Add another stop" for [tripId]. It appears right away, like the new
+     * pin: a failed save is reported by the usual warning afterwards.
+     */
+    private fun showSavedNotice(tripId: String, message: NoticeText) {
+        lastSavedNoticeId++
+        _uiState.update { it.copy(savedNotice = SavedNotice(lastSavedNoticeId, tripId, message)) }
+    }
+
+    /** The snackbar of notice [noticeId] is gone (timeout, swipe or its action). */
+    fun clearSavedNotice(noticeId: Long) {
+        _uiState.update { if (it.savedNotice?.id == noticeId) it.copy(savedNotice = null) else it }
     }
 
     // --- Activity list and notification settings ---
@@ -612,11 +647,18 @@ class AppViewModel(
     /**
      * Makes the photo picked at [localUri] the profile photo of the
      * logged-in user. The [repository] stores it as a blob in the user
-     * document (Fase 4: no Cloud Storage) and returns the URL to display
+     * document (Phase 4: no Cloud Storage) and returns the URL to display
      * on this device.
      */
     suspend fun setProfilePhoto(localUri: String) {
         val meId = _uiState.value.currentUserId
+        // A removal of the old photo that still waits for its snackbar is
+        // dropped: the new photo replaces it anyway, and writing the
+        // removal afterwards would delete the new one.
+        if (pendingRemoval is PendingRemoval.AvatarRemoved) {
+            pendingRemoval = null
+            _uiState.update { it.copy(undoNotice = null) }
+        }
         try {
             val url = repository.setAvatarPhoto(meId, localUri)
             _uiState.update { s ->
@@ -632,24 +674,16 @@ class AppViewModel(
         }
     }
 
-    /** Removes the profile photo; the avatar shows the initial again. */
+    /**
+     * Removes the profile photo; the avatar shows the initial again at
+     * once. The photo is only deleted in Firestore once the undo snackbar
+     * is gone ([commitPendingRemoval]), so "Undo" needs no new upload.
+     */
     fun removeProfilePhoto() {
-        val meId = _uiState.value.currentUserId
-        val me = _uiState.value.users.find { it.id == meId } ?: return
-        if (me.avatarUrl == null) return
-        // Optimistic: the initial comes back at once, like every other
-        // edit of the profile, and the old photo returns if the write fails.
-        _uiState.update { s -> s.replaceUser(me.copy(avatarUrl = null)) }
-        viewModelScope.launch {
-            try {
-                repository.removeAvatarPhoto(meId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update { s -> s.replaceUser(me) }
-                reportWriteError()
-            }
-        }
+        val me = currentUser() ?: return
+        val photo = me.avatarUrl ?: return
+        startRemoval(PendingRemoval.AvatarRemoved(me.id, photo), NoticeText.AvatarRemoved)
+        _uiState.update { s -> s.replaceUser(me.withPendingRemoval()) }
     }
 
     /**
@@ -830,12 +864,21 @@ class AppViewModel(
         )
     }
 
-    /** Rejects a request without connecting the two users. */
+    /**
+     * Rejects a request without connecting the two users. The request
+     * disappears at once but is only removed in Firestore once the undo
+     * snackbar is gone ([commitPendingRemoval]).
+     */
     fun declineFollowRequest(requesterId: String) {
-        val meId = _uiState.value.currentUserId
-        updateUser(meId) {
-            it.copy(pendingFollowerRequestIds = it.pendingFollowerRequestIds - requesterId)
-        }
+        val me = currentUser() ?: return
+        val index = me.pendingFollowerRequestIds.indexOf(requesterId)
+        if (index < 0) return
+        val name = userById(requesterId)?.username
+        startRemoval(
+            PendingRemoval.RequestDeclined(me.id, requesterId, index),
+            NoticeText.RequestDeclined(name)
+        )
+        _uiState.update { s -> s.replaceUser(me.withPendingRemoval()) }
     }
 
     // --- Data loading: session, feed pages and live queries (points 7, 14, 17) ---
@@ -856,6 +899,9 @@ class AppViewModel(
      * screens without restarting the app (see [watchData]).
      */
     fun load() {
+        // A removal still waiting for its undo snackbar belongs to the
+        // state about to be dropped: write it now.
+        commitPendingRemoval()
         sessionGen++
         val gen = sessionGen
         val userId = repository.currentUserId ?: ""
@@ -922,7 +968,7 @@ class AppViewModel(
         feedCursor = page.cursor
         _uiState.update { s ->
             s.copy(
-                feed = page.items,
+                feed = page.items.withoutPendingRemoval(),
                 feedEnd = page.cursor == null,
                 feedLoading = false,
                 feedPageError = false,
@@ -1257,7 +1303,7 @@ class AppViewModel(
         feedWatchJob = viewModelScope.launch {
             repository.observeFeed(networkIds).collect { page ->
                 _uiState.update { s ->
-                    val feed = if (firstEmission) page else s.feed.withAllTrips(page)
+                    val feed = if (firstEmission) page.withoutPendingRemoval() else s.feed.withAllTrips(page)
                     firstEmission = false
                     s.copy(feed = feed, trips = s.trips.withAllTrips(page))
                 }
@@ -1322,15 +1368,13 @@ class AppViewModel(
 
     /** Clears the loaded data; the next sign-in loads it again. */
     fun onSignOut() {
+        // Written with this session's generation: if it fails, the restore
+        // is skipped instead of reaching the next session's state.
+        commitPendingRemoval()
         sessionGen++
         // Stop the live collectors first, so a late emission cannot
         // repopulate the state of the next session with this session's data.
-        watchJobs.forEach { it.cancel() }
-        watchJobs = emptyList()
-        feedWatchJob?.cancel()
-        feedWatchJob = null
-        searchJob?.cancel()
-        searchJob = null
+        stopWatching()
         feedCursor = null
         profileAuthorId = null
         profileCursor = null
@@ -1338,6 +1382,251 @@ class AppViewModel(
         myTripsLoading = false
         pendingUserLoads.clear()
         _uiState.update { AppUiState(currentUserId = "", users = emptyList(), trips = emptyList()) }
+    }
+
+    /** Stops every live query (own profile, feed, activity) and a running search. */
+    private fun stopWatching() {
+        watchJobs.forEach { it.cancel() }
+        watchJobs = emptyList()
+        feedWatchJob?.cancel()
+        feedWatchJob = null
+        searchJob?.cancel()
+        searchJob = null
+    }
+
+    // --- Account deletion (Settings) ---
+
+    /**
+     * Deletes the signed-in account for good: checks [password] (Firebase
+     * requires a fresh login and it confirms the intent), removes all of
+     * the user's data from Firestore ([AppDataRepository.deleteUserData]),
+     * invalidates this device's push token and finally deletes the Firebase
+     * Auth account, which ends the session and brings back Login.
+     *
+     * It runs in [viewModelScope], not in the screen's scope: the profile
+     * disappears on the way, and the Settings screen with it, which must
+     * not cancel a half-finished deletion. The live queries are stopped
+     * first for the same reason, and a removal still waiting for its undo
+     * snackbar is dropped instead of being written into the deleted data.
+     *
+     * Progress and errors are reported in [AppUiState.accountDeletion].
+     */
+    fun deleteAccount(password: String) {
+        if (_uiState.value.accountDeletion == AccountDeletion.InProgress) return
+        val userId = _uiState.value.currentUserId
+        if (password.isEmpty() || userId.isEmpty()) {
+            _uiState.update { it.copy(accountDeletion = AccountDeletion.Failed(AccountDeletionError.WRONG_PASSWORD)) }
+            return
+        }
+        _uiState.update { it.copy(accountDeletion = AccountDeletion.InProgress) }
+        viewModelScope.launch {
+            authRepository.verifyPassword(password)?.let { error ->
+                _uiState.update { it.copy(accountDeletion = AccountDeletion.Failed(error)) }
+                return@launch
+            }
+            pendingRemoval = null
+            stopWatching()
+            try {
+                repository.deleteUserData(userId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Part of the data may be gone already; a new attempt picks
+                // up the rest. Until then the app shows what is left.
+                _uiState.update { it.copy(accountDeletion = AccountDeletion.Failed(AccountDeletionError.FAILED)) }
+                watchData()
+                return@launch
+            }
+            deviceTokens.unregister()
+            if (authRepository.deleteAccount()) {
+                _uiState.update { it.copy(accountDeletion = AccountDeletion.Done) }
+            } else {
+                // The data is gone but the login still exists: the dialog
+                // stays open, and trying again deletes the login.
+                _uiState.update { it.copy(accountDeletion = AccountDeletion.Failed(AccountDeletionError.FAILED)) }
+            }
+        }
+    }
+
+    /** The delete-account dialog was closed: forget a shown error. */
+    fun clearAccountDeletionError() {
+        if (_uiState.value.accountDeletion is AccountDeletion.Failed) {
+            _uiState.update { it.copy(accountDeletion = AccountDeletion.Idle) }
+        }
+    }
+
+    // --- Removals with undo (Shneiderman: easy reversal of actions) ---
+
+    /**
+     * A removal the screens already show as done, whose write waits until
+     * the undo snackbar is gone. Only one is pending at a time, like the
+     * snackbar itself: a new removal writes the previous one first.
+     */
+    private sealed interface PendingRemoval {
+        data class TripDeleted(
+            val trip: Trip,
+            /**
+             * Positions in the feed and in the search results (-1 when not
+             * listed there): "Undo" puts the trip back exactly where it was,
+             * also between trips with the same creation time.
+             */
+            val feedIndex: Int,
+            val resultsIndex: Int
+        ) : PendingRemoval
+
+        data class AvatarRemoved(val userId: String, val avatarUrl: String) : PendingRemoval
+
+        data class RequestDeclined(
+            val ownerId: String,
+            val requesterId: String,
+            /** Position in the request list, so "Undo" puts it back there. */
+            val index: Int
+        ) : PendingRemoval
+    }
+
+    private var pendingRemoval: PendingRemoval? = null
+    private var lastUndoNoticeId = 0L
+
+    /**
+     * Makes [removal] the pending one and shows its snackbar. A removal
+     * that was still pending is written first. The caller then removes
+     * the item from the state.
+     */
+    private fun startRemoval(removal: PendingRemoval, message: NoticeText) {
+        commitPendingRemoval()
+        pendingRemoval = removal
+        lastUndoNoticeId++
+        _uiState.update { it.copy(undoNotice = UndoNotice(lastUndoNoticeId, message)) }
+    }
+
+    /**
+     * "Undo" in the snackbar of notice [noticeId]: puts the removed item
+     * back. Nothing was written, so nothing has to be stored again. An
+     * answer to an older notice (already written) is ignored.
+     */
+    fun undoRemoval(noticeId: Long) {
+        if (noticeId != _uiState.value.undoNotice?.id) return
+        val removal = pendingRemoval ?: return
+        pendingRemoval = null
+        _uiState.update { it.copy(undoNotice = null) }
+        restoreRemoved(removal)
+    }
+
+    /**
+     * Writes the pending removal: its snackbar went away without "Undo",
+     * another removal replaces it, or the session ends (logout, reload).
+     * [noticeId] ignores a late answer to an older snackbar; null writes
+     * whatever is pending.
+     */
+    fun commitPendingRemoval(noticeId: Long? = null) {
+        if (noticeId != null && noticeId != _uiState.value.undoNotice?.id) return
+        val removal = pendingRemoval ?: return
+        pendingRemoval = null
+        _uiState.update { it.copy(undoNotice = null) }
+        writeRemoval(removal, viewModelScope)
+    }
+
+    /**
+     * Sends [removal] to Firestore. When it fails, the item comes back on
+     * the screens (unless the session changed meanwhile) and the user is
+     * warned instead of believing it was removed.
+     */
+    private fun writeRemoval(removal: PendingRemoval, scope: CoroutineScope) {
+        val gen = sessionGen
+        scope.launch {
+            try {
+                when (removal) {
+                    is PendingRemoval.TripDeleted -> repository.deleteTrip(removal.trip.id)
+                    is PendingRemoval.AvatarRemoved -> repository.removeAvatarPhoto(removal.userId)
+                    is PendingRemoval.RequestDeclined -> repository.updateUser(removal.ownerId) {
+                        it.copy(pendingFollowerRequestIds = it.pendingFollowerRequestIds - removal.requesterId)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (gen == sessionGen) {
+                    restoreRemoved(removal)
+                    reportWriteError()
+                }
+            }
+        }
+    }
+
+    /** Puts a removed item back into the state (after "Undo" or a failed write). */
+    private fun restoreRemoved(removal: PendingRemoval) {
+        _uiState.update { s ->
+            when (removal) {
+                is PendingRemoval.TripDeleted -> {
+                    val trip = removal.trip
+                    // A snapshot may already have brought it back.
+                    if (s.trips.any { it.id == trip.id }) return@update s
+                    s.copy(
+                        trips = (s.trips + trip).sortedByDescending { it.createdAt },
+                        feed = s.feed.withTripAt(removal.feedIndex, trip),
+                        tripResults = s.tripResults.withTripAt(removal.resultsIndex, trip),
+                        postCounts = s.postCounts.plusPost(trip)
+                    )
+                }
+                is PendingRemoval.AvatarRemoved -> {
+                    val user = s.users.find { it.id == removal.userId } ?: return@update s
+                    s.replaceUser(user.copy(avatarUrl = removal.avatarUrl))
+                }
+                is PendingRemoval.RequestDeclined -> {
+                    val user = s.users.find { it.id == removal.ownerId } ?: return@update s
+                    val requests = user.pendingFollowerRequestIds
+                    if (removal.requesterId in requests) return@update s
+                    s.replaceUser(
+                        user.copy(
+                            pendingFollowerRequestIds = requests.toMutableList().apply {
+                                add(minOf(removal.index, size), removal.requesterId)
+                            }
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    /** Puts [trip] back at [index] (-1: it was not listed, nothing to do). */
+    private fun List<Trip>.withTripAt(index: Int, trip: Trip): List<Trip> =
+        if (index < 0 || any { it.id == trip.id }) this
+        else toMutableList().apply { add(minOf(index, size), trip) }
+
+    /** Leaves out the trip whose delete waits for the undo snackbar. */
+    private fun List<Trip>.withoutPendingRemoval(): List<Trip> {
+        val deletedId = (pendingRemoval as? PendingRemoval.TripDeleted)?.trip?.id ?: return this
+        return filterNot { it.id == deletedId }
+    }
+
+    /**
+     * Applies the pending removal to a user document, so a fresh read of
+     * it (a snapshot of the own profile) cannot bring the item back
+     * while the snackbar still offers "Undo".
+     */
+    private fun User.withPendingRemoval(): User = when (val removal = pendingRemoval) {
+        is PendingRemoval.AvatarRemoved ->
+            if (id == removal.userId) copy(avatarUrl = null) else this
+        is PendingRemoval.RequestDeclined ->
+            if (id == removal.ownerId) {
+                copy(pendingFollowerRequestIds = pendingFollowerRequestIds - removal.requesterId)
+            } else {
+                this
+            }
+        else -> this
+    }
+
+    /**
+     * The app is closing (e.g. "Exit" right after a delete): the snackbar
+     * will never answer, so the pending removal is written now.
+     * [viewModelScope] is already cancelled here, so it runs on a scope of
+     * its own; Firestore queues the write as soon as it is started.
+     */
+    override fun onCleared() {
+        pendingRemoval?.let { removal ->
+            pendingRemoval = null
+            writeRemoval(removal, CoroutineScope(Dispatchers.Main.immediate))
+        }
     }
 
     // --- Optimistic writes ---
@@ -1370,18 +1659,17 @@ class AppViewModel(
                 _uiState.update { s ->
                     if (s.trips.find { it.id == tripId } != after) s
                     else {
-                        val restored = s.replaceTrip(before)
                         // A pin selected while the change was still
                         // optimistic can point past the restored trip
                         // (the rollback of a just added stop): fall back
                         // to the trip, like updateTrip does for a stop
                         // that no longer exists.
-                        val selection = restored.mapSelection
-                        if (
-                            selection is MapSelection.EntrySelected &&
+                        val selection = s.mapSelection
+                        val pointsPastTrip = selection is MapSelection.EntrySelected &&
                             selection.tripId == tripId &&
                             selection.placeIndex >= before.places.size
-                        ) {
+                        val restored = s.replaceTrip(before)
+                        if (pointsPastTrip) {
                             restored.copy(mapSelection = MapSelection.TripSelected(tripId))
                         } else {
                             restored
@@ -1545,18 +1833,27 @@ class AppViewModel(
 
     // --- Cache helpers (document lists keyed by id, newest trips first) ---
 
-    /** Replaces [item] by id or appends it, keeping trips newest first. */
+    /**
+     * Replaces [items] by id or appends them, keeping trips newest first.
+     * Every read of trips goes through here, so a trip whose delete waits
+     * for the undo snackbar is kept off the screens.
+     */
     private fun List<Trip>.withAllTrips(items: List<Trip>): List<Trip> {
-        if (items.isEmpty()) return this
-        val newIds = items.map { it.id }.toSet()
-        return (filterNot { it.id in newIds } + items).sortedByDescending { it.createdAt }
+        val fresh = items.withoutPendingRemoval()
+        if (fresh.isEmpty()) return this
+        val newIds = fresh.map { it.id }.toSet()
+        return (filterNot { it.id in newIds } + fresh).sortedByDescending { it.createdAt }
     }
 
-    /** Same for user documents (their order carries no meaning). */
+    /**
+     * Same for user documents (their order carries no meaning); a removal
+     * that waits for the undo snackbar is applied to the fresh copies too.
+     */
     private fun List<User>.withAllUsers(items: List<User>): List<User> {
         if (items.isEmpty()) return this
-        val newIds = items.map { it.id }.toSet()
-        return filterNot { it.id in newIds } + items
+        val fresh = items.map { it.withPendingRemoval() }
+        val newIds = fresh.map { it.id }.toSet()
+        return filterNot { it.id in newIds } + fresh
     }
 
     /** Applies [trip] to the cache, the feed and the search results. */

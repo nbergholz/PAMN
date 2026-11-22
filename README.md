@@ -1,143 +1,264 @@
-# PAMN - Diario y Red Social de Viajes
+# Tripping – Travel Diary and Social Network
 
-Aplicación móvil nativa Android desarrollada en **Kotlin** con **Jetpack Compose** para la asignatura *Programación de Aplicaciones Móviles Nativas (PAMN)* del Grado en Ingeniería Informática (EII - ULPGC).
+Native Android app in **Kotlin** with **Jetpack Compose** (Material 3), built for the course
+*Programación de Aplicaciones Móviles Nativas (PAMN)* of the Computer Engineering degree (EII – ULPGC).
 
-## 🌍 Descripción del Proyecto
-La aplicación permite a los usuarios registrar y gestionar sus viajes y experiencias, almacenar fotos y recuerdos (con soporte de funcionamiento local y sin conexión), y compartirlos en un muro o comunidad con otros viajeros.
+**Tripping** is a travel diary with a social side. Each trip consists of stops that appear as colored
+pins on a world map, each with a date, a description and photos. Trips are shared with friends in a
+chat-style feed, and friends get push notifications when you post something.
 
-La app se llama **tripping** (icono y nombre en el launcher) y está pensada para compartir viajes con amigos: un diario de viajes con red social, mapa y galería de fotos por parada.
+| Map | New stop | Feed | Privacy | Activity |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="app/src/main/res/drawable-nodpi/onboarding_map.webp" width="150" alt="Map with the pins of a trip"> | <img src="app/src/main/res/drawable-nodpi/onboarding_add.webp" width="150" alt="New stop form"> | <img src="app/src/main/res/drawable-nodpi/onboarding_feed.webp" width="150" alt="Friends feed"> | <img src="app/src/main/res/drawable-nodpi/onboarding_privacy.webp" width="150" alt="Private profile with a follow request"> | <img src="app/src/main/res/drawable-nodpi/onboarding_activity.webp" width="150" alt="Activity screen"> |
 
-## 🎯 Objetivos
+## 👥 Authors
 
-* Entregar una app que cumpla los requisitos del enunciado: viajes y paradas, fotos, mapa, red social y backend en la nube.
-* Gestionar un **diario de viajes con red social**: registrar viajes y paradas, guardar fotos y recuerdos y compartirlos con la comunidad.
-* Aplicar una arquitectura **MVVM** con **flujo de datos unidireccional** (UDF): un único `StateFlow` de estado por ViewModel, pantallas Compose sin estado (estado entra, eventos salen) y navegación con `navigation-compose`.
-* Integrar servicios reales en la nube (**Firebase**: autenticación y base de datos) detrás de una **capa de repositorio** intercambiable, que los tests unitarios puedan sustituir por fakes.
-* Trabajar con **Git Flow** y revisión mediante **Pull Requests**, dejando la evidencia del proceso en GitHub (issues, PRs, releases).
-* Cumplir los requisitos de **accesibilidad (WCAG 2.1 AA)** y de rendimiento en dispositivos de gama baja.
-
-## ✨ Funcionalidades
-
-* **Acceso**: registro e inicio de sesión con validación de campos (usuario, correo, contraseña).
-* **Feed (pestaña Friends / Explore)**: los viajes se dibujan como **bocadillos** con el avatar del autor, **"me gusta"** con contador y buscador con búsqueda por prefijo.
-* **Detalle de viaje**: autor, paradas ordenadas, cada una con **su fecha y su galería de fotos con descripción**.
-* **Perfil**: nombre real y nombre de usuario, estadísticas (publicaciones, seguidores, siguiendo), listas de seguidores/seguidos en diálogo y tus viajes con acceso directo al editor.
-* **Editor de viajes**: cambiar el nombre, editar fechas, añadir/quitar paradas y fotos; **toda acción destructiva pide confirmación**.
-* **Configuración**: editar perfil, cambiar contraseña y conmutador de **perfil privado/público** con **solicitudes de seguimiento** (aceptar/rechazar).
-* **Mapa**: mapa interactivo (**MapLibre**) con los pines de tus viajes, buscador de lugares y selección de ubicación para nuevas entradas.
-
-## 🏗️ Arquitectura
-
-**MVVM + UDF** en una sola actividad (`MainActivity.kt`) con `navigation-compose`:
-
-| Capa | Paquete | Responsabilidad |
-|------|---------|-----------------|
-| UI | `ui/screens/`, `ui/components/` | Composables sin estado (estado en, eventos out) con `@Preview` |
-| Presentación | `ui/viewmodel/` | Un único `StateFlow` por pantalla + funciones de intención; asíncrono en `viewModelScope` |
-| Datos | `data/remote/AppDataRepository.kt` | Interfaz de repositorio, con implementación Firebase y fakes para tests |
-| Servicios externos | `data/remote/` | Geocodificación (Nominatim) y búsqueda de lugares (Photon) tras interfaces pequeñas |
-| Navegación | `PamnApp.kt` | Rutas y grafos de navegación |
-
-Los ViewModels reciben sus dependencias **por constructor** (con implementaciones por defecto), de modo que los tests pueden inyectar fakes sin tocar la UI. La arquitectura objetivo y el modelo de datos de Firestore se describen en [PLAN.md](PLAN.md) y `db_plan.txt`; las convenciones del código están en [AGENTS.md](AGENTS.md).
-
-## 👥 Autores
 * **Daniela Melián** ([@daniela280704](https://github.com/daniela280704))
 * **Niklas Bergholz** ([@nbergholz](https://github.com/nbergholz))
 
-## 🚀 Tecnologías y Herramientas
-* **Lenguaje:** Kotlin
-* **UI:** Jetpack Compose (Material 3)
-* **Arquitectura:** MVVM (Model-View-ViewModel) + StateFlow & Coroutines
-* **Persistencia:** Backend en la nube con **Firebase** (Auth + Firestore), tras la capa de repositorio `AppDataRepository` (implementación local con fakes para los tests)
-* **Mapa:** **MapLibre** con teselas de OpenFreeMap (sin API key)
-* **Manejo de Imágenes:** Android PhotoPicker nativo + Coil
-* **Mínimo SDK:** Android 7.0 (API 24) | **Target SDK:** API 37
+## ✨ Features
 
-## 📌 Versiones de herramientas
+* **Welcome tour**: six pages with real screenshots before the first login; it can be replayed from
+  *Settings*. Its last page asks whether to turn on notifications; the app never asks on its own
+  after login (it can also be done later in *Settings*).
+* **Account**: registration with a unique username, login with e-mail **or** username, password reset
+  by e-mail and a persistent session.
+* **Map** (center tab): **MapLibre** vector map with the pins of your trips in each trip's color.
+  Nearby pins are grouped into numbered bubbles. One tap highlights the trip and shows its overview, a
+  second tap opens the stop, and a long press creates a new stop at that point. A *My location* button
+  centers the map on you; the location permission is only asked there, after explaining why.
+* **Creating trips and stops**: the `+` button creates a new trip (name and color) or a stop in an
+  existing trip. Places are searched while typing (including whole regions and countries) or picked on
+  the map; each stop has a date, a description and several photos. After saving, a snackbar offers
+  *Add another stop* to the same trip.
+* **Feed** (*Friends* tab): your own trips and those of the people you follow as **chat bubbles** (your
+  own on the right), with likes, pagination and a search for people and trips.
+* **Trip detail and editing**: ordered stops with date, text and photo gallery. The author can rename
+  the trip, change dates, add or remove stops and photos, or delete the trip. Every destructive action
+  asks for confirmation, and deleting a trip, removing the profile photo or declining a follow request
+  can still be undone from a snackbar for a few seconds.
+* **Profile** (right tab): photo, name, stats (trips, followers, following), follower lists and the
+  list of trips.
+* **Privacy**: a single private-profile switch. A private profile only shows its trips to its
+  followers, and new followers send a **follow request** that can be accepted or declined.
+* **Push notifications and activity**: real-time notifications for likes, follow requests, and new
+  trips and stops of the people you follow. The bell on your own profile opens the activity list,
+  grouped per trip (e.g. "anna and 2 others liked …"). Each type can be turned on or off in *Settings*.
+* **Settings**: profile photo, username, e-mail, password, private profile, notifications,
+  language, welcome tour, log out and **delete account** (with password; removes all the user's
+  data and the login).
+* **Languages**: English (default) and Spanish, chosen in *Settings*.
 
-Fuente de verdad: [`gradle/libs.versions.toml`](gradle/libs.versions.toml) y [`gradle/wrapper/gradle-wrapper.properties`](gradle/wrapper/gradle-wrapper.properties).
+Cross-cutting requirements: **WCAG 2.1 AA** accessibility (contrast, 48 dp touch targets, TalkBack
+descriptions) and performance on low-end phones (lazy lists, photo compression, Coil).
 
-| Herramienta | Versión |
-|-------------|---------|
-| Gradle | 9.6.0 |
-| Android Gradle Plugin (AGP) | 9.4.1 |
-| Kotlin | 2.2.10 |
-| Jetpack Compose BOM | 2026.02.01 |
+## 🏗️ Architecture
+
+**MVVM with unidirectional data flow (UDF)** in a single activity (`MainActivity`) with Navigation
+Compose.
+
+```
+ Compose screens (stateless)  ──events──▶  ViewModel  ──▶  Repositories / services (interfaces)
+          ▲                                    │                 │
+          └─────────── StateFlow (state) ◀─────┘                 ├─ Firebase Auth
+                                                                 ├─ Cloud Firestore
+                                                                 ├─ Nominatim / Photon (OpenStreetMap)
+                                                                 └─ Cloudflare Worker ──▶ FCM (push)
+```
+
+| Layer | Package | Responsibility |
+|-------|---------|----------------|
+| UI | `ui/screens/`, `ui/components/` | Stateless composables (state in, events out) with `@Preview`s |
+| Presentation | `ui/viewmodel/` | One `StateFlow` of state per ViewModel and intent functions; async work in `viewModelScope` |
+| Data | `data/remote/` | Every external service behind a small interface with its real implementation |
+| Local data | `data/local/` | Device preferences (tour already seen) |
+| Notifications | `notifications/` | FCM service, channels and deep links |
+| Navigation | `PamnApp.kt` | Routes, bottom bar and navigation graph |
+
+ViewModels receive their dependencies **through the constructor**, with the real implementation as the
+default. Unit tests therefore pass *fakes* (`FakeAppDataRepository`, `FakeAuthRepository`, …) and need
+no device or network. No dependency injection framework is used.
+
+## 🗄️ Backend and data model
+
+The project uses **Firebase on the free Spark plan** (no credit card, so no Cloud Functions and no
+Cloud Storage):
+
+* **Firebase Authentication**: e-mail and password.
+* **Cloud Firestore**: all data, including photos. Photos are compressed on the phone (JPEG, longest
+  side 1080 px for the profile and 900 px for trips) and stored as **blobs inside the document**. Each
+  device creates its own local copy to display it with Coil.
+* **Live sync**: snapshot listeners limited to the own profile and the feed, and **every change runs in
+  a transaction**, so a change made on another device is never lost.
+
+| Collection | Content |
+|------------|---------|
+| `users/{uid}` | Profile: `username`, `realname`, `email`, `is_private`, photo (`avatar_photo`), relations as id lists (`follower_ids`, `following_ids`, `pending_requests`) |
+| `usernames/{username}` | Atomic claim of the username, written in the same transaction that creates the profile |
+| `trips/{tripId}` | Trip: `name`, `author_id`, `pin_color`, `created_at`, `liked_by` and an **ordered `places` array** with the stops (name, date, description, coordinates, place kind and photos), plus `photo_blobs` |
+| `user_private/{uid}` | Private data: FCM tokens of the devices and notification preferences |
+| `users/{uid}/notifications/{id}` | Entries of the activity list; only the Worker writes them |
+
+**Main decisions**
+
+* Stops are an **array inside the trip**, not a subcollection: a whole trip is one read, and the map
+  selects stops by index.
+* The app **never downloads whole collections**: every read is a filtered, ordered and limited query
+  (pages of 20, `startAfter`). The feed queries `trips where author_id in [me, …following]` in chunks
+  of 30 ids, Firestore's limit for `in`.
+* The feed and profiles need the **composite index** `trips (author_id ASC, created_at DESC)`, which
+  exists in the Firebase console.
+
+## 🔔 Push notifications
+
+Sending an FCM message requires a service account key, which must never ship inside the APK, and Cloud
+Functions need the paid plan. A free **Cloudflare Worker** ([`notify-worker/`](notify-worker/),
+TypeScript) therefore holds the key as a secret and sends the messages:
+
+1. The app saves the change to Firestore (e.g. a like).
+2. On success, it calls `POST /notify` with the user's **Firebase ID token** and only says *what
+   happened* (`{ "type": "LIKE", "tripId": "…" }`).
+3. The Worker verifies the token, **checks in Firestore that the event really happened** and finds the
+   recipients itself. It never trusts recipients or texts sent by the app.
+4. It writes the activity entry, respects each recipient's preferences and sends an FCM data message to
+   every device. A key in Cloudflare KV prevents duplicates (e.g. like / unlike / like).
+5. The app shows the notification (one channel per type; details hidden on the lock screen if the
+   system asks for it). Tapping it opens the trip or the follow requests.
+
+## 🗺️ External services
+
+* **Map**: MapLibre with **OpenFreeMap** vector tiles (no API key), with the visible attribution
+  "© OpenFreeMap © OpenMapTiles © OpenStreetMap".
+* **Place search**: **Photon** (komoot), while typing, after a 350 ms pause and biased to the visible
+  map area.
+* **Reverse geocoding** (name of a point on the map): **Nominatim**. Its usage policy forbids
+  autocomplete, so it is only called after an explicit action.
+
+## 🚀 Technologies and versions
+
+Source of truth: [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
+
+| Tool | Version |
+|------|---------|
+| Kotlin / Jetpack Compose BOM | 2.2.10 / 2026.02.01 |
+| Gradle / Android Gradle Plugin | 9.6.0 / 9.4.1 |
 | Navigation Compose | 2.10.2 |
+| Firebase BOM (Auth, Firestore, Messaging) | 34.4.0 |
+| MapLibre Android | 13.7.1 |
 | Coil | 2.7.0 |
-| MapLibre | 13.7.1 |
-| Firebase BOM | 34.4.0 |
-| Plugin `google-services` | 4.4.4 |
 | `minSdk` / `targetSdk` | 24 (Android 7.0) / 37 |
-| `applicationId` | `com.ulpgc.tripping` |
-| Versión de la app (`versionName`) | 1.0 |
+| `applicationId` / `versionName` | `com.ulpgc.tripping` / 1.0 |
 
-## 🛠️ Requisitos e Instrucciones de Compilación
-1. Disponer de **Android Studio** (versión Ladybug o superior recomendada).
-2. Clonar el repositorio:
+## 🛠️ Build and test
+
+1. Install **Android Studio** (with its bundled JDK) and clone the repository:
    ```bash
    git clone https://github.com/nbergholz/PAMN.git
    ```
-3. Abrir el proyecto en Android Studio.
-4. Sincronizar las dependencias con Gradle (*Sync Project with Gradle Files*).
-5. Ejecutar la aplicación en un emulador Android (API 24+) o en un dispositivo físico con depuración USB activada.
+2. Open the project and sync Gradle. `app/google-services.json` is already in the repository: it only
+   holds the Firebase client configuration, which ships inside every APK anyway. Data access is
+   controlled by the security rules.
+3. Run on an emulator or device with **API 24 or higher**.
 
-## 🌿 Flujo de Trabajo: Git Flow
+| Check | Command (on Windows, `gradlew.bat`) |
+|-------|-------------------------------------|
+| Unit tests (JVM, no device) | `./gradlew testDebugUnitTest` |
+| Debug APK | `./gradlew assembleDebug` |
+| Full build with lint and tests | `./gradlew build` |
+| Worker tests | `npm test` inside `notify-worker/` |
+| Firestore rules tests (local emulator, needs Java) | `npm test` inside `firebase/` |
 
-El equipo trabaja con **Git Flow** (inicializado con `git flow init`) y revisión mediante **Pull Requests** en GitHub.
+The unit tests (JUnit 4, more than 100) cover the ViewModel logic with fakes, the Photon parser, pin
+clustering, activity grouping and the welcome tour. GitHub Actions
+([`.github/workflows/android-tests.yml`](.github/workflows/android-tests.yml)) runs them on every
+push to the Git Flow branches and on every pull request into `develop` or `main`.
 
-### Ramas
+## ⚠️ Known limitations
 
-| Rama | Origen | Destino | Uso |
-|------|--------|---------|-----|
-| `main` | — | — | Producción. **Protegida**: solo se actualiza con PR aprobado por el otro miembro. |
-| `develop` | `main` | — | Integración y siguiente release. |
-| `feature/<nombre>` | `develop` | `develop` | Nueva funcionalidad o tarea concreta. |
-| `release/<x.y.z>` | `develop` | `main` + `develop` | Preparación de una entrega (versionado, pulido). |
-| `hotfix/<x.y.z>` | `main` | `main` + `develop` | Corrección urgente en producción. |
+* **Security rules**: `user_private` and the notifications are protected
+  ([`firebase/firestore.rules`](firebase/firestore.rules)), but `users`, `trips` and `usernames` still
+  use the temporary test-mode rule, which expires. Writing their rules is the main open task.
+* Searches are **case-sensitive prefix** searches ("nic" finds "nicolas", "NIC" does not).
+* The map loads the user's **100 most recent trips**.
+* Photos share Firestore's **1 MiB per document** limit, so a trip with a very large number of photos
+  could reach it.
+* If the phone is offline when saving, the change syncs later, but **no push notification** is sent
+  for that event.
+* A new trip or stop is pushed to at most **40 devices** (subrequest limit of Cloudflare's free plan).
+* After an account is deleted, entries about it can remain in **other users' activity lists** (only
+  the Worker and their owners may delete them).
 
-### Día a día (funcionalidad)
+## 📚 Further documentation
+
+* [PLAN.md](PLAN.md): product vision, architecture, design system, screen specification and roadmap.
+* [docs/data-model.md](docs/data-model.md): every stored field, the queries with their page sizes,
+  transactions and live sync, how photos are stored.
+* [docs/wcag-checklist.md](docs/wcag-checklist.md): status of all 50 WCAG 2.1 A/AA criteria, with
+  evidence and the open items.
+* [docs/pruebas.md](docs/pruebas.md) (Spanish): automated and manual tests, error cases covered,
+  bugs found and their fixes.
+* [docs/memoria.md](docs/memoria.md) (Spanish): draft of the course report.
+* [notify-worker/README.md](notify-worker/README.md): the push Worker's API, checks, duplicate
+  protection, free-plan limits and deployment.
+* [firebase/README.md](firebase/README.md): the Firestore security rules, their tests and the open
+  rules task.
+* [AGENTS.md](AGENTS.md): code conventions, commands and repository rules.
+
+## 🌿 Workflow: Git Flow
+
+The team works with **Git Flow** and reviews through **Pull Requests** on GitHub.
+
+| Branch | From | Into | Use |
+|--------|------|------|-----|
+| `main` | — | — | Production. **Protected**: only updated through a PR approved by the other team member. |
+| `develop` | `main` | — | Integration and next release. |
+| `feature/<name>` | `develop` | `develop` | A new feature or a specific task. |
+| `release/<x.y.z>` | `develop` | `main` + `develop` | Preparing a delivery (versioning, polish). |
+| `hotfix/<x.y.z>` | `main` | `main` + `develop` | Urgent fix in production. |
+
+### Day to day (feature)
 
 ```bash
 git checkout develop
 git pull origin develop
-git flow feature start nombre-corto        # crea feature/nombre-corto
+git flow feature start short-name          # creates feature/short-name
 
-# ... trabajar y commitear con Conventional Commits ...
+# ... work and commit with Conventional Commits ...
 git add -A
-git commit -m "feat(pantallas): listado de viajes con Compose"
+git commit -m "feat(map): cluster trip pins"
 
-git push -u origin feature/nombre-corto
-# Abrir PR (feature/… → develop) y esperar la aprobación del otro miembro
-git flow feature finish nombre-corto       # tras el merge, limpiar la rama local
+git push -u origin feature/short-name
+# Open a PR (feature/… → develop) and wait for the other member's approval
+git flow feature finish short-name         # after the merge, clean up the local branch
 ```
 
-### Entregas (release)
+### Deliveries (release)
 
 ```bash
-git flow release start 1.0.0               # desde develop
-# ... corregir detalles, actualizar versión y changelog ...
+git flow release start 1.0.0               # from develop
+# ... fix details, update version and changelog ...
 git push -u origin release/1.0.0
-# PR release/1.0.0 → main (requiere aprobación). Tras el merge:
+# PR release/1.0.0 → main (needs approval). After the merge:
 git checkout develop && git merge main && git push origin develop
-git flow release finish 1.0.0              # crea la etiqueta en main
+git flow release finish 1.0.0              # creates the tag on main
 git push origin main --tags
 ```
 
-### Correcciones urgentes (hotfix)
+### Urgent fixes (hotfix)
 
 ```bash
-git flow hotfix start 1.0.1                # desde main
+git flow hotfix start 1.0.1                # from main
 git push -u origin hotfix/1.0.1
-# PR hotfix/1.0.1 → main; después merge también en develop (o PR a develop)
+# PR hotfix/1.0.1 → main; then merge into develop as well (or a PR to develop)
 git flow hotfix finish 1.0.1
 ```
 
-### Reglas del equipo
+### Team rules
 
-1. **Nunca** se hace `push` directo a `main`: siempre Pull Request con **1 aprobación**.
-2. Todo trabajo nuevo nace en `feature/*` desde `develop`.
-3. Commits con **[Conventional Commits](https://www.conventionalcommits.org/)**: `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:` (como el commit inicial `chore: initial Android project setup...`).
-4. Antes de abrir un PR: compilar sin errores y probar en emulador/dispositivo (API 24+).
-5. Cada PR rellena la plantilla `.github/PULL_REQUEST_TEMPLATE.md`.
-6. `main` y `develop` se mantienen siempre en el remoto (`git pull` antes de empezar a trabajar).
+1. **Never** push directly to `main`: always a Pull Request with **1 approval**.
+2. All new work starts in `feature/*` from `develop`.
+3. Commits follow **[Conventional Commits](https://www.conventionalcommits.org/)**: `feat:`, `fix:`,
+   `refactor:`, `docs:`, `test:`, `chore:`.
+4. Before opening a PR: build without errors and test on an emulator or device (API 24+).
+5. Every PR fills in the template [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
+6. `main` and `develop` always live on the remote (`git pull` before starting work).

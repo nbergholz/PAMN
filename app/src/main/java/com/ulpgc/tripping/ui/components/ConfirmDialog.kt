@@ -5,7 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
@@ -17,6 +19,8 @@ import com.ulpgc.tripping.ui.theme.PAMNTheme
  *
  * @param isDestructive true colors the confirm button with the error
  * color, for actions that delete something.
+ * @param dismissLabel text of the second button; null leaves it out, for a
+ * plain notice with a single "OK" (Back and a tap outside still dismiss).
  */
 @Composable
 fun ConfirmDialog(
@@ -25,7 +29,8 @@ fun ConfirmDialog(
     confirmLabel: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    isDestructive: Boolean = true
+    isDestructive: Boolean = true,
+    dismissLabel: String? = stringResource(R.string.action_cancel)
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -43,8 +48,8 @@ fun ConfirmDialog(
                 )
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+        dismissButton = dismissLabel?.let { label ->
+            { TextButton(onClick = onDismiss) { Text(label) } }
         }
     )
 }

@@ -130,8 +130,8 @@ class AuthViewModel(
         confirm: String
     ): PasswordChangeError? {
         // Checked here first: no round trip to Firebase for a form the
-        // user can already see is wrong (Firebase enforces 6 too).
-        if (newPassword.length < MIN_CHANGED_PASSWORD_LENGTH) return PasswordChangeError.TOO_SHORT
+        // user can already see is wrong. Same minimum as at registration.
+        if (newPassword.length < MIN_PASSWORD_LENGTH) return PasswordChangeError.TOO_SHORT
         if (newPassword != confirm) return PasswordChangeError.MISMATCH
         return repository.updatePassword(current, newPassword)
     }
@@ -159,11 +159,9 @@ class AuthViewModel(
     }
 
     companion object {
+        // Minimum password length, at registration and when changing it in
+        // Settings (Firebase Auth itself only enforces 6).
         const val MIN_PASSWORD_LENGTH = 8
-
-        // Minimum length of a new password: the same one Firebase Auth
-        // enforces, and the number Settings shows in its error message.
-        const val MIN_CHANGED_PASSWORD_LENGTH = 6
 
         // Simple shape check (something@something.tld); Firebase Auth
         // does the real validation.

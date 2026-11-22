@@ -1,9 +1,9 @@
 # Pruebas y validación
 
-Este documento recoge las pruebas de **Tripping**: los tests automatizados que se ejecutan en
-cada build y en CI, los casos de prueba manuales con su resultado, el entorno probado y los
-errores detectados con su corrección. Es la base del apartado *Pruebas y validación* de la
-memoria.
+Este documento recoge las pruebas de **Tripping**: los tests automatizados que se ejecutan en cada
+build y en CI, los casos de prueba manuales con su resultado, el entorno probado y los errores
+detectados con su corrección. Es la base del apartado *Pruebas y validación* de la memoria
+([memoria.md](memoria.md)).
 
 ---
 
@@ -12,12 +12,12 @@ memoria.
 | Elemento | Versión / detalle |
 |---|---|
 | Emulador usado para las pruebas manuales | `Medium_Phone_API_37.0` (Android API 37) |
-| Versión mínima soportada por la app | `minSdk 24` (Android 7.0) — las pruebas manuales se repiten también en API baja cuando aplica |
-| Sistema local de ejecución de tests | Windows + Android Studio JBR (Java 17), Gradle 9.6 (wrapper) |
-| CI (GitHub Actions) | `ubuntu-latest`, Java 17 (Temurin), workflow `.github/workflows/android-tests.yml` |
-| Cuentas de prueba | `test` / `passwort` y `test2` / `passwort` (nunca crear otras cuentas de prueba) |
+| Versión mínima soportada por la app | `minSdk 24` (Android 7.0); las pruebas manuales se repiten en una API baja cuando aplica |
+| Entorno local de ejecución de tests | Windows + Android Studio JBR (Java 17), Gradle 9.6 (wrapper) |
+| CI (GitHub Actions) | `ubuntu-latest`, Java 17 (Temurin), workflow [`.github/workflows/android-tests.yml`](../.github/workflows/android-tests.yml) |
+| Cuentas de prueba | `test` / `passwort` y `test2` / `passwort`; `Pedro` guarda los viajes de demostración. No se crean otras cuentas de prueba |
 
-**Cómo ejecutar los tests automatizados** (desde la raíz del repo):
+**Cómo ejecutar los tests automatizados** (desde la raíz del repositorio):
 
 ```bash
 # Windows
@@ -28,90 +28,135 @@ gradlew.bat assembleDebug         # compila la app
 ./gradlew testDebugUnitTest
 ```
 
-En GitHub Actions el workflow corre automáticamente en cada *push* a `feature/**` y en cada PR
-contra `develop`/`main`: ninguna rama se integra sin que la suite entera pase.
+En GitHub Actions el workflow se ejecuta en cada *push* a `feature/**`, `release/**`, `hotfix/**`,
+`develop` y `main`, y en cada PR contra `develop` o `main`, de modo que cada PR muestra si la suite
+entera pasa antes de integrarlo.
 
 ---
 
 ## 2. Tests automatizados
 
-**Total: 121 tests, 0 fallos** (JUnit 4 puro, sin dispositivo; corren en la JVM).
+**Total: 140 tests, 0 fallos** (JUnit 4 puro, sin dispositivo; se ejecutan en la JVM).
 
 | Clase de test | Tests | Qué verifica |
 |---|---:|---|
-| `AppViewModelTest` | 80 | Lógica del ViewModel compartido: feed, viajes, paradas, mapa y selección, perfil, búsquedas, follows, likes, fotos, actividad/notificaciones, paginación y **todos los caminos de error con rollback** |
-| `AuthViewModelTest` | 20 | Registro, login, logout, sesión restaurada, cambio y recuperación de contraseña, validaciones y errores de Firebase Auth (incluida la fuga de errores entre formularios) |
-| `MapClusterTest` | 4 | Agrupación de pines cercanos: el viaje seleccionado nunca se agrupa, la vista previa de pulsación larga agrupa todo |
-| `ActivityTest` | 4 | Pantalla de actividad: agrupación de entradas, resumen de actores, antigüedad en min/horas/días |
+| `AppViewModelTest` | 93 | Lógica del ViewModel compartido: feed, viajes, paradas, mapa y selección, perfil, búsquedas, seguimientos, likes, fotos, actividad y notificaciones, paginación, deshacer eliminaciones y **todos los caminos de error con su rollback** |
+| `AuthViewModelTest` | 21 | Registro, inicio y cierre de sesión, sesión restaurada, cambio y recuperación de contraseña, validaciones y errores de Firebase Auth (incluida la fuga de errores entre formularios) |
+| `OnboardingTest` | 5 | Tour de bienvenida: pantalla inicial en el primer inicio / tras el tour / con sesión iniciada, seis páginas, permiso de notificaciones pedido solo en la última página |
+| `MapClusterTest` | 4 | Agrupación de pines cercanos: el viaje seleccionado nunca se agrupa, la vista previa de pulsación larga lo agrupa todo |
+| `ActivityTest` | 4 | Pantalla de actividad: agrupación de entradas, resumen de actores, antigüedad en minutos/horas/días |
 | `PhotonParserTest` | 4 | Parser del buscador de lugares: respuestas vacías o rotas, países con *bounds*, duplicados descartados |
-| `RecoverableUsernameTest` | 3 | Recuperación del nombre de usuario (fallback al correo) |
-| `TripDatesTest` | 3 | Etiquetas de fecha: día local vs. UTC, hora estable en cualquier dispositivo |
-| `TripDraftSerializationTest` | 3 | Serialización del borrador del editor de viajes (sobrevive rotación de pantalla) |
+| `RecoverableUsernameTest` | 3 | Recuperación del nombre de usuario (alternativa: el correo) |
+| `TripDatesTest` | 3 | Etiquetas de fecha: día local frente a UTC, hora estable en cualquier dispositivo |
+| `TripDraftSerializationTest` | 3 | Serialización del borrador del editor de viajes (sobrevive a la rotación de pantalla) |
 
-### 2.1 Situaciones de error cubiertas (lo que pide el enunciado)
+### 2.1 Situaciones de error cubiertas
 
 Cada una comprueba el **rollback** (el estado vuelve al original) y el **aviso al usuario**
-(`writeError` / mensaje), no solo que "no truena":
+(`writeError` / mensaje), no solo que la app no se cierre:
 
 | Código probado | Comportamiento verificado |
 |---|---|
-| `createTrip` con la escritura rechazada | El viaje optimista desaparece del feed, del perfil y del contador; se avisa |
-| `updateTrip` con la subida de foto de borrador rechazada | La foto se descarga del borrador (ninguna URI local llega a Firestore) y se avisa; el resto del guardado sí se hace |
+| `createTrip` con la escritura rechazada | El viaje optimista desaparece del feed, del perfil y del contador de publicaciones; se avisa |
+| `updateTrip` con la subida de una foto del borrador rechazada | La foto se descarta del borrador (ninguna URI local llega a Firestore) y se avisa; el resto de la edición sí se guarda |
 | `addPlaceToTrip` con la escritura rechazada | La parada optimista se revierte; la selección del mapa vuelve al viaje |
-| `removeProfilePhoto` rechazado | Vuelve la foto anterior (el estado optimista no engaña) |
+| `removeProfilePhoto` rechazado (tras el *snackbar* de deshacer) | Vuelve la foto anterior (el estado optimista no engaña) |
 | `deleteTrip` rechazado | El viaje reaparece y se avisa |
-| Paginación (`loadMoreFeed`) con fallo de red | `feedPageError` activo, sin página a medias, el reintento carga la página desde el mismo cursor |
-| Like / follow / ajustes con escritura fallida | Cambio optimista revertido, lote atómico sin cambios, aviso |
-| Cambio de correo | Si Firestore rechaza, el correo se **revierte también en Firebase Auth** (coherencia entre los dos sistemas) |
-| Carga de datos con la red caída | `loadError` en lugar de cierre de la app; un segundo intento lo limpia |
-| Doble toque en Save | Solo se crea **un** viaje y se notifica una sola vez |
-| Doble toque en "Aceptar" (follow) | El seguidor se añade una sola vez (idempotencia) |
+| Paginación (`loadMoreFeed`) con fallo de red | `feedPageError` activo, sin páginas a medias; el reintento carga la página desde el mismo cursor |
+| Like / seguimiento / ajustes con escritura fallida | Cambio optimista revertido, lote atómico sin cambios, aviso |
+| Cambio de correo | Si Firestore lo rechaza, el correo se **revierte también en Firebase Auth** (los dos sistemas quedan coherentes) |
+| Carga de datos con la red caída | `loadError` en lugar de un cierre de la app; un segundo intento lo limpia |
+| Doble toque en Save | Solo se crea **un** viaje y los seguidores reciben una sola notificación; un viaje distinto guardado mientras tanto sí se crea |
+| Doble toque en "Aceptar" (solicitud de seguimiento) | El seguidor se añade una sola vez (idempotencia) |
 
-### 2.2 Concurrencia y vistas de otro dispositivo
+### 2.2 Concurrencia y cambios desde otros dispositivos
 
-- Un like llegado de otra dispositivo sobrevive una edición local (transacción sobre la copia más reciente).
-- Cerrar sesión detiene los oyentes de *snapshots*: un evento tardío no rellena la sesión siguiente.
+- Un like llegado desde otro dispositivo sobrevive a una edición local (transacción sobre la copia
+  guardada más reciente).
+- Cerrar sesión detiene los oyentes de *snapshots*: un evento tardío no se cuela en la sesión
+  siguiente.
 - Seguir un perfil público escribe los dos documentos en **un solo lote** (atomicidad).
 - Los cambios optimistas se revierten si la escritura falla.
 
 ### 2.3 Invariantes de rendimiento y privacidad
 
-- El feed y el perfil cargan **página a página** (nunca colecciones enteras) con cursor tipo `startAfter`.
-- Las búsquedas son consultas de prefijo en servidor (no descargan la colección).
-- Los perfiles privados/bloqueados no filtran resultados de viajes ni perfiles.
-- Las fotos nunca envían URIs locales a Firestore: se guardan primero como *blob*.
+- El feed y el perfil cargan **página a página** (nunca colecciones enteras) con un cursor tipo
+  `startAfter`.
+- Las búsquedas son consultas de prefijo en el servidor (no descargan la colección).
+- Los perfiles privados o bloqueados no filtran viajes ni datos del perfil en los resultados.
+- Las fotos nunca envían URIs locales a Firestore: primero se guardan como *blob*.
 
 ---
 
 ## 3. Casos de prueba manuales
 
-Entorno: emulador `Medium_Phone_API_37.0` (API 37), cuentas `test` y `test2`. Las dos
-columnas de resultado se rellenan con cada ejecución:
+Entorno: emulador `Medium_Phone_API_37.0` (API 37), cuentas `test` y `test2`. La columna de
+resultado obtenido se rellena en cada ejecución:
 
 | Condición | Acción | Resultado esperado | Resultado obtenido |
 |---|---|---|---|
 | Sin sesión guardada | Abrir la app e iniciar sesión con `test` / `passwort` | Entra y muestra el feed | — |
-| Cualquier formulario | Rechazar el registro con un usuario ya existente | Error en el formulario de registro, sin llegar al de login | — |
+| Formulario de registro | Registrarse con un usuario que ya existe | Error en el formulario de registro, no en el de inicio de sesión | — |
 | Sesión activa | Cerrar y volver a abrir la app | Entra sin pedir la contraseña | — |
-| Feed con más de 20 viajes | Desplazarse hasta el final del feed | Carga la siguiente página sin parpadear; al final, "no hay más" | — |
-| Mapa, sin viaje seleccionado | Pulsar un punto largo → **Save** | Se crea el viaje y su pin queda seleccionado | — |
-| Idem, con Save pulsado dos veces muy rápido | Doble toque en **Save** | Se crea **un solo** viaje (regresión del error 6) | — |
-| Viaje existente | Añadir una parada desde *Add Entry* | La parada y su pin aparecen; el viaje no cambia de orden en el feed | — |
-| Editor de viaje | Cambiar nombre, paradas y pie de foto; guardar; reabrir | Los cambios persisten | — |
+| Feed con más de 20 viajes | Desplazarse hasta el final del feed | Carga la página siguiente sin parpadeos; al final, "no hay más" | — |
+| Mapa, sin viaje seleccionado | Pulsación larga en un punto → **Save** | Se crea el viaje y su pin queda seleccionado | — |
+| Ídem, con Save pulsado dos veces muy rápido | Doble toque en **Save** | Se crea **un solo** viaje (regresión del error 6) | — |
+| Viaje existente | Añadir una parada desde *Add Entry* | Aparecen la parada y su pin; el viaje mantiene su posición en el feed | — |
+| Editor de viaje | Cambiar nombre, paradas y un pie de foto; guardar; reabrir | Los cambios persisten | — |
 | Viaje propio | Borrarlo | Desaparece del feed, del perfil y del mapa | — |
-| Modo avión activo | Intentar guardar un cambio en un viaje | Aviso de error y el cambio se revierte en pantalla (el viaje no queda "a medias") | — |
-| Modo avión + scroll al final del feed | Esperar el fallo de página y reactivar la red; tocar reintentar | Aviso de error de página; al reintentar carga la página siguiente completa | — |
+| Modo avión activo | Intentar guardar un cambio en un viaje | Aviso de error y el cambio se revierte en pantalla (el viaje no queda a medias) | — |
+| Modo avión + desplazarse al final del feed | Esperar el fallo de la página, reactivar la red y tocar reintentar | Aviso de error de página; el reintento carga la página siguiente completa | — |
 | Perfil público de `test2` | Seguirlo desde el perfil | El perfil pasa a "siguiendo" y sus viajes entran en el feed | — |
-| Perfil privado de `test2` | Enviar solicitud | La solicitud queda pendiente; el contenido sigue bloqueado hasta aceptarla | — |
-| Perfil con foto | Elegir foto de la galería | La foto aparece en el perfil y en la barra inferior | — |
+| Perfil privado de `test2` | Enviar una solicitud de seguimiento | La solicitud queda pendiente; el contenido sigue bloqueado hasta que se acepte | — |
+| Perfil | Elegir una foto de la galería | La foto aparece en el perfil y en la barra inferior | — |
 | Perfil con foto | Reiniciar la app | La foto sigue ahí (blob en Firestore) | — |
-| Perfil con foto | Quitar la foto | Vuelve la inicial | — |
-| Viaje con foto añadida | Añadir una foto a una parada y guardar | Se guarda **sin aviso de error**; la foto se ve al abrir el viaje | — |
+| Perfil con foto | Quitar la foto | Vuelve la inicial; "Deshacer" en el *snackbar* recupera la foto | — |
+| Viaje con una foto nueva | Añadir una foto a una parada y guardar | Se guarda **sin aviso de error**; la foto se ve al abrir el viaje | — |
 | Viaje con foto | Reiniciar la app | La foto sigue ahí (blob en el documento del viaje) | — |
-| `test2` da "me gusta" a un viaje de `test` | Abrir la app de `test` | La campana indica actividad nueva; la entrada aparece en la pantalla de actividad | — |
-| Pantalla de actividad | Marcar una entrada como leída | Solo esa entrada se marca | — |
-| Mapa con varios pines juntos | Acercar el zoom | Los pines cercanos se agrupan en cluster; el viaje seleccionado nunca se agrupa | — |
-| Búsqueda | Escribir un prefijo de persona/viaje | Solo coinciden los valores que **empiezan** por eso | — |
+| `test2` da like a un viaje de `test` | Abrir la app como `test` | La campana indica actividad nueva; la entrada aparece en la pantalla de actividad | — |
+| Pantalla de actividad | Abrir una entrada | Solo esa entrada se marca como leída | — |
+| Mapa con varios pines juntos | Alejar el zoom | Los pines cercanos se agrupan en un *cluster*; el viaje seleccionado nunca se agrupa | — |
+| Búsqueda | Escribir un prefijo de persona o viaje | Solo coinciden los valores que **empiezan** por él | — |
+| Cuenta de prueba nueva (no `test`/`test2`/`Pedro`) | Ajustes → Eliminar cuenta con una contraseña incorrecta | Mensaje de error; no se borra nada | — |
+| Ídem, con viajes, likes y seguidores | Ajustes → Eliminar cuenta con la contraseña correcta | Vuelve al inicio de sesión; la cuenta ya no puede entrar; sus viajes, likes y relaciones desaparecen de las demás cuentas | — |
+
+### 3.1 Auditoría de accesibilidad (WCAG 2.1 AA, 21/11/2026)
+
+**Método.** En el emulador `Medium_Phone_API_37.0` (420 dpi, cuenta `test`) se recorrieron todas las
+pantallas: tour, login, registro, mapa, creación de entrada, feed, detalle y edición de viaje,
+perfil, actividad, ajustes y diálogos. En cada una se volcó el árbol de accesibilidad con
+`uiautomator dump`, que es lo que lee TalkBack, y un script comprobó dos cosas: elementos
+interactivos de menos de 48 × 48 dp y elementos interactivos sin etiqueta. Después se repitió el
+recorrido con el tamaño de fuente del sistema al **200 %** (`font_scale 2.0`, WCAG 1.4.4). Los
+contrastes se calcularon con la fórmula de WCAG para todos los pares de colores del tema claro y
+del oscuro. No se usó la app Accessibility Scanner porque necesita la Play Store con una cuenta
+de Google.
+
+**Resultado general.** Todos los textos cumplen 4.5:1 en ambos temas. Todos los elementos
+interactivos miden al menos 48 dp y tienen etiqueta. Con la fuente al 200 % ninguna pantalla
+pierde contenido ni funciones: los textos largos se acortan con "…" y el texto completo sigue
+en el detalle. Los errores de los formularios se anuncian. Se encontraron y corrigieron estos
+problemas:
+
+| # | Problema | Criterio WCAG | Corrección |
+|---|---|---|---|
+| A1 | El borde de los campos de texto, interruptores y puntos del tour (`outline`) tenía 1.3:1 sobre el fondo crema (1.8:1 en el tema oscuro) | 1.4.11 (3:1 para componentes) | `outline` nuevo: `#867D6C` (3.5:1) y `#7A8DA1` en oscuro (4.5:1); los separadores decorativos usan `outlineVariant` |
+| A2 | Los pines del mapa se dibujan en la superficie de MapLibre: TalkBack no los veía y el mapa se anunciaba con el texto genérico de MapLibre | 1.1.1, 2.1.1 | El mapa se describe ("Map with 6 pins of 2 trips") y ofrece cada viaje como acción de accesibilidad ("Show trip …"), que equivale a tocar su primer pin |
+| A3 | El avatar junto a cada burbuja del feed medía 34 dp y TalkBack solo leía la inicial | Regla del proyecto de 48 dp (2.5.5 es AAA), 4.1.2 | Área táctil de 48 dp con el mismo círculo de 34 dp; se anuncia "Profile of anna, button" |
+| A4 | El interruptor "Private profile" no tenía nombre ("On, switch") | 4.1.2 | Toda la fila es el interruptor (`toggleable`), como los de notificaciones |
+| A5 | Los avatares leían la inicial ("T") aunque hubiera foto, también la foto ampliable del perfil | 1.1.1 | La inicial es decorativa; la foto ampliable se anuncia "Profile photo of …" y la de la actividad "Profile of …" |
+| A6 | Los títulos de pantalla y de sección no eran encabezados, así que no se podía saltar entre ellos | 1.3.1, 2.4.6 | `heading()` en todos los títulos de pantalla, en las secciones de ajustes, creación, búsqueda y edición, y en cada parada del detalle |
+| A7 | Los mensajes de éxito y error de Ajustes (p. ej. "Password changed") no se anunciaban | 4.1.3 | `liveRegion` educada, como en login y registro |
+| A8 | El contador de likes se leía suelto ("1") después del botón | 1.3.1 | El número es el estado del botón: "Like trip, 1 like" |
+| A9 | Los contadores de seguidores/seguidos no tenían rol de botón | 4.1.2 | `Role.Button` con la acción "Show list" y altura mínima de 48 dp |
+| A10 | Al 200 % el número del distintivo de la campana quedaba cortado y además se leía dos veces | 1.4.4 | El número mantiene su tamaño (el recuento ya está en la descripción de la campana) y no se lee aparte |
+
+El estado de los 50 criterios WCAG 2.1 de nivel A y AA, con evidencias y puntos abiertos, está en
+[wcag-checklist.md](wcag-checklist.md) (en inglés).
+
+**Pendiente de comprobar a mano.** Hace falta un recorrido completo con TalkBack activado, sobre
+todo el menú de acciones del mapa (A2), porque `adb` no puede hacer los gestos de varios dedos de
+TalkBack.
 
 ---
 
@@ -119,20 +164,21 @@ columnas de resultado se rellenan con cada ejecución:
 
 | # | Error detectado | Cómo se detectó | Corrección |
 |---|---|---|---|
-| 1 | Todas las fotos subidas se rechazaban en el paso de decodificación por límites | Prueba manual con fotos reales | `93b9d8c` — se aceptan fotos sin límites en el segundo paso |
-| 2 | Las fotos de viaje **no se guardaban nunca** (404 de Cloud Storage); los tests seguían en verde porque corrían contra un doble | Prueba manual + prueba de integración con Firebase real | `a4eb63e` — migración a *blobs* en Firestore (sin Cloud Storage, que requeriría pago) |
-| 3 | `saveTripPhoto` no devolvía unidad y no compilaba tras el cambio de firma | Build local | `899b905` |
-| 4 | El CI fallaba con `Permission denied` en `gradlew` | Primer run de GitHub Actions | Permiso de ejecución `100755` en el wrapper |
-| 5 | El CI fallaba con `Failed to find package 'platforms;android-37'` | Segundo run de GitHub Actions | `52ee095` — el paquete real es `platforms;android-37.0` |
-| 6 | Doble toque en **Save** podía crear dos viajes duplicados | Test nuevo (`a double tap on Save stores a single trip`) | Guarda en `createTrip` + bandera en `AddEntryScreen.save()` |
-| 7 | Tras rechazar la escritura de una parada, la selección del mapa apuntaba a un pin inexistente | Test nuevo (`a stop that could not be saved rolls the trip back and warns`) | El *rollback* de `mutateTrip` vuelve a `TripSelected` del viaje |
+| 1 | Todas las fotos subidas se rechazaban en el paso de decodificación de límites | Prueba manual con fotos reales | `93b9d8c`: las fotos ya no se rechazan en ese paso |
+| 2 | Las fotos de viaje **no se guardaban nunca** (404 de Cloud Storage); los tests seguían en verde porque corrían contra un *fake* | Prueba manual + prueba de integración con Firebase real | `a4eb63e`: migración a blobs en Firestore (sin Cloud Storage, que requeriría un plan de pago) |
+| 3 | `saveTripPhoto` no devolvía `Unit` y dejó de compilar tras el cambio de firma | Build local | `899b905` |
+| 4 | El CI fallaba con `Permission denied` en `gradlew` | Primera ejecución de GitHub Actions | Permiso de ejecución `100755` en el wrapper |
+| 5 | El CI fallaba con `Failed to find package 'platforms;android-37'` | Segunda ejecución de GitHub Actions | `52ee095`: el paquete real es `platforms;android-37.0` |
+| 6 | Un doble toque en **Save** podía crear dos viajes duplicados | Test nuevo (`a double tap on Save stores a single trip`) | Guarda en `createTrip` (misma entrada → mismo viaje) + bandera en `AddEntryScreen.save()` |
+| 7 | Tras rechazarse la escritura de una parada, la selección del mapa apuntaba a un pin que ya no existía | Test nuevo (`a stop that could not be saved rolls the trip back and warns`) | El *rollback* de `mutateTrip` vuelve a `TripSelected` del viaje |
+| 8 | La guarda del error 6 descartaba un viaje *distinto* guardado mientras la primera escritura seguía en curso | Revisión de código | La guarda solo coincide con una llamada repetida con la misma entrada; los ids de viaje siguen siendo únicos dentro del mismo milisegundo |
 
 ---
 
 ## 5. Evidencias
 
-- **CI:** cada ejecución queda registrada en la pestaña *Actions* del repositorio (runs de la
-  rama `feature/github-actions-tests` y de los PRs contra `develop`). Última suite en verde:
-  121 tests, 0 fallos.
-- **Reportes locales:** `%TEMP%/pamn-build/app/reports/tests/testDebugUnitTest/index.html`.
+- **CI:** cada ejecución queda registrada en la pestaña *Actions* del repositorio (ejecuciones de
+  las ramas `feature/*` y de los PRs contra `develop`). Última suite en verde: 150 tests, 0 fallos.
+- **Informes locales:** `app/build/reports/tests/testDebugUnitTest/index.html`, o bajo
+  `%TEMP%/pamn-build/app/` cuando la ruta del proyecto supera los 140 caracteres.
 - **Capturas de pantalla:** `docs/screenshots/` *(pendiente de añadir con las pruebas manuales)*.

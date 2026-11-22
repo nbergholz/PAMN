@@ -37,6 +37,15 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // The language can be changed inside the app (Settings), so every
+    // language must ship in the base APK: Play would otherwise install only
+    // the phone's language from an app bundle.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     buildTypes {
         release {
             optimization {

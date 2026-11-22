@@ -14,12 +14,12 @@ import kotlinx.coroutines.tasks.await
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
-/** Entries older than this are not loaded (PLAN.md 4.6). */
+/** Entries older than this are not loaded (docs/data-model.md). */
 private val ACTIVITY_MAX_AGE_MS = TimeUnit.DAYS.toMillis(30)
 
 private const val ACTIVITY_LIMIT = 100L
 
-/** The activity list and the notification preferences of a user (push_plan.md). */
+/** The activity list and the notification preferences of a user (notify-worker/README.md). */
 interface ActivityRepository {
     /** Entries of the last 30 days, newest first, updated live. */
     fun observeEntries(userId: String): Flow<List<ActivityEntry>>

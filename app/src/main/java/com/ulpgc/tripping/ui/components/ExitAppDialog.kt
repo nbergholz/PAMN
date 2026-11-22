@@ -4,8 +4,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.DialogProperties
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
@@ -26,13 +28,13 @@ fun ExitAppDialog(
     AlertDialog(
         onDismissRequest = onExit,
         properties = DialogProperties(dismissOnClickOutside = false),
-        title = { Text("Exit Tripping?") },
-        text = { Text("Press back again or tap Exit to close the app.") },
+        title = { Text(stringResource(R.string.exit_app_title)) },
+        text = { Text(stringResource(R.string.exit_app_message)) },
         confirmButton = {
-            TextButton(onClick = onExit) { Text("Exit") }
+            TextButton(onClick = onExit) { Text(stringResource(R.string.exit_app_confirm)) }
         },
         dismissButton = {
-            TextButton(onClick = onCancel) { Text("Cancel") }
+            TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
         }
     )
 }

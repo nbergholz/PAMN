@@ -40,9 +40,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.TripPhoto
@@ -111,11 +115,12 @@ fun EditTripScreen(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back"
+                    contentDescription = stringResource(R.string.action_back)
                 )
             }
             Text(
-                text = "Edit trip",
+                text = stringResource(R.string.edit_trip_title),
+                modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -137,7 +142,7 @@ fun EditTripScreen(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Trip name") },
+                label = { Text(stringResource(R.string.field_trip_name)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -145,7 +150,8 @@ fun EditTripScreen(
             // Stops of the trip, each one with its own photos. The
             // description of every photo is edited next to its thumbnail.
             Text(
-                text = "Places",
+                text = stringResource(R.string.edit_trip_places),
+                modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
@@ -213,7 +219,7 @@ fun EditTripScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Add place")
+                Text(stringResource(R.string.edit_trip_add_place))
             }
 
             // Delete the whole trip (behind a confirmation dialog).
@@ -231,7 +237,7 @@ fun EditTripScreen(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Delete trip")
+                Text(stringResource(R.string.edit_trip_delete))
             }
 
             // Save the edits. Stops without a name are discarded, but
@@ -250,7 +256,7 @@ fun EditTripScreen(
                 enabled = name.isNotBlank() && namedStops > 0,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Save changes")
+                Text(stringResource(R.string.action_save_changes))
             }
             if (namedStops == 0) {
                 Text(
@@ -345,14 +351,14 @@ private fun EditPlaceCard(
                 OutlinedTextField(
                     value = place.name,
                     onValueChange = onNameChange,
-                    label = { Text("Place") },
+                    label = { Text(stringResource(R.string.field_place)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onRemoveClick) {
                     Icon(
                         imageVector = Icons.Filled.Delete,
-                        contentDescription = "Remove place ${placeIndex + 1}",
+                        contentDescription = stringResource(R.string.cd_remove_place, placeIndex + 1),
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
@@ -362,8 +368,8 @@ private fun EditPlaceCard(
             OutlinedTextField(
                 value = place.date,
                 onValueChange = onDateChange,
-                label = { Text("Date") },
-                placeholder = { Text("dd/mm/yyyy") },
+                label = { Text(stringResource(R.string.field_date)) },
+                placeholder = { Text(stringResource(R.string.field_date_placeholder)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -372,8 +378,8 @@ private fun EditPlaceCard(
             OutlinedTextField(
                 value = place.description,
                 onValueChange = onDescriptionChange,
-                label = { Text("Description") },
-                placeholder = { Text("What happened here?") },
+                label = { Text(stringResource(R.string.field_description)) },
+                placeholder = { Text(stringResource(R.string.field_description_placeholder)) },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -384,22 +390,22 @@ private fun EditPlaceCard(
                         photo = photo,
                         modifier = Modifier.size(64.dp),
                         cornerRadius = 10.dp,
-                        contentDescription = "Photo ${photoIndex + 1} for ${place.name}"
+                        contentDescription = stringResource(R.string.cd_photo_for_place, photoIndex + 1, place.name)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     // Optional caption of this single photo.
                     OutlinedTextField(
                         value = photo.description,
                         onValueChange = { onPhotoDescriptionChange(photoIndex, it) },
-                        label = { Text("Caption (optional)") },
-                        placeholder = { Text("Say something about this photo") },
+                        label = { Text(stringResource(R.string.field_caption)) },
+                        placeholder = { Text(stringResource(R.string.field_caption_placeholder)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { onRemovePhotoClick(photoIndex) }) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Remove photo ${photoIndex + 1} of place ${placeIndex + 1}",
+                            contentDescription = stringResource(R.string.cd_remove_photo_of_place, photoIndex + 1, placeIndex + 1),
                             tint = MaterialTheme.colorScheme.error
                         )
                     }
@@ -413,7 +419,7 @@ private fun EditPlaceCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Add photo")
+                Text(stringResource(R.string.action_add_photo))
             }
         }
     }
@@ -436,23 +442,24 @@ private data class ConfirmationTexts(
     val confirmLabel: String
 )
 
+@Composable
 private fun ConfirmAction.texts(): ConfirmationTexts = when (this) {
     ConfirmAction.DeleteTrip -> ConfirmationTexts(
-        title = "Delete trip?",
-        message = "The trip and all its places and photos will be removed. This cannot be undone.",
-        confirmLabel = "Delete"
+        title = stringResource(R.string.confirm_delete_trip_title),
+        message = stringResource(R.string.confirm_delete_trip_message),
+        confirmLabel = stringResource(R.string.action_delete)
     )
 
     is ConfirmAction.RemovePlace -> ConfirmationTexts(
-        title = "Remove place?",
-        message = "\"$placeName\" and the photos taken there will be removed from the trip.",
-        confirmLabel = "Remove"
+        title = stringResource(R.string.confirm_remove_place_title),
+        message = stringResource(R.string.confirm_remove_place_message, placeName),
+        confirmLabel = stringResource(R.string.action_remove)
     )
 
     is ConfirmAction.RemovePhoto -> ConfirmationTexts(
-        title = "Remove photo?",
-        message = "The photo will be removed from \"$placeName\".",
-        confirmLabel = "Remove"
+        title = stringResource(R.string.confirm_remove_photo_title),
+        message = stringResource(R.string.confirm_remove_photo_message, placeName),
+        confirmLabel = stringResource(R.string.action_remove)
     )
 }
 
