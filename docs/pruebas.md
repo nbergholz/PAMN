@@ -36,7 +36,7 @@ entera pasa antes de integrarlo.
 
 ## 2. Tests automatizados
 
-**Total: 140 tests, 0 fallos** (JUnit 4 puro, sin dispositivo; se ejecutan en la JVM).
+**Total: 152 tests, 0 fallos** (JUnit 4 puro, sin dispositivo; se ejecutan en la JVM).
 
 | Clase de test | Tests | Qué verifica |
 |---|---:|---|
@@ -119,6 +119,28 @@ resultado obtenido se rellena en cada ejecución:
 | Búsqueda | Escribir un prefijo de persona o viaje | Solo coinciden los valores que **empiezan** por él | — |
 | Cuenta de prueba nueva (no `test`/`test2`/`Pedro`) | Ajustes → Eliminar cuenta con una contraseña incorrecta | Mensaje de error; no se borra nada | — |
 | Ídem, con viajes, likes y seguidores | Ajustes → Eliminar cuenta con la contraseña correcta | Vuelve al inicio de sesión; la cuenta ya no puede entrar; sus viajes, likes y relaciones desaparecen de las demás cuentas | — |
+| Add stop con el borrador lleno | Tocar la X del deshacer | Pregunta "¿Descartar esta parada?"; con *Cancel* el borrador se conserva | ✅ Ejecutado esta ronda (ver más abajo) |
+| Add stop con una foto elegida | Tocar la X de la foto | Pregunta "¿Quitar la foto?"; con *Cancel* la foto se conserva | ✅ Ejecutado esta ronda (ver más abajo) |
+| Editor de viaje | Borrar la parada seleccionada (única del viaje) | *Save changes* se deshabilita y se avisa "Un viaje necesita al menos una parada con nombre." | ✅ Ejecutado esta ronda (ver más abajo) |
+| Ajustes → Idioma | Cambiar el idioma a español | Toda la interfaz (incluidos los textos nuevos) se muestra en español | ✅ Ejecutado esta ronda (ver más abajo) |
+
+### 3.0 Ejecución manual de esta ronda (22/11/2026)
+
+**Método.** Emulador `Medium_Phone_API_37.0` (API 37, 420 dpi, cuenta `test`); las pulsaciones se
+hicieron con `adb shell input` y el estado de los diálogos con `uiautomator dump`.
+
+- **Descarte del borrador** (*Add Entry*): con el formulario con nombre de viaje, la X abre el
+  diálogo de confirmación (*Cancel* conserva el borrador).
+- **Quitar foto** (*Add Entry*): con una foto añadida, la X de la foto abre "¿Quitar la foto?"; con
+  *Cancel* la foto se conserva.
+- **Editor de viaje**: al borrar la parada, *Save changes* se deshabilita y se muestra el aviso de
+  "una parada con nombre".
+- **Idioma**: ajuste en Ajustes → español; la interfaz se muestra en ese idioma, incluidos los textos
+  nuevos.
+
+**Correcciones aplicadas tras los fallos encontrados**: los textos nuevos se completaron en
+`values/strings.xml` y `values-es/strings.xml` (i18n) y el aviso se expone con una cadena nueva
+(`edit_trip_needs_stop`).
 
 ### 3.1 Auditoría de accesibilidad (WCAG 2.1 AA, 21/11/2026)
 

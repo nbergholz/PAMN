@@ -95,9 +95,11 @@ Implementación: `ui/viewmodel/` (lógica de negocio, probada en la JVM con *fak
 
 ## Apartado 7 — Pruebas y validación
 
-Detalle en [pruebas.md](pruebas.md): tests automatizados (150, 0 fallos, con CI), casos manuales con
+Detalle en [pruebas.md](pruebas.md): tests automatizados (152, 0 fallos, con CI), casos manuales con
 condición / acción / resultado esperado y obtenido, errores detectados y correcciones, dispositivos
-y evidencias. En curso: la tabla de casos manuales con los resultados obtenidos en el emulador.
+y evidencias. Esta ronda se completó la ejecución manual en el emulador (`Medium_Phone_API_37.0`,
+cuenta `test`): descarte del borrador, quitar foto, validación del editor y cambio a idioma español;
+los resultados están en la sección 3 de pruebas.md.
 La auditoría de accesibilidad (WCAG 2.1 AA, sección 3.1 de pruebas.md) revisó todas las pantallas
 en el emulador, también con la fuente al 200 %, y corrigió diez problemas: el contraste de los
 bordes de los campos, los pines del mapa inaccesibles para TalkBack, áreas táctiles, etiquetas,
