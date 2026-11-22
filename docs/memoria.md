@@ -53,6 +53,9 @@ documentados.
 - El detalle de viaje y el mapa se ajustaron para una navegación fluida (geocodificación inversa,
   búsqueda de lugares sesgada al área visible del mapa, etc.).
 - El color de los pines refleja el color elegido para el viaje (`pinColorHex`).
+- Las pantallas del enunciado (feed, mapa, perfil, actividad, ajustes, diálogos) se presentan con
+  navegación coherente, consistencia de barras, tipografía y botones, y controles básicos de
+  accesibilidad (pulsaciones de al menos 48 dp, etiquetas) y adaptación al dispositivo previsto.
 
 ## Apartado 4 — Arquitectura de la aplicación
 
@@ -92,6 +95,9 @@ Implementación: `ui/viewmodel/` (lógica de negocio, probada en la JVM con *fak
 - MapLibre (MapLibre Android + teselas de OpenFreeMap), búsqueda de lugares (Photon),
   geocodificación inversa (Nominatim), geocodificación en segundo plano.
 - Compresión de fotos (`PhotoCompressor`).
+- Estructura de carpetas y ficheros principales (paquetes `data`, `ui`, `notifications`), patrones
+  de componentes (componibles sin lógica, ViewModels con intents), servicios externos detrás de
+  interfaces con *fakes* para tests.
 
 ## Apartado 7 — Pruebas y validación
 
