@@ -176,7 +176,7 @@ TalkBack.
 ## 5. Evidencias
 
 - **CI:** cada ejecución queda registrada en la pestaña *Actions* del repositorio (ejecuciones de
-  las ramas `feature/*` y de los PRs contra `develop`). Última suite en verde: 140 tests, 0 fallos.
+  las ramas `feature/*` y de los PRs contra `develop`). Última suite en verde: 144 tests, 0 fallos.
 - **Informes locales:** `app/build/reports/tests/testDebugUnitTest/index.html`, o bajo
   `%TEMP%/pamn-build/app/` cuando la ruta del proyecto supera los 140 caracteres.
 - **Capturas de pantalla:** `docs/screenshots/` *(pendiente de añadir con las pruebas manuales)*.

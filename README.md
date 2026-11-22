@@ -44,8 +44,9 @@ chat-style feed, and friends get push notifications when you post something.
 * **Push notifications and activity**: real-time notifications for likes, follow requests, and new
   trips and stops of the people you follow. The bell on your own profile opens the activity list,
   grouped per trip (e.g. "anna and 2 others liked …"). Each type can be turned on or off in *Settings*.
-* **Settings**: profile photo, username, e-mail, password, private profile, notifications, welcome
-  tour and log out.
+* **Settings**: profile photo, username, e-mail, password, private profile, notifications,
+  language, welcome tour and log out.
+* **Languages**: English (default) and Spanish, chosen in *Settings*.
 
 Cross-cutting requirements: **WCAG 2.1 AA** accessibility (contrast, 48 dp touch targets, TalkBack
 descriptions) and performance on low-end phones (lazy lists, photo compression, Coil).

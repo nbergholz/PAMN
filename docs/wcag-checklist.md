@@ -8,7 +8,7 @@ the W3C note [Guidance on Applying WCAG 2 to Non-Web ICT](https://www.w3.org/TR/
 suggests (a "page" is a screen, "keyboard" includes hardware keyboards and Switch Access).
 
 **Last reviewed:** 21/11/2026, after the accessibility audit
-([pruebas.md](pruebas.md), section 3.1) and the move of all texts to `strings.xml`.
+([pruebas.md](pruebas.md), section 3.1) the move of all texts to `strings.xml` and the Spanish translation.
 
 **How it was checked:** accessibility tree dumps of every screen in the emulator
 (`uiautomator`, the data TalkBack reads), a script for touch targets and missing
@@ -28,8 +28,8 @@ criteria that depend on them say **Not tested**.
 
 | | A (30) | AA (20) | Total |
 |---|---|---|---|
-| ✅ Pass | 17 | 16 | 33 |
-| ⚠️ Partial | 3 | 0 | 3 |
+| ✅ Pass | 18 | 16 | 34 |
+| ⚠️ Partial | 2 | 0 | 2 |
 | ❌ Fail | 0 | 0 | 0 |
 | ➖ N/A | 7 | 3 | 10 |
 | ❔ Not tested | 3 | 1 | 4 |
@@ -37,11 +37,9 @@ criteria that depend on them say **Not tested**.
 Open items, most important first:
 
 1. **Keyboard and Switch Access** (2.1.1, 2.1.2, 2.4.3, 2.4.7): not tested yet.
-2. **Language** (3.1.1): all texts are in `strings.xml` but only in English; a Spanish
-   translation (`values-es`) would let the system and TalkBack use the right language.
-3. **Screen changes** (2.4.2): every screen has a visible title marked as a heading, but a
+2. **Screen changes** (2.4.2): every screen has a visible title marked as a heading, but a
    change of screen is not announced as a new pane (`paneTitle`).
-4. **Full TalkBack pass** (1.3.2, 2.4.3): reading order looked right in the dumps but has not
+3. **Full TalkBack pass** (1.3.2, 2.4.3): reading order looked right in the dumps but has not
    been confirmed with TalkBack itself, including the map's "Show trip …" actions.
 
 ## 1. Perceivable
@@ -95,8 +93,8 @@ Open items, most important first:
 
 | # | Criterion | Level | Status | Evidence / notes |
 |---|---|---|---|---|
-| 3.1.1 | Language of Page | A | ⚠️ Partial | All texts are in `strings.xml` (default language English), but there is no translation, so a phone set to Spanish shows English texts that the system may read with a Spanish voice. |
-| 3.1.2 | Language of Parts | AA | ✅ Pass | The app's own texts are in one language. Trip and place names are written by users in any language (proper names are an exception). |
+| 3.1.1 | Language of Page | A | ✅ Pass | The app is fully translated into English and Spanish (`values/`, `values-es/`), so its texts match the language the system and TalkBack use. English is the default and Spanish can be chosen in Settings (Android 13+ stores it as the system's per-app language). |
+| 3.1.2 | Language of Parts | AA | ✅ Pass | The app's own texts are in one language. In the language choice, "English" and "Español" are marked with their language, so TalkBack reads each in its own voice. Trip and place names are written by users in any language (proper names are an exception). |
 | 3.2.1 | On Focus | A | ✅ Pass | Focusing a control never changes the screen. |
 | 3.2.2 | On Input | A | ✅ Pass | Typing or toggling never navigates away. The search updates the result list on the same screen; switches apply their setting in place. |
 | 3.2.3 | Consistent Navigation | AA | ✅ Pass | The bottom bar is the same on every main screen; back arrows are always top left. |

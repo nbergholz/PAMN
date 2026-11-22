@@ -48,6 +48,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.ulpgc.tripping.data.local.AppLanguage
 import com.ulpgc.tripping.data.model.MapSelection
 import com.ulpgc.tripping.data.model.NoticeText
 import com.ulpgc.tripping.notifications.PushTarget
@@ -214,6 +215,8 @@ fun PamnApp(
     onPushTargetOpened: () -> Unit = {},
     hasSeenOnboarding: Boolean = true,
     onOnboardingSeen: () -> Unit = {},
+    language: AppLanguage = AppLanguage.DEFAULT,
+    onLanguageChange: (AppLanguage) -> Unit = {},
     viewModel: AppViewModel = viewModel(),
     authViewModel: AuthViewModel = viewModel()
 ) {
@@ -870,6 +873,8 @@ fun PamnApp(
                         notificationPrefs = state.notificationPrefs,
                         onNotificationPrefsChange = viewModel::setNotificationPrefs,
                         onShowTour = { navController.navigateSingle(Routes.TOUR) },
+                        language = language,
+                        onLanguageChange = onLanguageChange,
                         onLogout = {
                             // The LaunchedEffect above sees isLoggedIn turn
                             // false and clears the whole back stack (incl.

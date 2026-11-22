@@ -182,6 +182,7 @@ Visible on the three main screens. Always shows **icon** and **label**; the sele
     *   **Password:** current password, new password (min. 8 characters, as at registration) and confirmation.
     *   **Private Profile:** one switch for the whole account. *Public:* anyone can see trips and follow immediately. *Private:* only followers see trips, stats and follower lists, and new followers must send a request. Switching back to public accepts every pending request.
     *   **Notifications:** one switch per type ("New trips from people you follow", "Follow requests", "Likes"), stored in `user_private/{uid}.notification_prefs`; a missing switch counts as on. While the phone does not allow Tripping's notifications, a notice above the switches says so and offers "Turn on" (section 5.7).
+    *   **Language:** "English (EN-us)" (default) or "Español (ES-es)", each named in its own language. The app starts in English, also on a Spanish phone, until Spanish is chosen. Android 13+ stores the choice as the system's per-app language (`LocaleManager`, listed under the system's app settings via `res/xml/locales_config.xml`); Android 12 and older keep it in SharedPreferences. `withAppLanguage()` in `attachBaseContext` applies it, or English when nothing is chosen (`data/local/LanguageStore.kt`).
     *   **Account:** "Show app tour" and "Log out".
 
 ### 5.7. Notifications (Push & In-App Activity)

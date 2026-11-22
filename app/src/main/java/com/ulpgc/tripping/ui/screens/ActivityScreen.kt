@@ -210,7 +210,7 @@ private fun ActivitySummary.text(): String {
     }
     val trip = tripName.ifEmpty { stringResource(R.string.activity_a_trip) }
     return when (type) {
-        ActivityType.LIKE -> stringResource(R.string.activity_liked, who, trip)
+        ActivityType.LIKE -> pluralStringResource(R.plurals.activity_liked, otherActors + 1, who, trip)
         ActivityType.FOLLOW_REQUEST -> stringResource(R.string.activity_follow_request, who)
         ActivityType.NEW_TRIP -> stringResource(R.string.activity_new_trip, who, trip)
         ActivityType.NEW_STOP -> if (stopCount == 1) {

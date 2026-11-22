@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name">tripping</string>
+    <string name="app_name" translatable="false">tripping</string>
 
     <!-- Shared actions and components -->
     <string name="action_cancel">Cancel</string>
@@ -81,7 +81,11 @@
     <string name="activity_someone">Someone</string>
     <string name="activity_a_trip">a trip</string>
     <string name="activity_a_stop">a stop</string>
-    <string name="activity_liked">%1$s liked \"%2$s\"</string>
+    <!-- Counted by people, because some languages change the verb ("le" / "les gusta"). -->
+    <plurals name="activity_liked">
+        <item quantity="one">%1$s liked \"%2$s\"</item>
+        <item quantity="other">%1$s liked \"%2$s\"</item>
+    </plurals>
     <string name="activity_follow_request">%1$s wants to follow you</string>
     <string name="activity_new_trip">%1$s posted a new trip \"%2$s\"</string>
     <string name="activity_new_stop">%1$s added \"%2$s\" to \"%3$s\"</string>
@@ -247,6 +251,10 @@
     <string name="confirm_logout_message">You will need your username or e-mail and password to log in again.</string>
     <string name="settings_notifications_off">Notifications are off on this phone, so none of the ones below will arrive.</string>
     <string name="action_turn_on">Turn on</string>
+    <string name="settings_language">Language</string>
+    <!-- Language names are shown in their own language in every locale. -->
+    <string name="language_english" translatable="false">English (EN-us)</string>
+    <string name="language_spanish" translatable="false">Español (ES-es)</string>
 
     <!-- New entry (trip or stop) and location picker -->
     <string name="pin_color_orange">Orange</string>

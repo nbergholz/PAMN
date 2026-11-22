@@ -116,6 +116,9 @@ code:
 - Code, identifiers and comments and PR texts in **English**. README in **English** (the professor reads it).
   Other Markdown files are English too, except `docs/memoria.md` and `docs/pruebas.md` (Spanish,
   source of the course report); keep their facts (test counts, bugs, features) up to date.
+- UI texts live in `res/values/strings.xml` (English) **and** `res/values-es/strings.xml` (Spanish, Spain,
+  informal "tú"); never hard-code them in Kotlin. Every new string needs both entries with the same
+  name and placeholders. Previews and `PreviewData.kt` may use plain demo texts.
 - No leftover `println` / `Log` debug output.
 
 ## External services

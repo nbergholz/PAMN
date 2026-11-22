@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -30,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,13 +54,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
+import com.ulpgc.tripping.data.local.AppLanguage
 import com.ulpgc.tripping.data.model.NotificationPrefs
 import com.ulpgc.tripping.data.model.PasswordChangeError
 import com.ulpgc.tripping.data.model.ProfileEditError
@@ -104,7 +113,9 @@ fun SettingsScreen(
     notificationPrefs: NotificationPrefs,
     onNotificationPrefsChange: (NotificationPrefs) -> Unit,
     modifier: Modifier = Modifier,
-    onShowTour: () -> Unit = {}
+    onShowTour: () -> Unit = {},
+    language: AppLanguage = AppLanguage.DEFAULT,
+    onLanguageChange: (AppLanguage) -> Unit = {}
 ) {
     // Photo Picker: no storage permission needed.
     val photoPicker = rememberLauncherForActivityResult(
@@ -418,6 +429,28 @@ fun SettingsScreen(
                 }
             }
 
+            // --- Language ---
+            item(key = "language") {
+                Column(
+                    // One group of radio buttons: TalkBack says "1 of 2" and so on.
+                    modifier = Modifier.selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SectionHeader(stringResource(R.string.settings_language))
+                    // Each language is named in itself, so it can be found in any language.
+                    LanguageOption(
+                        stringResource(R.string.language_english),
+                        language == AppLanguage.ENGLISH,
+                        localeTag = AppLanguage.ENGLISH.tag
+                    ) { onLanguageChange(AppLanguage.ENGLISH) }
+                    LanguageOption(
+                        stringResource(R.string.language_spanish),
+                        language == AppLanguage.SPANISH,
+                        localeTag = AppLanguage.SPANISH.tag
+                    ) { onLanguageChange(AppLanguage.SPANISH) }
+                }
+            }
+
             // --- Account ---
             item(key = "account") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -481,6 +514,41 @@ fun SettingsScreen(
 }
 
 /** A labelled switch row; the whole row is the toggle, so it is one 48dp target. */
+/**
+ * One row of the language choice: the whole row is the radio button.
+ * [localeTag] makes TalkBack read the name in its own language
+ * ("Español" with a Spanish voice), WCAG 3.1.2.
+ */
+@Composable
+private fun LanguageOption(
+    label: String,
+    selected: Boolean,
+    localeTag: String? = null,
+    onSelect: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = if (localeTag == null) {
+                AnnotatedString(label)
+            } else {
+                buildAnnotatedString {
+                    withStyle(SpanStyle(localeList = LocaleList(localeTag))) { append(label) }
+                }
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
 @Composable
 private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
@@ -578,7 +646,8 @@ private fun SettingsScreenPreview() {
             onPickPhoto = {},
             onRemovePhoto = {},
             notificationPrefs = NotificationPrefs(likes = false),
-            onNotificationPrefsChange = {}
+            onNotificationPrefsChange = {},
+            language = AppLanguage.SPANISH
         )
     }
 }
