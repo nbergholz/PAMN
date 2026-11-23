@@ -96,6 +96,7 @@
     <string name="trip_detail_title">Trip</string>
     <string name="trip_detail_view_profile">View profile</string>
     <string name="cd_trip_detail_photo">Photo %1$d of %2$d at %3$s on %4$s</string>
+    <string name="trip_detail_no_stops">This trip has no stops yet.</string>
     <string name="cd_photo_with_caption">%1$s: %2$s</string>
     <string name="photo_position">%1$d / %2$d</string>
     <string name="cd_next_photo">Next photo</string>
@@ -142,6 +143,8 @@
     <string name="edit_trip_places">Places</string>
     <string name="edit_trip_add_place">Add place</string>
     <string name="edit_trip_delete">Delete trip</string>
+    <string name="edit_trip_needs_stop">A trip needs at least one stop with a name.</string>
+    <string name="edit_trip_unnamed_removed">Stops without a name are removed when you save.</string>
     <string name="action_save_changes">Save changes</string>
     <string name="field_place">Place</string>
     <string name="cd_remove_place">Remove place %1$d</string>
@@ -163,6 +166,10 @@
     <string name="action_remove">Remove</string>
     <string name="confirm_remove_photo_title">Remove photo?</string>
     <string name="confirm_remove_photo_message">The photo will be removed from \"%1$s\".</string>
+    <string name="action_discard">Discard</string>
+    <string name="confirm_discard_stop_title">Discard this stop?</string>
+    <string name="confirm_discard_stop_message">The name, the description and the photos you chose will be lost.</string>
+    <string name="confirm_remove_photo_entry_message">The photo and its caption will be removed from this stop.</string>
     <plurals name="cd_activity_unread">
         <item quantity="one">Activity, %1$d unread</item>
         <item quantity="other">Activity, %1$d unread</item>

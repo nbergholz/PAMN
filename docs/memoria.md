@@ -53,6 +53,9 @@ documentados.
 - El detalle de viaje y el mapa se ajustaron para una navegación fluida (geocodificación inversa,
   búsqueda de lugares sesgada al área visible del mapa, etc.).
 - El color de los pines refleja el color elegido para el viaje (`pinColorHex`).
+- Las pantallas del enunciado (feed, mapa, perfil, actividad, ajustes, diálogos) se presentan con
+  navegación coherente, consistencia de barras, tipografía y botones, y controles básicos de
+  accesibilidad (pulsaciones de al menos 48 dp, etiquetas) y adaptación al dispositivo previsto.
 
 ## Apartado 4 — Arquitectura de la aplicación
 
@@ -92,12 +95,17 @@ Implementación: `ui/viewmodel/` (lógica de negocio, probada en la JVM con *fak
 - MapLibre (MapLibre Android + teselas de OpenFreeMap), búsqueda de lugares (Photon),
   geocodificación inversa (Nominatim), geocodificación en segundo plano.
 - Compresión de fotos (`PhotoCompressor`).
+- Estructura de carpetas y ficheros principales (paquetes `data`, `ui`, `notifications`), patrones
+  de componentes (componibles sin lógica, ViewModels con intents), servicios externos detrás de
+  interfaces con *fakes* para tests.
 
 ## Apartado 7 — Pruebas y validación
 
-Detalle en [pruebas.md](pruebas.md): tests automatizados (150, 0 fallos, con CI), casos manuales con
+Detalle en [pruebas.md](pruebas.md): tests automatizados (152, 0 fallos, con CI), casos manuales con
 condición / acción / resultado esperado y obtenido, errores detectados y correcciones, dispositivos
-y evidencias. En curso: la tabla de casos manuales con los resultados obtenidos en el emulador.
+y evidencias. Esta ronda se completó la ejecución manual en el emulador (`Medium_Phone_API_37.0`,
+cuenta `test`): descarte del borrador, quitar foto, validación del editor y cambio a idioma español;
+los resultados están en la sección 3 de pruebas.md.
 La auditoría de accesibilidad (WCAG 2.1 AA, sección 3.1 de pruebas.md) revisó todas las pantallas
 en el emulador, también con la fuente al 200 %, y corrigió diez problemas: el contraste de los
 bordes de los campos, los pines del mapa inaccesibles para TalkBack, áreas táctiles, etiquetas,
@@ -121,9 +129,30 @@ información real del proyecto.
 ## Apartado 10 — Conclusiones y trabajo futuro
 
 - Ciclo completo realizado: diseño → implementación → pruebas → documentación → defensa.
-- Pendiente: memoria final en PDF, capturas de pantalla como evidencia, una versión identificable
-  (tag).
+- Entregables alineados con el enunciado del profesorado (memoria en PDF con los diez apartados,
+  nombre de la aplicación, integrantes y enlace al repositorio; versión identificable mediante una
+  etiqueta o release y el commit correspondiente; instrucciones y recursos para la demostración y las
+  pruebas).
+- Pendiente: regenerar la memoria final en PDF a partir del borrador actualizado, añadir capturas de
+  pantalla como evidencia y crear la versión identificable (tag).
 - Hecho: la app está traducida al español y el idioma se puede elegir en Ajustes.
+
+## Presentación y defensa
+
+- La sesión tendrá una duración orientativa de 12–13 minutos por equipo, incluidas las preguntas. Se
+  propone dedicar unos 8 minutos a la presentación y demostración, y 4–5 minutos a la defensa técnica;
+  todos los componentes del grupo deberán intervenir.
+- **Presentación del proyecto**: finalidad, público objetivo y alcance; decisiones principales de
+  arquitectura, interfaz y datos, sin convertir la presentación en una lectura de la memoria.
+- **Demostración de la aplicación**: recorrido funcional representativo y alguna situación de error o
+  caso límite relevante; se preparará previamente el dispositivo o el emulador y los datos de prueba.
+- **Defensa técnica**: el profesorado podrá preguntar a cualquiera de los integrantes sobre requisitos,
+  arquitectura, código, datos, pruebas, contribución personal y uso de IA; cada estudiante deberá
+  explicar las decisiones del proyecto y el código de las partes en las que ha trabajado, además de
+  comprender el funcionamiento general.
+- **Uso de IA generativa en la defensa**: se permite como apoyo al análisis, diseño, programación,
+  depuración, pruebas o documentación, siempre que se declare conforme al PDA y se documente en el
+  apartado 9; el equipo es responsable de la corrección del resultado.
 
 ## Relación de fuentes consultadas
 

@@ -177,6 +177,19 @@ fun TripDetailScreen(
                 )
             }
 
+            // A trip saved without stops must say so instead of showing
+            // a blank body below the title (point 43).
+            if (trip.places.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = stringResource(R.string.trip_detail_no_stops),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+
             // One section per visited place: the name of the place (with
             // its own date) and, right below it, the gallery with the
             // photos taken there.

@@ -99,6 +99,7 @@ import com.ulpgc.tripping.data.model.TripPlace
 import com.ulpgc.tripping.data.remote.AndroidCurrentLocation
 import com.ulpgc.tripping.data.remote.PlaceResult
 import com.ulpgc.tripping.data.remote.hasLocationPermission
+import com.ulpgc.tripping.ui.components.ConfirmDialog
 import com.ulpgc.tripping.ui.components.MapAttribution
 import com.ulpgc.tripping.ui.components.PhotoThumb
 import com.ulpgc.tripping.ui.components.addUserLocationLayer
@@ -256,6 +257,21 @@ fun AddEntryScreen(
     // first tap.
     var saving by remember { mutableStateOf(false) }
 
+    // Destructive actions behind a confirmation (point 32): discarding
+    // the whole form and removing a chosen photo, same as EditTrip.
+    var confirmDiscard by remember { mutableStateOf(false) }
+    var confirmRemovePhotoIndex by remember { mutableIntStateOf(-1) }
+
+    // True when the form holds something the user would lose. An empty
+    // form discards straight away, so Back never gets in the way.
+    val formHasContent = tripName.isNotBlank() ||
+        description.isNotBlank() ||
+        photos.isNotEmpty() ||
+        placeName != initialPlaceName.orEmpty() ||
+        latitude != initialLatitude ||
+        longitude != initialLongitude ||
+        date != todayLabel()
+
     // Suggests a name for a spot picked on the map (reverse geocoding).
     LaunchedEffect(isLookupPending, latitude, longitude) {
         val lat = latitude
@@ -330,7 +346,11 @@ fun AddEntryScreen(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = {
+                // Asks before dropping a filled form (point 32); an
+                // empty one goes back right away.
+                if (formHasContent) confirmDiscard = true else onBack()
+            }) {
                 Icon(imageVector = Icons.Filled.Close, contentDescription = stringResource(R.string.cd_discard))
             }
             Text(
@@ -499,7 +519,7 @@ fun AddEntryScreen(
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { photos = photos.filterIndexed { i, _ -> i != index } }) {
+                    IconButton(onClick = { confirmRemovePhotoIndex = index }) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = stringResource(R.string.cd_remove_photo, index + 1),
@@ -580,6 +600,35 @@ fun AddEntryScreen(
         ) {
             DatePicker(state = pickerState)
         }
+    }
+
+    // Confirmations for the two destructive actions of this form
+    // (point 32): dropping everything and removing a chosen photo.
+    if (confirmDiscard) {
+        ConfirmDialog(
+            title = stringResource(R.string.confirm_discard_stop_title),
+            message = stringResource(R.string.confirm_discard_stop_message),
+            confirmLabel = stringResource(R.string.action_discard),
+            onConfirm = {
+                confirmDiscard = false
+                onBack()
+            },
+            onDismiss = { confirmDiscard = false }
+        )
+    }
+
+    if (confirmRemovePhotoIndex >= 0) {
+        ConfirmDialog(
+            title = stringResource(R.string.confirm_remove_photo_title),
+            message = stringResource(R.string.confirm_remove_photo_entry_message),
+            confirmLabel = stringResource(R.string.action_remove),
+            onConfirm = {
+                val index = confirmRemovePhotoIndex
+                photos = photos.filterIndexed { i, _ -> i != index }
+                confirmRemovePhotoIndex = -1
+            },
+            onDismiss = { confirmRemovePhotoIndex = -1 }
+        )
     }
 }
 

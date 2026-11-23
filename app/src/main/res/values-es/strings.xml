@@ -98,6 +98,7 @@
     <string name="trip_detail_title">Viaje</string>
     <string name="trip_detail_view_profile">Ver perfil</string>
     <string name="cd_trip_detail_photo">Foto %1$d de %2$d en %3$s, del viaje %4$s</string>
+    <string name="trip_detail_no_stops">Este viaje aún no tiene paradas.</string>
     <string name="cd_photo_with_caption">%1$s: %2$s</string>
     <string name="photo_position">%1$d / %2$d</string>
     <string name="cd_next_photo">Foto siguiente</string>
@@ -146,6 +147,8 @@
     <string name="edit_trip_places">Lugares</string>
     <string name="edit_trip_add_place">Añadir lugar</string>
     <string name="edit_trip_delete">Eliminar viaje</string>
+    <string name="edit_trip_needs_stop">Un viaje necesita al menos una parada con nombre.</string>
+    <string name="edit_trip_unnamed_removed">Las paradas sin nombre se quitan al guardar.</string>
     <string name="action_save_changes">Guardar cambios</string>
     <string name="field_place">Lugar</string>
     <string name="cd_remove_place">Quitar el lugar %1$d</string>
@@ -166,6 +169,10 @@
     <string name="action_remove">Quitar</string>
     <string name="confirm_remove_photo_title">¿Quitar la foto?</string>
     <string name="confirm_remove_photo_message">La foto se quitará de \"%1$s\".</string>
+    <string name="action_discard">Descartar</string>
+    <string name="confirm_discard_stop_title">¿Descartar esta parada?</string>
+    <string name="confirm_discard_stop_message">Se perderán el nombre, la descripción y las fotos que has elegido.</string>
+    <string name="confirm_remove_photo_entry_message">La foto y su pie de foto se quitarán de esta parada.</string>
     <plurals name="cd_activity_unread">
         <item quantity="one">Actividad, %1$d sin leer</item>
         <item quantity="many">Actividad, %1$d sin leer</item>
