@@ -181,7 +181,7 @@ private data class PickedLocation(
 )
 
 /**
- * Add Trip / Entry menu (PLAN.md 5.4), opened from the "+" button, from
+ * Add Trip / Entry menu (docs/plan.md 5.4), opened from the "+" button, from
  * "Add location to this trip" and after a long press on the map.
  *
  * - Mode: "New trip" (name and pin color) or "Existing trip".

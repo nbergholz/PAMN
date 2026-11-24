@@ -3,7 +3,7 @@
 Guidance for coding agents working on **Tripping**, a native Android travel diary and social app
 (Kotlin, Jetpack Compose, Material 3) built for the PAMN course at ULPGC.
 
-- Product vision, architecture, screen specification and roadmap: [PLAN.md](PLAN.md)
+- Product vision, architecture, screen specification and roadmap: [docs/plan.md](docs/plan.md)
 - Overview, setup, known limitations and Git Flow: [README.md](README.md)
 - Implemented Firestore data model and queries: [docs/data-model.md](docs/data-model.md)
 - Accessibility status per WCAG 2.1 criterion: [docs/wcag-checklist.md](docs/wcag-checklist.md); keep it
@@ -64,23 +64,28 @@ The team uses **Git Flow** (see README). These rules are strict:
 
 ## Current state
 
-PLAN.md describes the app as it is built; open items are at the end of its roadmap (section 7)
-and work outside the current scope is in section 8. Keep it in sync when a feature changes. If PLAN.md and the code disagree, follow the
+docs/plan.md describes the app as it is built; open items are at the end of its roadmap (section 7)
+and work outside the current scope is in section 8. Keep it in sync when a feature changes. If docs/plan.md and the code disagree, follow the
 code:
 
-- Package is `com.ulpgc.tripping`; the current layout is in PLAN.md section 2.2.
+- Package is `com.ulpgc.tripping`; the current layout is in docs/plan.md section 2.2.
 - No Hilt, no Room, no `domain` layer yet. Do not add new libraries or layers without asking.
 - **Firebase is connected** (Spark plan, no Cloud Functions): Auth (`FirebaseAuthRepository`) and
   Firestore (`FirebaseAppDataRepository`). Photos (profile and trips) are compressed
   (`PhotoCompressor`) and stored as **blobs in Firestore**; Cloud Storage is not used. They are the
   default implementations passed to the ViewModels. The stored data
   model is described in [docs/data-model.md](docs/data-model.md) and the code (`AppDataRepository`, `AuthRepository`) is
-  the source of truth. Keep that file (and the short summaries in README.md and PLAN.md section 4) in sync when the stored
+  the source of truth. Keep that file (and the short summaries in README.md and docs/plan.md section 4) in sync when the stored
   model changes.
 - `data/PreviewData.kt` only feeds `@Preview`s; the app itself never reads it.
-- Open points of the backend (see README.md, "Known limitations"): Firestore
-  **security rules are still open**, the composite index `trips (author_id ASC, created_at DESC)`
-  has to exist in the Firebase console, and EXIF rotation is not applied to uploaded photos.
+- Firestore **security rules** cover every collection (`firebase/firestore.rules`, tested with
+  `npm test` in `firebase/` against the local emulator, published by copying them into the Firebase
+  console). They compare documents before and after a write, so repository updates must keep
+  writing **only the changed fields** (`changedFields`); update the rules and their tests whenever a
+  write changes. The e-mail is not stored in `users/{uid}`, only in the `usernames` claim.
+- Open points of the backend (see README.md, "Known limitations"): the composite index
+  `trips (author_id ASC, created_at DESC)` has to exist in the Firebase console, and EXIF rotation is
+  not applied to uploaded photos.
 - **Push notifications are built** (details in [notify-worker/README.md](notify-worker/README.md)):
   FCM plus the Cloudflare Worker in `notify-worker/` (TypeScript, deployed with Wrangler; on Windows
   run its `npm test` from a path with an upper-case drive letter, `C:\...`, or Vitest fails with
@@ -88,9 +93,7 @@ code:
   token, checks the event in Firestore, derives the recipients itself, writes the activity entry and
   dedupes with KV. Keep its README in sync when the Worker API changes. Likes, follow
   requests, new trips and new stops are pushed. The Activity screen (bell on the own profile) and
-  the notification switches in Settings are built. Security rules for the new collections are in
-  `firebase/firestore.rules` (tested with `npm test` in `firebase/` against the local emulator, published by
-  copying them into the Firebase console); the other collections are still open.
+  the notification switches in Settings are built.
   The Worker reads Firestore with field masks only (documents hold photo blobs). The app side lives
   in `data/remote/PushNotifier.kt`, `DeviceTokens.kt`, `ActivityRepository.kt`, the `notifications/`
   package and `ui/screens/ActivityScreen.kt`. The Worker's service account key is a Cloudflare secret and must never

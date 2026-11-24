@@ -23,7 +23,7 @@ fun interface PhotoCompressor {
 }
 
 /**
- * [PhotoCompressor] of PLAN.md section 6: the photo is decoded in two
+ * [PhotoCompressor] of docs/plan.md section 6: the photo is decoded in two
  * passes so a 12 MP picture never needs 48 MB of memory (first the size
  * without the pixels, then the pixels at 1/2^n), downscaled to at most
  * [maxDimension] px on its longest side and re-encoded as JPEG at
@@ -84,10 +84,10 @@ class JpegPhotoCompressor(
         }
 
     private companion object {
-        /** Longest side allowed by the compression plan (PLAN.md). */
+        /** Longest side allowed by the compression plan (docs/plan.md). */
         const val MAX_DIMENSION = 1080
 
-        /** JPEG quality of the compressed copy (PLAN.md). */
+        /** JPEG quality of the compressed copy (docs/plan.md). */
         const val JPEG_QUALITY = 80
     }
 }

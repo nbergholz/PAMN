@@ -36,11 +36,12 @@ entera pasa antes de integrarlo.
 
 ## 2. Tests automatizados
 
-**Total: 152 tests, 0 fallos** (JUnit 4 puro, sin dispositivo; se ejecutan en la JVM).
+**Total: 157 tests, 0 fallos** (JUnit 4 puro, sin dispositivo; se ejecutan en la JVM). Las reglas de
+seguridad de Firestore tienen además su propia suite (sección 2.4).
 
 | Clase de test | Tests | Qué verifica |
 |---|---:|---|
-| `AppViewModelTest` | 93 | Lógica del ViewModel compartido: feed, viajes, paradas, mapa y selección, perfil, búsquedas, seguimientos, likes, fotos, actividad y notificaciones, paginación, deshacer eliminaciones y **todos los caminos de error con su rollback** |
+| `AppViewModelTest` | 94 | Lógica del ViewModel compartido: feed, viajes, paradas, mapa y selección, perfil, búsquedas, seguimientos, likes, fotos, actividad y notificaciones, paginación, deshacer eliminaciones y **todos los caminos de error con su rollback** |
 | `AuthViewModelTest` | 21 | Registro, inicio y cierre de sesión, sesión restaurada, cambio y recuperación de contraseña, validaciones y errores de Firebase Auth (incluida la fuga de errores entre formularios) |
 | `OnboardingTest` | 5 | Tour de bienvenida: pantalla inicial en el primer inicio / tras el tour / con sesión iniciada, seis páginas, permiso de notificaciones pedido solo en la última página |
 | `MapClusterTest` | 4 | Agrupación de pines cercanos: el viaje seleccionado nunca se agrupa, la vista previa de pulsación larga lo agrupa todo |
@@ -49,6 +50,7 @@ entera pasa antes de integrarlo.
 | `RecoverableUsernameTest` | 3 | Recuperación del nombre de usuario (alternativa: el correo) |
 | `TripDatesTest` | 3 | Etiquetas de fecha: día local frente a UTC, hora estable en cualquier dispositivo |
 | `TripDraftSerializationTest` | 3 | Serialización del borrador del editor de viajes (sobrevive a la rotación de pantalla) |
+| `ChangedFieldsTest` | 4 | Las actualizaciones solo escriben los campos que cambian (lo que exigen las reglas de seguridad): sin cambios no se escribe nada, un campo nulo que sigue nulo no se añade |
 
 ### 2.1 Situaciones de error cubiertas
 
@@ -65,6 +67,8 @@ Cada una comprueba el **rollback** (el estado vuelve al original) y el **aviso a
 | Paginación (`loadMoreFeed`) con fallo de red | `feedPageError` activo, sin páginas a medias; el reintento carga la página desde el mismo cursor |
 | Like / seguimiento / ajustes con escritura fallida | Cambio optimista revertido, lote atómico sin cambios, aviso |
 | Cambio de correo | Si Firestore lo rechaza, el correo se **revierte también en Firebase Auth** (los dos sistemas quedan coherentes) |
+| Nombre de usuario ocupado durante el guardado | Otra cuenta reclama el nombre entre la comprobación y la transacción: se muestra "nombre ocupado", el correo vuelve en Firebase Auth y el perfil no cambia |
+| Correo ya usado por otra cuenta | Lo rechaza Firebase Auth; Firestore no se toca |
 | Carga de datos con la red caída | `loadError` en lugar de un cierre de la app; un segundo intento lo limpia |
 | Doble toque en Save | Solo se crea **un** viaje y los seguidores reciben una sola notificación; un viaje distinto guardado mientras tanto sí se crea |
 | Doble toque en "Aceptar" (solicitud de seguimiento) | El seguidor se añade una sola vez (idempotencia) |
@@ -85,6 +89,24 @@ Cada una comprueba el **rollback** (el estado vuelve al original) y el **aviso a
 - Las búsquedas son consultas de prefijo en el servidor (no descargan la colección).
 - Los perfiles privados o bloqueados no filtran viajes ni datos del perfil en los resultados.
 - Las fotos nunca envían URIs locales a Firestore: primero se guardan como *blob*.
+
+### 2.4 Reglas de seguridad de Firestore
+
+**34 tests, 0 fallos** en [`firebase/test/firestore.rules.test.ts`](../firebase/test/firestore.rules.test.ts)
+(Vitest contra el emulador local de Firestore, proyecto `demo-tripping`; se ejecutan con `npm test` en
+`firebase/`). Cada regla tiene al menos un caso permitido y uno rechazado:
+
+- Lectura de perfiles y viajes solo con sesión; los nombres de usuario se leen de uno en uno sin sesión
+  (inicio de sesión por nombre), pero la colección no se puede listar.
+- Registro: el perfil solo se crea junto con su reserva de nombre, sin seguidores y sin correo.
+- Perfil propio y cambio de nombre (con reserva del nuevo nombre y liberación del antiguo); nadie más
+  puede editarlo.
+- Seguir y dejar de seguir un perfil público (los dos documentos en el mismo lote), solicitudes a
+  perfiles privados (enviar, retirar, aceptar, rechazar); nadie puede añadir a otra persona.
+- Viajes: crear (también cuando la foto se guarda antes que el viaje), editar y borrar solo por su
+  autor; cualquiera puede dar y quitar su propio like, nunca el de otro.
+- Limpieza de "Eliminar cuenta": quitar el propio uid de los documentos de otros y borrar los propios.
+- `user_private` y la lista de actividad, como antes.
 
 ---
 
@@ -180,6 +202,21 @@ El estado de los 50 criterios WCAG 2.1 de nivel A y AA, con evidencias y puntos 
 todo el menú de acciones del mapa (A2), porque `adb` no puede hacer los gestos de varios dedos de
 TalkBack.
 
+### 3.2 Reglas de seguridad de Firestore (24/11/2026)
+
+**Método.** Tras limpiar los datos existentes a mano y publicar las reglas en la consola de Firebase,
+se repitieron los flujos en el emulador con las cuentas `test`, `test2` y `Pedro`. Todos funcionan
+salvo el cambio de correo, que falló hasta corregir la configuración de Firebase Auth (error 10).
+
+- **Inicio de sesión** con correo y con nombre de usuario; restablecer la contraseña por nombre.
+- **Ajustes**: cambio de nombre (y nuevo inicio de sesión con el nombre nuevo) y cambio de correo.
+- **Perfiles**: el propio muestra el correo; los de otros usuarios no muestran ninguno.
+- **Perfil público**: seguir y dejar de seguir.
+- **Perfil privado**: enviar, retirar, aceptar y rechazar una solicitud de seguimiento.
+- **Likes**: dar y quitar un like en un viaje de otra persona.
+- **Viajes**: crear con fotos, editar, quitar una foto y borrar.
+- **Notificaciones push**: siguen llegando para likes, solicitudes y viajes nuevos.
+
 ---
 
 ## 4. Errores detectados y correcciones
@@ -194,13 +231,15 @@ TalkBack.
 | 6 | Un doble toque en **Save** podía crear dos viajes duplicados | Test nuevo (`a double tap on Save stores a single trip`) | Guarda en `createTrip` (misma entrada → mismo viaje) + bandera en `AddEntryScreen.save()` |
 | 7 | Tras rechazarse la escritura de una parada, la selección del mapa apuntaba a un pin que ya no existía | Test nuevo (`a stop that could not be saved rolls the trip back and warns`) | El *rollback* de `mutateTrip` vuelve a `TripSelected` del viaje |
 | 8 | La guarda del error 6 descartaba un viaje *distinto* guardado mientras la primera escritura seguía en curso | Revisión de código | La guarda solo coincide con una llamada repetida con la misma entrada; los ids de viaje siguen siendo únicos dentro del mismo milisegundo |
+| 9 | Los *blobs* de fotos eliminadas de un viaje se quedaban en el documento: la limpieza escribía el mapa con `merge`, que fusiona los mapas anidados clave a clave y no borra nada | Revisión de código al escribir las reglas de seguridad | La limpieza sustituye el mapa entero con `update` |
+| 10 | Cambiar el correo en Ajustes siempre fallaba con un error genérico: la protección contra la enumeración de correos de Firebase Auth (activada por defecto en proyectos nuevos) bloquea `updateEmail` | Prueba manual tras publicar las reglas de seguridad | Protección desactivada en la consola (Authentication → Settings → User actions); documentado en [firebase/README.md](../firebase/README.md) |
 
 ---
 
 ## 5. Evidencias
 
 - **CI:** cada ejecución queda registrada en la pestaña *Actions* del repositorio (ejecuciones de
-  las ramas `feature/*` y de los PRs contra `develop`). Última suite en verde: 152 tests, 0 fallos.
+  las ramas `feature/*` y de los PRs contra `develop`). Última suite en verde: 157 tests, 0 fallos.
 - **Informes locales:** `app/build/reports/tests/testDebugUnitTest/index.html`, o bajo
   `%TEMP%/pamn-build/app/` cuando la ruta del proyecto supera los 140 caracteres.
 - **Capturas de pantalla:** `docs/screenshots/` *(pendiente de añadir con las pruebas manuales)*.

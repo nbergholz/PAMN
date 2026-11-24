@@ -5,7 +5,8 @@ This document compares Tripping with the good-practice articles of the course wi
 only partly done and what is missing. Items that do not apply to this app are listed at the end with
 the reason.
 
-State of the code: `develop` at commit `9a367db` (November 2026).
+State of the code: `develop` at commit `9a367db` (November 2026), updated after the security rules
+(`feature/security-rules`).
 
 Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
@@ -13,8 +14,8 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
 | Status | Count | Main points |
 |---|---|---|
-| ✅ Implemented | 12 topics | MVVM with one-way data flow, coroutines, design patterns, Compose, Material 3, WCAG work, Firestore with offline cache, CI with unit tests |
-| ⚠️ Partly done | 10 items | Security rules, TalkBack pass, performance profiling, lifecycle-aware collection, ViewModel size, adaptive layouts, UI tests |
+| ✅ Implemented | 15 topics | MVVM with one-way data flow, coroutines, design patterns, Compose, Material 3, WCAG work, Firestore with offline cache and security rules, CI with unit tests |
+| ⚠️ Partly done | 9 items | TalkBack pass, performance profiling, lifecycle-aware collection, ViewModel size, adaptive layouts, UI tests |
 | ❌ Missing | 6 items | Crash reporting and logging, static analysis in CI, release signing and distribution, WorkManager retry, privacy policy, release strategies |
 
 ## ✅ Implemented
@@ -32,40 +33,37 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 | Regulations (WCAG 2.1 AA, EU Directive 2016/2102, RD 1112/2018) | Criteria tracked in [wcag-checklist.md](wcag-checklist.md): contrast checked, touch targets of at least 48 dp, `contentDescription` on meaningful icons, 200 % font size tested, UI in English and Spanish. |
 | Databases | Firestore with its built-in offline cache (offline writes sync later), transactions, pagination, documented model and index ([data-model.md](data-model.md)). Small settings in local key-value storage. |
 | Sensors and data integration | GPS location with a permission rationale, the system photo picker, external data sources (Photon, Nominatim, OpenFreeMap) behind interfaces, OSM user agent sent on every request. |
-| Lifecycle and DevOps; GitHub Actions | Git Flow, Conventional Commits, pull request template, GitHub Actions running the JVM unit tests (152 tests) on every push and pull request. The Worker and the security rules have their own test suites. |
+| Lifecycle and DevOps; GitHub Actions | Git Flow, Conventional Commits, pull request template, GitHub Actions running the JVM unit tests (157 tests) on every push and pull request. The Worker and the security rules have their own test suites. |
 | App deployment (partial basis) | Release build type with R8 optimization enabled; language split disabled so the in-app language switch works from an app bundle. |
+| Databases; regulations (data protection) | Firestore security rules for every collection, tested against the emulator (34 tests): users edit only their own documents and can only add or remove their own uid on other people's (likes, follows, follow requests). Updates write only the changed fields. The e-mail is no longer stored in the public profile. See [firebase/README.md](../firebase/README.md). |
 | Errors and logging (user side) | Errors are shown as short messages with a Retry action; offline saves are kept and synced later; account deletion is available. |
 
 ## ⚠️ Partly done
 
-1. **Firestore security rules** (databases, regulations). `user_private` and the notifications have
-   tested rules, but `users`, `trips` and `usernames` still use the time-limited test-mode rule.
-   Until those rules are written, any client with the public Firebase configuration can read and
-   write these collections. This is the most important open item.
-2. **Accessibility audit** (accessibility, regulations). The emulator audit is done, but the full
+1. **Accessibility audit** (accessibility, regulations). The emulator audit is done, but the full
    pass with TalkBack is still open, and two criteria are partial: 1.3.2 Meaningful Sequence and
    2.4.2 Page Titled (screen changes are not announced).
-3. **Performance profiling** (interface design, coroutines). Memory and frame rate on an emulated
-   low-end device (phase 6 of the roadmap in [PLAN.md](../PLAN.md)) have not been measured.
-4. **Lifecycle-aware state collection** (callbacks, coroutines). [`PamnApp.kt`](../app/src/main/java/com/ulpgc/tripping/PamnApp.kt)
+2. **Performance profiling** (interface design, coroutines). Memory and frame rate on an emulated
+   low-end device (phase 6 of the roadmap in [plan.md](plan.md)) have not been measured.
+3. **Lifecycle-aware state collection** (callbacks, coroutines). [`PamnApp.kt`](../app/src/main/java/com/ulpgc/tripping/PamnApp.kt)
    collects the UI state with `collectAsState()`. `collectAsStateWithLifecycle()` would stop
    collecting while the app is in the background. It needs the `lifecycle-runtime-compose`
    dependency.
-5. **Single responsibility** (design principles). [`AppViewModel.kt`](../app/src/main/java/com/ulpgc/tripping/ui/viewmodel/AppViewModel.kt)
+4. **Single responsibility** (design principles). [`AppViewModel.kt`](../app/src/main/java/com/ulpgc/tripping/ui/viewmodel/AppViewModel.kt)
    has about 1,900 lines and covers map, feed, profile, settings and activity. Splitting it per
    feature would follow the principle better and make the code easier to explain and test.
-6. **Key-value storage** (databases). `LanguageStore` and `OnboardingStore` use `SharedPreferences`;
+5. **Key-value storage** (databases). `LanguageStore` and `OnboardingStore` use `SharedPreferences`;
    the wiki recommends moving progressively to DataStore. Low priority, since only two small values
    are stored.
-7. **Adaptive layouts** (interface design). There is no `WindowSizeClass` handling, so tablets,
+6. **Adaptive layouts** (interface design). There is no `WindowSizeClass` handling, so tablets,
    landscape and foldables show the phone layout stretched.
-8. **UI and instrumented tests** (lifecycle and DevOps). Unit tests are extensive, but the only
+7. **UI and instrumented tests** (lifecycle and DevOps). Unit tests are extensive, but the only
    instrumented test is the template `ExampleInstrumentedTest`. There are no Compose UI or Espresso
    tests of the main flows.
-9. **Functional animations** (technical interfaces, interface design). Only the onboarding is
+8. **Functional animations** (technical interfaces, interface design). Only the onboarding is
    animated. `AnimatedVisibility` or `animate*AsState` could make state changes (loading, likes,
    expanding content) easier to follow.
-10. **Dependency versions** (errors and logging, maintenance). Some libraries are old
+9. **Dependency versions** (errors and logging, maintenance). Some libraries are old
     (`core-ktx` 1.10.1, `lifecycle` 2.6.1, `activity-compose` 1.8.0) and should be updated.
 
 ## ❌ Missing
@@ -102,12 +100,11 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
 ## Suggested order
 
-1. Write the security rules for `users`, `trips` and `usernames`.
-2. Add `lintDebug` to CI and switch to `collectAsStateWithLifecycle()` (both small).
-3. Decide on Crashlytics and ktlint (both are new dependencies).
-4. Do the TalkBack pass and the performance profiling, and record the results in
+1. Add `lintDebug` to CI and switch to `collectAsStateWithLifecycle()` (both small).
+2. Decide on Crashlytics and ktlint (both are new dependencies).
+3. Do the TalkBack pass and the performance profiling, and record the results in
    [pruebas.md](pruebas.md).
-5. Add a privacy policy and a signed release build.
+4. Add a privacy policy and a signed release build.
 
 ## Notes on the wiki material
 

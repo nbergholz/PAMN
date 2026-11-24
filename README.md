@@ -93,8 +93,8 @@ Cloud Storage):
 
 | Collection | Content |
 |------------|---------|
-| `users/{uid}` | Profile: `username`, `realname`, `email`, `is_private`, photo (`avatar_photo`), relations as id lists (`follower_ids`, `following_ids`, `pending_requests`) |
-| `usernames/{username}` | Atomic claim of the username, written in the same transaction that creates the profile |
+| `users/{uid}` | Profile: `username`, `realname`, `is_private`, photo (`avatar_photo`), relations as id lists (`follower_ids`, `following_ids`, `pending_requests`) |
+| `usernames/{username}` | Atomic claim of the username with the account's e-mail (login by username), written in the same transaction that creates or renames the profile |
 | `trips/{tripId}` | Trip: `name`, `author_id`, `pin_color`, `created_at`, `liked_by` and an **ordered `places` array** with the stops (name, date, description, coordinates, place kind and photos), plus `photo_blobs` |
 | `user_private/{uid}` | Private data: FCM tokens of the devices and notification preferences |
 | `users/{uid}/notifications/{id}` | Entries of the activity list; only the Worker writes them |
@@ -106,6 +106,10 @@ Cloud Storage):
 * The app **never downloads whole collections**: every read is a filtered, ordered and limited query
   (pages of 20, `startAfter`). The feed queries `trips where author_id in [me, …following]` in chunks
   of 30 ids, Firestore's limit for `in`.
+* **Security rules** ([`firebase/firestore.rules`](firebase/firestore.rules), tested against the local
+  emulator): every user edits only their own documents; on other people's documents they can only add
+  or remove their own uid (like, follow, follow request). Updates therefore write only the fields that
+  changed.
 * The feed and profiles need the **composite index** `trips (author_id ASC, created_at DESC)`, which
   exists in the Firebase console.
 
@@ -175,9 +179,6 @@ push to the Git Flow branches and on every pull request into `develop` or `main`
 
 ## ⚠️ Known limitations
 
-* **Security rules**: `user_private` and the notifications are protected
-  ([`firebase/firestore.rules`](firebase/firestore.rules)), but `users`, `trips` and `usernames` still
-  use the temporary test-mode rule, which expires. Writing their rules is the main open task.
 * Searches are **case-sensitive prefix** searches ("nic" finds "nicolas", "NIC" does not).
 * The map loads the user's **100 most recent trips**.
 * Photos share Firestore's **1 MiB per document** limit, so a trip with a very large number of photos
@@ -190,7 +191,7 @@ push to the Git Flow branches and on every pull request into `develop` or `main`
 
 ## 📚 Further documentation
 
-* [PLAN.md](PLAN.md): product vision, architecture, design system, screen specification and roadmap.
+* [docs/plan.md](docs/plan.md): product vision, architecture, design system, screen specification and roadmap.
 * [docs/data-model.md](docs/data-model.md): every stored field, the queries with their page sizes,
   transactions and live sync, how photos are stored.
 * [docs/wcag-checklist.md](docs/wcag-checklist.md): status of all 50 WCAG 2.1 A/AA criteria, with
@@ -200,8 +201,8 @@ push to the Git Flow branches and on every pull request into `develop` or `main`
 * [docs/memoria.md](docs/memoria.md) (Spanish): draft of the course report.
 * [notify-worker/README.md](notify-worker/README.md): the push Worker's API, checks, duplicate
   protection, free-plan limits and deployment.
-* [firebase/README.md](firebase/README.md): the Firestore security rules, their tests and the open
-  rules task.
+* [firebase/README.md](firebase/README.md): the Firestore security rules, what each one allows, their
+  tests and how to publish them.
 * [AGENTS.md](AGENTS.md): code conventions, commands and repository rules.
 
 ## 🌿 Workflow: Git Flow

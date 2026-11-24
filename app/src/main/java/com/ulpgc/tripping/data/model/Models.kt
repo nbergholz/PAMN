@@ -117,7 +117,7 @@ val TripPlace.hasLocation: Boolean
     get() = latitude != null && longitude != null
 
 /**
- * What is selected on the map (PLAN.md 5.3):
+ * What is selected on the map (docs/plan.md 5.3):
  * - [None]: no pin selected, every pin at its normal size.
  * - [TripSelected]: the first tap on a pin highlights all pins of its trip
  *   and opens the trip overview sheet.

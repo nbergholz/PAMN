@@ -87,6 +87,11 @@ Implementación: `ui/viewmodel/` (lógica de negocio, probada en la JVM con *fak
 - Fotos: las fotos del borrador (URIs locales) se convierten en blobs antes de guardar; nunca se
   guarda una URI local.
 - Paginación: consultas con `limit` + cursor; el feed nunca descarga colecciones enteras.
+- Reglas de seguridad de Firestore para todas las colecciones ([firebase/README.md](../firebase/README.md)):
+  cada usuario solo edita sus propios documentos, y en los de otros solo puede añadir o quitar su
+  propio uid (likes, seguimientos, solicitudes). Por eso las actualizaciones solo escriben los campos
+  que cambian. El correo ya no está en el perfil público: la reserva del nombre de usuario lo guarda
+  para el inicio de sesión por nombre. Las reglas se prueban con el emulador de Firestore (34 tests).
 
 ## Apartado 6 — Desarrollo e implementación
 
@@ -101,11 +106,13 @@ Implementación: `ui/viewmodel/` (lógica de negocio, probada en la JVM con *fak
 
 ## Apartado 7 — Pruebas y validación
 
-Detalle en [pruebas.md](pruebas.md): tests automatizados (152, 0 fallos, con CI), casos manuales con
+Detalle en [pruebas.md](pruebas.md): tests automatizados (157, 0 fallos, con CI, y 34 tests de las reglas de seguridad), casos manuales con
 condición / acción / resultado esperado y obtenido, errores detectados y correcciones, dispositivos
 y evidencias. Esta ronda se completó la ejecución manual en el emulador (`Medium_Phone_API_37.0`,
 cuenta `test`): descarte del borrador, quitar foto, validación del editor y cambio a idioma español;
-los resultados están en la sección 3 de pruebas.md.
+los resultados están en la sección 3 de pruebas.md. Tras publicar las reglas de seguridad se
+repitieron todos los flujos (inicio de sesión por nombre, cambios de perfil, seguimientos, likes,
+viajes, notificaciones) con las tres cuentas de prueba (sección 3.2 de pruebas.md).
 La auditoría de accesibilidad (WCAG 2.1 AA, sección 3.1 de pruebas.md) revisó todas las pantallas
 en el emulador, también con la fuente al 200 %, y corrigió diez problemas: el contraste de los
 bordes de los campos, los pines del mapa inaccesibles para TalkBack, áreas táctiles, etiquetas,
@@ -158,6 +165,6 @@ información real del proyecto.
 
 - Enunciado oficial del Trabajo Final PAMN.
 - Documentación oficial: Android Developers, Firebase (Auth/Firestore), MapLibre, Photon, Nominatim.
-- Documentos internos del repositorio: [PLAN.md](../PLAN.md), [README.md](../README.md),
+- Documentos internos del repositorio: [plan.md](plan.md), [README.md](../README.md),
   [AGENTS.md](../AGENTS.md), [data-model.md](data-model.md),
   [notify-worker/README.md](../notify-worker/README.md), [pruebas.md](pruebas.md).

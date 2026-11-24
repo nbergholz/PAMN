@@ -96,7 +96,7 @@ Derived from the brand logo. Orange is the main brand color, split into two tone
 
 ## 4. Data Model (Cloud Firestore)
 
-The full field list, the queries and their reasons are in [docs/data-model.md](docs/data-model.md). In short:
+The full field list, the queries and their reasons are in [docs/data-model.md](data-model.md). In short:
 
 | Collection | Content |
 |------------|---------|
@@ -183,10 +183,10 @@ Visible on the three main screens. Always shows **icon** and **label**; the sele
     *   **Private Profile:** one switch for the whole account. *Public:* anyone can see trips and follow immediately. *Private:* only followers see trips, stats and follower lists, and new followers must send a request. Switching back to public accepts every pending request.
     *   **Notifications:** one switch per type ("New trips from people you follow", "Follow requests", "Likes"), stored in `user_private/{uid}.notification_prefs`; a missing switch counts as on. While the phone does not allow Tripping's notifications, a notice above the switches says so and offers "Turn on" (section 5.7).
     *   **Language:** "English (EN-us)" (default) or "Español (ES-es)", each named in its own language. The app starts in English, also on a Spanish phone, until Spanish is chosen. Android 13+ stores the choice as the system's per-app language (`LocaleManager`, listed under the system's app settings via `res/xml/locales_config.xml`); Android 12 and older keep it in SharedPreferences. `withAppLanguage()` in `attachBaseContext` applies it, or English when nothing is chosen (`data/local/LanguageStore.kt`).
-    *   **Account:** "Show app tour", "Log out" and "Delete account". Deleting asks for the password in a dialog, then removes the user's trips, likes, follows, follow requests, activity list, private data, username and profile, and finally the Firebase Auth account ([docs/data-model.md](docs/data-model.md), "Deleting an account").
+    *   **Account:** "Show app tour", "Log out" and "Delete account". Deleting asks for the password in a dialog, then removes the user's trips, likes, follows, follow requests, activity list, private data, username and profile, and finally the Firebase Auth account ([docs/data-model.md](data-model.md), "Deleting an account").
 
 ### 5.7. Notifications (Push & In-App Activity)
-Real-time push through **Firebase Cloud Messaging** and a free **Cloudflare Worker** (`notify-worker/`). Sending an FCM message needs the project's service account key, which must never ship in the APK, and Cloud Functions need the paid Blaze plan; the Worker holds the key as a secret instead. Details of the Worker (API, checks, duplicate protection, limits) are in [notify-worker/README.md](notify-worker/README.md).
+Real-time push through **Firebase Cloud Messaging** and a free **Cloudflare Worker** (`notify-worker/`). Sending an FCM message needs the project's service account key, which must never ship in the APK, and Cloud Functions need the paid Blaze plan; the Worker holds the key as a secret instead. Details of the Worker (API, checks, duplicate protection, limits) are in [notify-worker/README.md](../notify-worker/README.md).
 
 **Triggers** (never for the user's own actions):
 | Type | Event | Recipient |
@@ -237,7 +237,7 @@ Real-time push through **Firebase Cloud Messaging** and a free **Cloudflare Work
 *   [x] **Phase 5: Social Feed** – user and trip search; messenger-style feed with likes; Firestore queries respecting private profiles; pagination.
 *   [x] **Phase 5b: Notifications** – FCM and Cloudflare Worker; Activity screen with bell and unread badge; deep links; channels, permission and lock screen visibility; switches in Settings; security rules for `user_private` and `notifications`.
 *   [ ] **Phase 6: Accessibility Audit & Performance Profiling**
-    *   [x] Accessibility audit of all screens in the emulator: touch targets, labels, contrast, 200 % font size; ten problems fixed (see [docs/pruebas.md](docs/pruebas.md), section 3.1).
+    *   [x] Accessibility audit of all screens in the emulator: touch targets, labels, contrast, 200 % font size; ten problems fixed (see [docs/pruebas.md](pruebas.md), section 3.1).
     *   [ ] Full pass with TalkBack turned on, including the map's trip actions.
     *   [ ] Profile memory and frame rates on an emulated low-end device (e.g. 2 GB RAM).
 
@@ -245,4 +245,4 @@ Real-time push through **Firebase Cloud Messaging** and a free **Cloudflare Work
 
 ## 8. Future Work (outside the current scope)
 
-*   **Security rules for `users`, `trips` and `usernames`:** these collections still use Firestore's time-limited test-mode rule; only `user_private` and `users/{uid}/notifications` have real rules. The new rules must let users change only their own uid in other people's `follower_ids`, `following_ids`, `pending_requests` and `liked_by` (also needed by "Delete account"), and must be in place before the test-mode rule expires (see [firebase/README.md](firebase/README.md)).
+*   **Security rules for `users`, `trips` and `usernames`:** these collections still use Firestore's time-limited test-mode rule; only `user_private` and `users/{uid}/notifications` have real rules. The new rules must let users change only their own uid in other people's `follower_ids`, `following_ids`, `pending_requests` and `liked_by` (also needed by "Delete account"), and must be in place before the test-mode rule expires (see [firebase/README.md](../firebase/README.md)).

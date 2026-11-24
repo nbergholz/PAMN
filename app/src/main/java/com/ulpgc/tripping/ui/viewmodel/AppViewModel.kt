@@ -31,6 +31,7 @@ import com.ulpgc.tripping.data.remote.PlaceSearch
 import com.ulpgc.tripping.data.remote.PhotonPlaceSearch
 import com.ulpgc.tripping.data.remote.PushEvent
 import com.ulpgc.tripping.data.remote.PushNotifier
+import com.ulpgc.tripping.data.remote.UsernameTakenException
 import com.ulpgc.tripping.data.remote.WorkerPushNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -331,7 +332,7 @@ class AppViewModel(
     // --- Map screen ---
 
     /**
-     * Tap on a pin of the map (PLAN.md 5.3). The first tap highlights the
+     * Tap on a pin of the map (docs/plan.md 5.3). The first tap highlights the
      * whole trip; once that trip is highlighted, tapping one of its pins
      * opens the detail of that stop. Pins of another trip start over.
      */
@@ -574,14 +575,17 @@ class AppViewModel(
     // --- Settings screen ---
 
     /**
-     * Saves the edited content of the profile form from Settings: username
-     * and e-mail in Firestore, and the e-mail also in Firebase Auth (the
-     * place login and the password reset e-mail really read from).
+     * Saves the edited content of the profile form from Settings: the
+     * e-mail in Firebase Auth (the place login and the password reset
+     * e-mail really read from), then username and e-mail in Firestore
+     * ([AppDataRepository.updateAccount]: the username claim, which also
+     * carries the e-mail for the login by username).
      *
-     * Uniqueness is checked with **server-side queries**
-     * ([AppDataRepository.usernameTaken], [AppDataRepository.emailTaken]),
-     * not against the cache: a taken name of an account that was never
-     * loaded here must be rejected too (point 17). Like the rest of the
+     * The username is checked against the server
+     * ([AppDataRepository.usernameTaken]), not against the cache: a taken
+     * name of an account that was never loaded here must be rejected too
+     * (point 17); the transaction of the save has the final word. A taken
+     * e-mail is refused by Firebase Auth itself. Like the rest of the
      * ViewModel, this one waits before touching the state: Settings must
      * only say "Profile updated" when the data really reached the
      * database, and show [ProfileEditError.SAVE_FAILED] otherwise. When
@@ -608,9 +612,6 @@ class AppViewModel(
             if (!name.equals(me.username) && repository.usernameTaken(name, meId)) {
                 return ProfileEditError.USERNAME_TAKEN
             }
-            if (!mail.equals(me.email) && repository.emailTaken(mail, meId)) {
-                return ProfileEditError.EMAIL_TAKEN
-            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -631,14 +632,25 @@ class AppViewModel(
             // move to the new address together.
             authRepository.updateEmail(mail, currentPassword)?.let { return it }
         }
-        if (!updateUserNow(meId) { it.copy(username = name, email = mail) }) {
-            // The profile write failed after Auth already changed: put the
+        val saveError = try {
+            repository.updateAccount(meId, name, mail)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: UsernameTakenException) {
+            // Somebody claimed the name between the check and the save.
+            ProfileEditError.USERNAME_TAKEN
+        } catch (e: Exception) {
+            ProfileEditError.SAVE_FAILED
+        }
+        if (saveError != null) {
+            // The Firestore write failed after Auth already changed: put the
             // e-mail back so both stay in sync (best effort, like the
             // registration rollback in FirebaseAuthRepository).
             if (emailChanged) {
                 runCatching { authRepository.updateEmail(previousEmail, currentPassword) }
             }
-            return ProfileEditError.SAVE_FAILED
+            return saveError
         }
         _uiState.update { s -> s.replaceUser(me.copy(username = name, email = mail)) }
         return null
@@ -1769,16 +1781,6 @@ class AppViewModel(
                 }
             }
         }
-    }
-
-    /** Writes one user change right now and reports whether Firestore took it. */
-    private suspend fun updateUserNow(id: String, transform: (User) -> User): Boolean = try {
-        repository.updateUser(id, transform)
-        true
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        false
     }
 
     /**
