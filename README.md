@@ -168,14 +168,16 @@ Source of truth: [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 |-------|-------------------------------------|
 | Unit tests (JVM, no device) | `./gradlew testDebugUnitTest` |
 | Debug APK | `./gradlew assembleDebug` |
+| Android Lint | `./gradlew lintDebug` |
 | Full build with lint and tests | `./gradlew build` |
 | Worker tests | `npm test` inside `notify-worker/` |
 | Firestore rules tests (local emulator, needs Java) | `npm test` inside `firebase/` |
 
 The unit tests (JUnit 4, more than 100) cover the ViewModel logic with fakes, the Photon parser, pin
 clustering, activity grouping and the welcome tour. GitHub Actions
-([`.github/workflows/android-tests.yml`](.github/workflows/android-tests.yml)) runs them on every
-push to the Git Flow branches and on every pull request into `develop` or `main`.
+([`.github/workflows/android-tests.yml`](.github/workflows/android-tests.yml)) runs them and Android
+Lint on every push to the Git Flow branches and on every pull request into `develop` or `main`. Lint
+fails the run on errors; warnings are listed in its report.
 
 ## ⚠️ Known limitations
 

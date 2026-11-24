@@ -15,8 +15,8 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 | Status | Count | Main points |
 |---|---|---|
 | ✅ Implemented | 15 topics | MVVM with one-way data flow, coroutines, design patterns, Compose, Material 3, WCAG work, Firestore with offline cache and security rules, CI with unit tests |
-| ⚠️ Partly done | 9 items | TalkBack pass, performance profiling, lifecycle-aware collection, ViewModel size, adaptive layouts, UI tests |
-| ❌ Missing | 6 items | Crash reporting and logging, static analysis in CI, release signing and distribution, WorkManager retry, privacy policy, release strategies |
+| ⚠️ Partly done | 10 items | TalkBack pass, performance profiling, lifecycle-aware collection, ViewModel size, adaptive layouts, UI tests, static analysis (lint only) |
+| ❌ Missing | 5 items | Crash reporting and logging, release signing and distribution, WorkManager retry, privacy policy, release strategies |
 
 ## ✅ Implemented
 
@@ -33,7 +33,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 | Regulations (WCAG 2.1 AA, EU Directive 2016/2102, RD 1112/2018) | Criteria tracked in [wcag-checklist.md](wcag-checklist.md): contrast checked, touch targets of at least 48 dp, `contentDescription` on meaningful icons, 200 % font size tested, UI in English and Spanish. |
 | Databases | Firestore with its built-in offline cache (offline writes sync later), transactions, pagination, documented model and index ([data-model.md](data-model.md)). Small settings in local key-value storage. |
 | Sensors and data integration | GPS location with a permission rationale, the system photo picker, external data sources (Photon, Nominatim, OpenFreeMap) behind interfaces, OSM user agent sent on every request. |
-| Lifecycle and DevOps; GitHub Actions | Git Flow, Conventional Commits, pull request template, GitHub Actions running the JVM unit tests (157 tests) on every push and pull request. The Worker and the security rules have their own test suites. |
+| Lifecycle and DevOps; GitHub Actions | Git Flow, Conventional Commits, pull request template, GitHub Actions running the JVM unit tests (157 tests) and Android Lint on every push and pull request. The Worker and the security rules have their own test suites. |
 | App deployment (partial basis) | Release build type with R8 optimization enabled; language split disabled so the in-app language switch works from an app bundle. |
 | Databases; regulations (data protection) | Firestore security rules for every collection, tested against the emulator (34 tests): users edit only their own documents and can only add or remove their own uid on other people's (likes, follows, follow requests). Updates write only the changed fields. The e-mail is no longer stored in the public profile. See [firebase/README.md](../firebase/README.md). |
 | Errors and logging (user side) | Errors are shown as short messages with a Retry action; offline saves are kept and synced later; account deletion is available. |
@@ -66,26 +66,27 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 9. **Dependency versions** (errors and logging, maintenance). Some libraries are old
     (`core-ktx` 1.10.1, `lifecycle` 2.6.1, `activity-compose` 1.8.0) and should be updated.
 
+10. **Static analysis in CI** (quality example: ktlint, CI and Gradle). CI runs Android Lint
+    (`lintDebug`) after the unit tests and fails on errors; the first run found 0 errors and 38
+    warnings. ktlint and detekt are not used; ktlint needs a new Gradle plugin.
+
 ## ❌ Missing
 
 1. **Crash reporting and logging** (errors and logging). There is no crash reporter (Firebase
    Crashlytics, Sentry), no logging library (Timber) and no global uncaught-exception handler.
    Errors that happen on users' phones cannot be seen. Crashlytics fits best because Firebase is
    already used; adding it is a new dependency and needs the team's agreement.
-2. **Static analysis in CI** (quality example: ktlint, CI and Gradle). CI only runs
-   `testDebugUnitTest`. It runs neither ktlint nor detekt, nor Android Lint. Adding
-   `./gradlew lintDebug` to the workflow is a one-line change; ktlint needs a new Gradle plugin.
-3. **Release signing and distribution** (app deployment). There is no release signing
+2. **Release signing and distribution** (app deployment). There is no release signing
    configuration or keystore process, `versionCode` is still 1, there is no app bundle (AAB) build
    step and no test channel (Firebase App Distribution or a Play internal testing track). For the
    course, a signed release build and a documented versioning scheme would be enough.
-4. **Background retry with WorkManager** (base architecture, callbacks). As noted in the README,
+3. **Background retry with WorkManager** (base architecture, callbacks). As noted in the README,
    when a trip or stop is saved offline no push notification is ever sent. A WorkManager job that
    reports the event once the network is back would close this gap.
-5. **Privacy policy and data transparency** (regulations, sensors and data integration). The app
+4. **Privacy policy and data transparency** (regulations, sensors and data integration). The app
    stores location, photos and social data, but there is no privacy policy and no explanation of
    what is stored and why. GDPR and Google Play's Data safety form require this before publishing.
-6. **Release strategies and analytics** (app deployment). No feature flags, staged rollouts or
+5. **Release strategies and analytics** (app deployment). No feature flags, staged rollouts or
    usage analytics. Reasonable to leave out of a course project, but worth naming as future work.
 
 ## Not applicable
@@ -100,7 +101,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
 ## Suggested order
 
-1. Add `lintDebug` to CI and switch to `collectAsStateWithLifecycle()` (both small).
+1. Switch to `collectAsStateWithLifecycle()` (small; `lintDebug` is already in CI).
 2. Decide on Crashlytics and ktlint (both are new dependencies).
 3. Do the TalkBack pass and the performance profiling, and record the results in
    [pruebas.md](pruebas.md).

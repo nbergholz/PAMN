@@ -42,3 +42,7 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
+
+      # Android Lint: fails on errors only; warnings are listed in the report.
+      - name: Run Android Lint
+        run: ./gradlew lintDebug
