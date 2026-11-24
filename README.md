@@ -13,8 +13,8 @@ chat-style feed, and friends get push notifications when you post something.
 
 ## 👥 Authors
 
-* **Daniela Melián** ([@daniela280704](https://github.com/daniela280704))
-* **Niklas Bergholz** ([@nbergholz](https://github.com/nbergholz))
+* **Daniela Melián Salem** ([@daniela280704](https://github.com/daniela280704))
+* **Niklas Bergholz Cabrera** ([@nbergholz](https://github.com/nbergholz))
 
 ## ✨ Features
 
