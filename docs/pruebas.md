@@ -33,7 +33,9 @@ En GitHub Actions el workflow se ejecuta en cada *push* a `feature/**`, `release
 `develop` y `main`, y en cada PR contra `develop` o `main`, de modo que cada PR muestra si la suite
 entera pasa antes de integrarlo. Después de los tests ejecuta **Android Lint** (`lintDebug`), que hace
 fallar el CI si encuentra errores; los avisos quedan en su informe (`app/build/reports/lint-results-debug.html`).
-La primera ejecución local (24/11/2026) dio 0 errores y 38 avisos.
+La primera ejecución local (24/11/2026) dio 0 errores y 38 avisos; tras limpiar recursos sin usar y
+pequeños avisos de código quedan 22 (versiones nuevas de dependencias, el icono del lanzador y tres
+cambios de tamaño de ventana pendientes de revisar en el emulador).
 
 ---
 

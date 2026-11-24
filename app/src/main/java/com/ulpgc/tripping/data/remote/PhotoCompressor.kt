@@ -2,7 +2,8 @@ package com.ulpgc.tripping.data.remote
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,7 +42,7 @@ class JpegPhotoCompressor(
     override suspend fun compress(localUri: String): ByteArray =
         withContext(Dispatchers.IO) {
             val resolver = FirebaseApp.getInstance().applicationContext.contentResolver
-            val uri = Uri.parse(localUri)
+            val uri = localUri.toUri()
 
             // First pass: the size, without decoding the pixels. The bounds
             // decode always returns null (inJustDecodeBounds), so only the
@@ -64,11 +65,9 @@ class JpegPhotoCompressor(
             // Exact downscale to the limit, then JPEG at the quality.
             val scale = maxDimension.toFloat() / maxOf(bitmap.width, bitmap.height)
             val scaled = if (scale < 1f) {
-                Bitmap.createScaledBitmap(
-                    bitmap,
+                bitmap.scale(
                     (bitmap.width * scale).roundToInt(),
-                    (bitmap.height * scale).roundToInt(),
-                    true
+                    (bitmap.height * scale).roundToInt()
                 )
             } else {
                 bitmap

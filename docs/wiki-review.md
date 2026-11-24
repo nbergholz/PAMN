@@ -68,7 +68,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
 10. **Static analysis in CI** (quality example: ktlint, CI and Gradle). CI runs Android Lint
     (`lintDebug`) after the unit tests and fails on errors; the first run found 0 errors and 38
-    warnings. ktlint and detekt are not used; ktlint needs a new Gradle plugin.
+    warnings, 22 after a first clean-up (mostly dependency updates). ktlint and detekt are not used; ktlint needs a new Gradle plugin.
 
 ## ❌ Missing
 

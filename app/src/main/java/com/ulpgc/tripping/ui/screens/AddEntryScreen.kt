@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.toColorInt
 import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.GeoBounds
@@ -728,7 +729,7 @@ private fun TripSelector(
 
 @Composable
 private fun TripColorDot(trip: Trip) {
-    val color = runCatching { Color(android.graphics.Color.parseColor(trip.pinColorHex)) }
+    val color = runCatching { Color(trip.pinColorHex.toColorInt()) }
         .getOrDefault(PinPalette.first())
     Box(
         modifier = Modifier

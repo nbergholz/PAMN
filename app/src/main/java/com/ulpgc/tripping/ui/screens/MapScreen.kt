@@ -57,6 +57,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -86,6 +87,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.toColorInt
 import androidx.core.view.ViewCompat
 import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
@@ -399,7 +402,7 @@ private fun TripMap(
     val currentOnMapLongPress by rememberUpdatedState(onMapLongPress)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var isCameraPlaced by remember { mutableStateOf(false) }
-    var zoom by remember { mutableStateOf(0.0) }
+    var zoom by remember { mutableDoubleStateOf(0.0) }
     // Pins are drawn small, but a tap this close still hits them, so the
     // touch target stays 48dp wide (WCAG).
     val hitRadius = with(density) { PIN_HIT_RADIUS.toPx() }
@@ -916,7 +919,7 @@ internal fun MapLibreMap.showAllPins(trips: List<Trip>, edge: Int) {
 private enum class PinStyle { Normal, Highlighted, Focused }
 
 private fun parsePinColor(hex: String): Int =
-    runCatching { android.graphics.Color.parseColor(hex) }.getOrDefault(Orange.toArgb())
+    runCatching { hex.toColorInt() }.getOrDefault(Orange.toArgb())
 
 /**
  * Draws a pin: 26dp normally, 34dp with a halo when selected (the layer
@@ -950,7 +953,7 @@ private fun createPinBitmap(resources: Resources, color: Int, style: PinStyle, i
         op(head, tail, Path.Op.UNION)
     }
 
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(width, height)
     // MapLibre sizes style images by the bitmap density.
     bitmap.density = resources.displayMetrics.densityDpi
     val canvas = Canvas(bitmap)
