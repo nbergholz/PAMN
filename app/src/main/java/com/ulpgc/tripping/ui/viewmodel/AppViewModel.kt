@@ -332,7 +332,7 @@ class AppViewModel(
     // --- Map screen ---
 
     /**
-     * Tap on a pin of the map (PLAN.md 5.3). The first tap highlights the
+     * Tap on a pin of the map (docs/plan.md 5.3). The first tap highlights the
      * whole trip; once that trip is highlighted, tapping one of its pins
      * opens the detail of that stop. Pins of another trip start over.
      */

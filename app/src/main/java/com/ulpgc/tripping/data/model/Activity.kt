@@ -27,7 +27,7 @@ data class NotificationPrefs(
 
 /**
  * Entries shown as one row of the activity list: likes on the same trip,
- * and stops added to the same trip, are grouped (PLAN.md 5.7).
+ * and stops added to the same trip, are grouped (docs/plan.md 5.7).
  */
 data class ActivityGroup(
     /** The newest entry; type, trip and time of the row come from it. */

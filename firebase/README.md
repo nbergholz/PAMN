@@ -23,6 +23,12 @@ Several rules compare a document before and after the write
 There is no recursive catch-all such as `match /{document=**}`: rules are OR-combined, so it would open
 every protected path again.
 
+## Firebase Auth setting
+
+**Email enumeration protection** must stay **off** (Firebase console → Authentication → Settings →
+User actions). The app changes the e-mail in one step with `updateEmail`, which Firebase refuses while
+the protection is on, so the e-mail change in Settings would always fail.
+
 ## Composite index
 
 The feed and profile queries need this index. It was created by hand in the Firebase console and is not

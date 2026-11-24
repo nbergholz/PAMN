@@ -202,6 +202,21 @@ El estado de los 50 criterios WCAG 2.1 de nivel A y AA, con evidencias y puntos 
 todo el menú de acciones del mapa (A2), porque `adb` no puede hacer los gestos de varios dedos de
 TalkBack.
 
+### 3.2 Reglas de seguridad de Firestore (24/11/2026)
+
+**Método.** Tras limpiar los datos existentes a mano y publicar las reglas en la consola de Firebase,
+se repitieron los flujos en el emulador con las cuentas `test`, `test2` y `Pedro`. Todos funcionan
+salvo el cambio de correo, que falló hasta corregir la configuración de Firebase Auth (error 10).
+
+- **Inicio de sesión** con correo y con nombre de usuario; restablecer la contraseña por nombre.
+- **Ajustes**: cambio de nombre (y nuevo inicio de sesión con el nombre nuevo) y cambio de correo.
+- **Perfiles**: el propio muestra el correo; los de otros usuarios no muestran ninguno.
+- **Perfil público**: seguir y dejar de seguir.
+- **Perfil privado**: enviar, retirar, aceptar y rechazar una solicitud de seguimiento.
+- **Likes**: dar y quitar un like en un viaje de otra persona.
+- **Viajes**: crear con fotos, editar, quitar una foto y borrar.
+- **Notificaciones push**: siguen llegando para likes, solicitudes y viajes nuevos.
+
 ---
 
 ## 4. Errores detectados y correcciones
@@ -217,6 +232,7 @@ TalkBack.
 | 7 | Tras rechazarse la escritura de una parada, la selección del mapa apuntaba a un pin que ya no existía | Test nuevo (`a stop that could not be saved rolls the trip back and warns`) | El *rollback* de `mutateTrip` vuelve a `TripSelected` del viaje |
 | 8 | La guarda del error 6 descartaba un viaje *distinto* guardado mientras la primera escritura seguía en curso | Revisión de código | La guarda solo coincide con una llamada repetida con la misma entrada; los ids de viaje siguen siendo únicos dentro del mismo milisegundo |
 | 9 | Los *blobs* de fotos eliminadas de un viaje se quedaban en el documento: la limpieza escribía el mapa con `merge`, que fusiona los mapas anidados clave a clave y no borra nada | Revisión de código al escribir las reglas de seguridad | La limpieza sustituye el mapa entero con `update` |
+| 10 | Cambiar el correo en Ajustes siempre fallaba con un error genérico: la protección contra la enumeración de correos de Firebase Auth (activada por defecto en proyectos nuevos) bloquea `updateEmail` | Prueba manual tras publicar las reglas de seguridad | Protección desactivada en la consola (Authentication → Settings → User actions); documentado en [firebase/README.md](../firebase/README.md) |
 
 ---
 

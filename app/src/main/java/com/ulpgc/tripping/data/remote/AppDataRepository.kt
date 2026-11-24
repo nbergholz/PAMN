@@ -50,7 +50,7 @@ private const val BATCH_LIMIT = 500
 /**
  * Firestore allows at most 30 comparison values per `in` clause, so the
  * ids of a feed (me + everyone I follow) are queried in chunks of 30
- * and the pages are merged afterwards (PLAN.md, feed query).
+ * and the pages are merged afterwards (docs/plan.md, feed query).
  */
 private const val IN_QUERY_LIMIT = 30
 
@@ -256,7 +256,7 @@ internal fun changedFields(before: Map<String, Any?>, after: Map<String, Any?>):
  *
  * Users are stored as one document per Firebase Auth uid; trips as one
  * document per trip with the stops embedded in an ordered array (the map
- * selects stops by index, see PLAN.md).
+ * selects stops by index, see docs/plan.md).
  *
  * Every read is a filtered query (`where` + `orderBy` + `limit` with a
  * `startAfter` cursor), never a download of a whole collection (point

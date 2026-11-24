@@ -175,7 +175,7 @@ class FirebaseAuthRepository(
 
         val nameTaken = try {
             // Claim usernames/{username} and write users/{uid} in ONE
-            // transaction (PLAN.md): two registrations of the same name
+            // transaction (docs/plan.md): two registrations of the same name
             // both write the claim document, so Firestore serializes them
             // and the loser re-runs the block against the winner's claim.
             db.runTransaction<Boolean> { txn ->

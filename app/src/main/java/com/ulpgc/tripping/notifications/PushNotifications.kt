@@ -21,7 +21,7 @@ private const val CHANNEL_FOLLOW_REQUESTS = "follow_requests"
 private const val EXTRA_TYPE = "push_type"
 private const val EXTRA_TRIP_ID = "push_trip_id"
 
-/** Screen a tapped notification opens (PLAN.md 5.7). */
+/** Screen a tapped notification opens (docs/plan.md 5.7). */
 sealed interface PushTarget {
     data class Trip(val tripId: String) : PushTarget
     data object FollowRequests : PushTarget

@@ -143,7 +143,7 @@ internal fun formatCoordinates(latitude: Double, longitude: Double): String =
 internal const val USER_LOCATION_ZOOM = 12.0
 
 /**
- * Main page of the app (PLAN.md 5.3): a world map (MapLibre with
+ * Main page of the app (docs/plan.md 5.3): a world map (MapLibre with
  * OpenFreeMap vector tiles, labels in English) with a
  * pin for every stop of the logged-in user's trips, colored like its trip.
  *
@@ -375,7 +375,7 @@ private const val FADED_OPACITY = 0.5f
  * GeoJSON source drawn by a symbol layer: its properties carry the trip,
  * the stop, the icon, the opacity and the drawing order. The pin bitmaps
  * are added to the style once per color and look, so they are not redrawn
- * on every recomposition (PLAN.md 6.3).
+ * on every recomposition (docs/plan.md 6.3).
  *
  * The zoom buttons and the attribution sit stacked in the bottom left
  * corner; [showZoomControls] hides the buttons while a sheet is open.

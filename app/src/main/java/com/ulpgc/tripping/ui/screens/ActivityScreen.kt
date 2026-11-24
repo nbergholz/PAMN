@@ -50,7 +50,7 @@ import com.ulpgc.tripping.ui.components.EmptyState
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
- * Activity list of the logged-in user (PLAN.md 5.7), opened with the bell on
+ * Activity list of the logged-in user (docs/plan.md 5.7), opened with the bell on
  * the own profile: likes, follow requests, new trips and new stops of the
  * last 30 days, newest first. Likes and stops of the same trip share a row.
  *

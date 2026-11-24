@@ -2,7 +2,7 @@
 
 What the app actually stores, how it reads it and why. The code is the source of truth:
 `data/remote/AppDataRepository.kt` (users, trips, photos), `AuthRepository.kt` (registration, login)
-and `ActivityRepository.kt` / `DeviceTokens.kt` (notifications). PLAN.md section 4 shows the original
+and `ActivityRepository.kt` / `DeviceTokens.kt` (notifications). [plan.md](plan.md) section 4 shows the original
 target schema, which differs in several points.
 
 All field names are snake_case. The project runs on the free **Spark** plan, so there is no Cloud

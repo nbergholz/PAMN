@@ -44,7 +44,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
    pass with TalkBack is still open, and two criteria are partial: 1.3.2 Meaningful Sequence and
    2.4.2 Page Titled (screen changes are not announced).
 2. **Performance profiling** (interface design, coroutines). Memory and frame rate on an emulated
-   low-end device (phase 6 of the roadmap in [PLAN.md](../PLAN.md)) have not been measured.
+   low-end device (phase 6 of the roadmap in [plan.md](plan.md)) have not been measured.
 3. **Lifecycle-aware state collection** (callbacks, coroutines). [`PamnApp.kt`](../app/src/main/java/com/ulpgc/tripping/PamnApp.kt)
    collects the UI state with `collectAsState()`. `collectAsStateWithLifecycle()` would stop
    collecting while the app is in the background. It needs the `lifecycle-runtime-compose`

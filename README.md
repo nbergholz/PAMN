@@ -191,7 +191,7 @@ push to the Git Flow branches and on every pull request into `develop` or `main`
 
 ## 📚 Further documentation
 
-* [PLAN.md](PLAN.md): product vision, architecture, design system, screen specification and roadmap.
+* [docs/plan.md](docs/plan.md): product vision, architecture, design system, screen specification and roadmap.
 * [docs/data-model.md](docs/data-model.md): every stored field, the queries with their page sizes,
   transactions and live sync, how photos are stored.
 * [docs/wcag-checklist.md](docs/wcag-checklist.md): status of all 50 WCAG 2.1 A/AA criteria, with

@@ -53,7 +53,7 @@ import org.maplibre.geojson.Point
  * Map style of the app: OpenFreeMap "Liberty", a colorful vector style
  * built from OpenStreetMap data, close to the look of Google Maps. Free
  * and without API key. Its shop and restaurant icons are hidden (see
- * [hideCommercialPlaces]) so the map stays free of clutter (PLAN.md 5.3).
+ * [hideCommercialPlaces]) so the map stays free of clutter (docs/plan.md 5.3).
  */
 private const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 

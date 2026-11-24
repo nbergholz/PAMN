@@ -110,7 +110,9 @@ Detalle en [pruebas.md](pruebas.md): tests automatizados (157, 0 fallos, con CI,
 condición / acción / resultado esperado y obtenido, errores detectados y correcciones, dispositivos
 y evidencias. Esta ronda se completó la ejecución manual en el emulador (`Medium_Phone_API_37.0`,
 cuenta `test`): descarte del borrador, quitar foto, validación del editor y cambio a idioma español;
-los resultados están en la sección 3 de pruebas.md.
+los resultados están en la sección 3 de pruebas.md. Tras publicar las reglas de seguridad se
+repitieron todos los flujos (inicio de sesión por nombre, cambios de perfil, seguimientos, likes,
+viajes, notificaciones) con las tres cuentas de prueba (sección 3.2 de pruebas.md).
 La auditoría de accesibilidad (WCAG 2.1 AA, sección 3.1 de pruebas.md) revisó todas las pantallas
 en el emulador, también con la fuente al 200 %, y corrigió diez problemas: el contraste de los
 bordes de los campos, los pines del mapa inaccesibles para TalkBack, áreas táctiles, etiquetas,
@@ -163,6 +165,6 @@ información real del proyecto.
 
 - Enunciado oficial del Trabajo Final PAMN.
 - Documentación oficial: Android Developers, Firebase (Auth/Firestore), MapLibre, Photon, Nominatim.
-- Documentos internos del repositorio: [PLAN.md](../PLAN.md), [README.md](../README.md),
+- Documentos internos del repositorio: [plan.md](plan.md), [README.md](../README.md),
   [AGENTS.md](../AGENTS.md), [data-model.md](data-model.md),
   [notify-worker/README.md](../notify-worker/README.md), [pruebas.md](pruebas.md).

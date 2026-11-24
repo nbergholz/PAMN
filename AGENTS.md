@@ -3,7 +3,7 @@
 Guidance for coding agents working on **Tripping**, a native Android travel diary and social app
 (Kotlin, Jetpack Compose, Material 3) built for the PAMN course at ULPGC.
 
-- Product vision, architecture, screen specification and roadmap: [PLAN.md](PLAN.md)
+- Product vision, architecture, screen specification and roadmap: [docs/plan.md](docs/plan.md)
 - Overview, setup, known limitations and Git Flow: [README.md](README.md)
 - Implemented Firestore data model and queries: [docs/data-model.md](docs/data-model.md)
 - Accessibility status per WCAG 2.1 criterion: [docs/wcag-checklist.md](docs/wcag-checklist.md); keep it
@@ -64,18 +64,18 @@ The team uses **Git Flow** (see README). These rules are strict:
 
 ## Current state
 
-PLAN.md describes the app as it is built; open items are at the end of its roadmap (section 7)
-and work outside the current scope is in section 8. Keep it in sync when a feature changes. If PLAN.md and the code disagree, follow the
+docs/plan.md describes the app as it is built; open items are at the end of its roadmap (section 7)
+and work outside the current scope is in section 8. Keep it in sync when a feature changes. If docs/plan.md and the code disagree, follow the
 code:
 
-- Package is `com.ulpgc.tripping`; the current layout is in PLAN.md section 2.2.
+- Package is `com.ulpgc.tripping`; the current layout is in docs/plan.md section 2.2.
 - No Hilt, no Room, no `domain` layer yet. Do not add new libraries or layers without asking.
 - **Firebase is connected** (Spark plan, no Cloud Functions): Auth (`FirebaseAuthRepository`) and
   Firestore (`FirebaseAppDataRepository`). Photos (profile and trips) are compressed
   (`PhotoCompressor`) and stored as **blobs in Firestore**; Cloud Storage is not used. They are the
   default implementations passed to the ViewModels. The stored data
   model is described in [docs/data-model.md](docs/data-model.md) and the code (`AppDataRepository`, `AuthRepository`) is
-  the source of truth. Keep that file (and the short summaries in README.md and PLAN.md section 4) in sync when the stored
+  the source of truth. Keep that file (and the short summaries in README.md and docs/plan.md section 4) in sync when the stored
   model changes.
 - `data/PreviewData.kt` only feeds `@Preview`s; the app itself never reads it.
 - Firestore **security rules** cover every collection (`firebase/firestore.rules`, tested with

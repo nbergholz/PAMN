@@ -1,7 +1,8 @@
 # Plan: Firestore security rules for `users`, `trips` and `usernames`
 
-Branch: `feature/security-rules` (from `develop`). Status: **implemented and tested locally; the data
-clean-up (section 5) and publishing the rules (section 7) are still to do.**
+Branch: `feature/security-rules` (from `develop`). Status: **done.** The rules are tested, the existing
+data was cleaned up by hand, the rules are published and every flow passed the manual test
+(24 November 2026; results in [pruebas.md](pruebas.md), section 3.2).
 
 ## 1. Goal and deadline
 
@@ -185,7 +186,7 @@ Order matters, because old app builds will stop working with the new rules:
 
 [firebase/README.md](../firebase/README.md) (what is protected, open task removed),
 [docs/data-model.md](data-model.md) (claim with e-mail, rename, login lookup, e-mail location),
-[README.md](../README.md) (known limitations), [PLAN.md](../PLAN.md) (sections 4 and 8),
+[README.md](../README.md) (known limitations), [plan.md](plan.md) (sections 4 and 8),
 [AGENTS.md](../AGENTS.md) ("security rules are still open"), [wiki-review.md](wiki-review.md),
 and in Spanish [pruebas.md](pruebas.md) / [memoria.md](memoria.md) (test counts, security section).
 
@@ -198,7 +199,17 @@ and in Spanish [pruebas.md](pruebas.md) / [memoria.md](memoria.md) (test counts,
 | D3 | Remove the e-mail from `users/{uid}`? | **Yes.** It lives only in Firebase Auth and in the claim. |
 | D4 | How is the existing data fixed? | **By hand** (section 5). Accounts without a claim are deleted, except `test`, `test2` and `Pedro`. |
 
-## 10. Out of scope
+## 10. Follow-ups found during the rollout
+
+- **E-mail change and enumeration protection.** The app changes the e-mail with the deprecated
+  `updateEmail`, which Firebase refuses while *Email enumeration protection* is on, so the protection
+  was switched off in the console. Cleaner later fix: use `verifyBeforeUpdateEmail` (the change happens
+  once the user clicks the link sent to the new address), update the e-mail of the username claim at
+  the next sign-in, and switch the protection back on.
+- **Read privacy (D1 = B)** and the e-mail lookup through the claim (D2) remain as described in
+  section 9.
+
+## 11. Out of scope
 
 Firebase App Check, rate limiting, size limits per field beyond basic type checks, and read privacy
-(D1 = B) unless you choose it. They can go into PLAN.md section 8.
+(D1 = B) unless you choose it. They can go into [plan.md](plan.md) section 8.
