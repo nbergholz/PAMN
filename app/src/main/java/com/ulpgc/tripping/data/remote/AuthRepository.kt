@@ -72,7 +72,7 @@ interface AuthRepository {
      * Changes the e-mail of the signed-in account: the same
      * re-authentication with [currentPassword] as the password change
      * (Firebase requires it for sensitive changes), then `updateEmail`.
-     * Only after this succeeds the profile document in Firestore gets the
+     * Only after this succeeds the username claim in Firestore gets the
      * new address, so login, username login and the password reset e-mail
      * never disagree. Null on success or the error to show.
      */
@@ -142,7 +142,7 @@ class FirebaseAuthRepository(
 
     override suspend fun signIn(identifier: String, password: String): AuthError? = request {
         // Firebase Auth only knows e-mails, so a username is looked up first.
-        val email = if ('@' in identifier) identifier else findUser(identifier)?.getString("email")
+        val email = if ('@' in identifier) identifier else emailOfUsername(identifier)
         if (email == null) return@request AuthError.WRONG_CREDENTIALS
         auth.signInWithEmailAndPassword(email, password).await()
         null
@@ -156,7 +156,7 @@ class FirebaseAuthRepository(
     ): AuthError? = request {
         // Cheap pre-check: refuse the common case before an account exists.
         // The race itself is settled by the transaction below, not here.
-        if (findUser(username) != null) return@request AuthError.USERNAME_TAKEN
+        if (claimOf(username).exists()) return@request AuthError.USERNAME_TAKEN
 
         val account = auth.createUserWithEmailAndPassword(email, password).await().user!!
 
@@ -179,18 +179,18 @@ class FirebaseAuthRepository(
             // both write the claim document, so Firestore serializes them
             // and the loser re-runs the block against the winner's claim.
             db.runTransaction<Boolean> { txn ->
-                val claim = txn.get(usernames.document(username))
-                if (claim.exists()) {
-                    // The claim only counts while its owner still has this
-                    // name: a rename leaves it behind and the name is free
-                    // again, so the stale claim is overwritten below.
-                    val ownerUid = claim.getString("uid")
-                    val owner =
-                        if (ownerUid.isNullOrEmpty()) null else txn.get(users.document(ownerUid))
-                    owner != null && owner.exists() && owner.getString("username") == username
+                // A rename releases the old claim (AppDataRepository.updateAccount),
+                // so an existing claim always belongs to a current name.
+                if (txn.get(usernames.document(username)).exists()) {
+                    true
                 } else {
-                    txn.set(usernames.document(username), mapOf("uid" to account.uid))
-                    txn.set(users.document(account.uid), profileOf(fullName, username, email))
+                    // The claim carries the e-mail for the login by
+                    // username; the public profile does not.
+                    txn.set(
+                        usernames.document(username),
+                        mapOf("uid" to account.uid, "email" to email)
+                    )
+                    txn.set(users.document(account.uid), profileOf(fullName, username))
                     false
                 }
             }.await()
@@ -218,7 +218,7 @@ class FirebaseAuthRepository(
 
     override suspend fun sendPasswordResetEmail(identifier: String): AuthError? = request {
         // Firebase Auth only knows e-mails, so a username is looked up first.
-        val email = if ('@' in identifier) identifier else findUser(identifier)?.getString("email")
+        val email = if ('@' in identifier) identifier else emailOfUsername(identifier)
         if (email == null) return@request AuthError.WRONG_CREDENTIALS
         auth.sendPasswordResetEmail(email).await()
         null
@@ -281,8 +281,8 @@ class FirebaseAuthRepository(
 
     // updateEmail is deprecated in favour of verifyBeforeUpdateEmail,
     // which only changes the address after the user clicks a link in the
-    // new mailbox. That would leave Firebase Auth and the Firestore
-    // profile disagreeing (and username login broken) until the link is
+    // new mailbox. That would leave Firebase Auth and the username claim
+    // in Firestore disagreeing (and username login broken) until the link is
     // clicked, so this app applies the change in one step instead.
     @Suppress("DEPRECATION")
     override suspend fun updateEmail(
@@ -316,12 +316,15 @@ class FirebaseAuthRepository(
         }
     }
 
-    // Source.SERVER: offline, the cache would answer "no such user" instead
-    // of failing, which would show a wrong message.
-    private suspend fun findUser(username: String) =
-        users.whereEqualTo("username", username).limit(1)
-            .get(Source.SERVER).await()
-            .documents.firstOrNull()
+    // The claim usernames/{username} is the only document readable without
+    // a session (one name at a time, never as a list). Source.SERVER:
+    // offline, the cache would answer "no such user" instead of failing,
+    // which would show a wrong message.
+    private suspend fun claimOf(username: String) =
+        usernames.document(username).get(Source.SERVER).await()
+
+    private suspend fun emailOfUsername(username: String): String? =
+        claimOf(username).getString("email")?.takeIf { it.isNotBlank() }
 
     /** Runs a Firebase request and turns its exceptions into an [AuthError]. */
     private suspend fun request(block: suspend () -> AuthError?): AuthError? = try {
@@ -342,11 +345,10 @@ class FirebaseAuthRepository(
     }
 
     /** Fields of a brand-new profile document (see docs/data-model.md). */
-    private fun profileOf(fullName: String, username: String, email: String): Map<String, Any?> =
+    private fun profileOf(fullName: String, username: String): Map<String, Any?> =
         mapOf(
             "realname" to fullName,
             "username" to username,
-            "email" to email,
             "is_private" to false,
             "follower_ids" to emptyList<String>(),
             "following_ids" to emptyList<String>(),

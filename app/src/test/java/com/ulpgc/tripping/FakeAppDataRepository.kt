@@ -5,6 +5,7 @@ import com.ulpgc.tripping.data.model.Trip
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.data.remote.AppDataRepository
 import com.ulpgc.tripping.data.remote.Page
+import com.ulpgc.tripping.data.remote.UsernameTakenException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -157,9 +158,23 @@ class FakeAppDataRepository(
         return users.value.any { it.username == username && it.id != exceptUserId }
     }
 
-    override suspend fun emailTaken(email: String, exceptUserId: String): Boolean {
-        if (failLoads) throw IOException("network unreachable")
-        return users.value.any { it.email == email && it.id != exceptUserId }
+    /**
+     * When true, [updateAccount] finds the name claimed by somebody else,
+     * like a rival rename that landed between the check and the save.
+     */
+    var claimRaceLost = false
+
+    override suspend fun updateAccount(id: String, username: String, email: String) {
+        if (failWrites) throw IOException("network unreachable")
+        val stored = users.value.find { it.id == id }
+            ?: throw IllegalStateException("User $id does not exist")
+        // Like the claim transaction: a name held by another account fails.
+        if (claimRaceLost || users.value.any { it.username == username && it.id != id }) {
+            throw UsernameTakenException()
+        }
+        val updated = stored.copy(username = username, email = email)
+        changedUsers.add(updated)
+        users.update { list -> list.map { if (it.id == id) updated else it } }
     }
 
     // --- Live queries (point 27) ---

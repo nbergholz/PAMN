@@ -392,14 +392,30 @@ class AppViewModelTest {
     }
 
     @Test
-    fun `updateProfile refuses an e-mail that another user already uses`() = runBlocking {
+    fun `updateProfile refuses an e-mail that another account already uses`() = runBlocking {
+        // Firebase Auth itself refuses a taken address.
+        auth.emailError = ProfileEditError.EMAIL_TAKEN
+
         val error = viewModel.updateProfile("daniela.m", "nbergholz@alu.ulpgc.es", "secret123")
 
         assertEquals(ProfileEditError.EMAIL_TAKEN, error)
-        // Neither Firebase Auth nor Firestore was touched.
-        assertTrue(auth.emailChanges.isEmpty())
+        // Firestore was not touched.
         assertTrue(repository.changedUsers().isEmpty())
         assertEquals("daniela.melian102@alu.ulpgc.es", viewModel.currentUser()!!.email)
+    }
+
+    @Test
+    fun `a username claimed during the save is refused and the e-mail rolled back`() = runBlocking {
+        repository.claimRaceLost = true
+
+        val error = viewModel.updateProfile("daniela.m", "nueva@alu.ulpgc.es", "secret123")
+
+        assertEquals(ProfileEditError.USERNAME_TAKEN, error)
+        // Firebase Auth got the new address and then the old one back.
+        assertEquals("daniela.melian102@alu.ulpgc.es", auth.currentEmail)
+        assertEquals("daniela", viewModel.currentUser()!!.username)
+        assertTrue(repository.changedUsers().isEmpty())
+        assertFalse(viewModel.uiState.value.writeError)
     }
 
     @Test

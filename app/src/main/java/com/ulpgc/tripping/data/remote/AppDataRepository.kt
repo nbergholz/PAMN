@@ -136,11 +136,22 @@ interface AppDataRepository {
     /** Trips whose name starts with [prefix], ordered, at most [limit] of them. */
     suspend fun searchTrips(prefix: String, limit: Int): List<Trip>
 
-    /** True when another account already uses [username] (the uniqueness check of Settings). */
+    /**
+     * True when another account already holds the claim of [username]
+     * (the quick check of Settings before anything is changed; the
+     * transaction of [updateAccount] has the final word).
+     */
     suspend fun usernameTaken(username: String, exceptUserId: String): Boolean
 
-    /** True when another account already uses [email] (the uniqueness check of Settings). */
-    suspend fun emailTaken(email: String, exceptUserId: String): Boolean
+    /**
+     * Saves the username and e-mail of [id] from the Settings form in one
+     * transaction: a new name is claimed in `usernames` and the old claim
+     * released, and the claim carries [email] so login and password reset
+     * by username find the address. The e-mail is not stored in the
+     * public profile document. Throws [UsernameTakenException] when
+     * another account holds the new name.
+     */
+    suspend fun updateAccount(id: String, username: String, email: String)
 
     /** Emits the document of one user (null while it does not exist), live. */
     fun observeUser(id: String): Flow<User?>
@@ -226,6 +237,20 @@ internal fun recoverableUsername(displayName: String?, email: String?): String? 
     displayName?.takeIf { it.isNotBlank() }
         ?: email?.substringBefore('@')?.takeIf { it.isNotBlank() }
 
+/** Another account already holds the username (see [AppDataRepository.updateAccount]). */
+class UsernameTakenException : Exception("Username already taken")
+
+/**
+ * The fields of [after] whose value differs from [before]. Updates only
+ * write these, never the whole document: the security rules check which
+ * fields a write changes, and a like or a follow on somebody else's
+ * document may only touch one array. Both maps come from the same model
+ * mapper, so a field the stored document lacks (e.g. `avatar_url`) is
+ * never added by accident.
+ */
+internal fun changedFields(before: Map<String, Any?>, after: Map<String, Any?>): Map<String, Any?> =
+    after.filter { (key, value) -> !before.containsKey(key) || before[key] != value }
+
 /**
  * [AppDataRepository] backed by Firebase Cloud Firestore.
  *
@@ -273,7 +298,6 @@ class FirebaseAppDataRepository(
         val data: Map<String, Any?> = mapOf(
             "realname" to username,
             "username" to username,
-            "email" to (account.email ?: ""),
             "is_private" to false,
             "follower_ids" to emptyList<String>(),
             "following_ids" to emptyList<String>(),
@@ -281,8 +305,18 @@ class FirebaseAppDataRepository(
             "created_at" to FieldValue.serverTimestamp()
         )
         return try {
-            users.document(account.uid).set(data).await()
-            userOf(account.uid, data)
+            // Like the registration: the profile and its username claim
+            // are written together, or not at all when somebody else
+            // holds the name by now.
+            val claimed = db.runTransaction<Boolean> { txn ->
+                val claim = db.collection(USERNAMES).document(username)
+                val owner = txn.get(claim).getString("uid")
+                if (owner != null && owner != account.uid) return@runTransaction false
+                txn.set(claim, mapOf("uid" to account.uid, "email" to (account.email ?: "")))
+                txn.set(users.document(account.uid), data)
+                true
+            }.await()
+            if (claimed) userOf(account.uid, data) else null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -402,13 +436,33 @@ class FirebaseAppDataRepository(
             .documents
             .mapNotNull { doc -> doc.data?.let { tripOf(doc.id, it) } }
 
-    override suspend fun usernameTaken(username: String, exceptUserId: String): Boolean =
-        users.whereEqualTo("username", username).limit(1).get().await()
-            .documents.any { it.id != exceptUserId }
+    override suspend fun usernameTaken(username: String, exceptUserId: String): Boolean {
+        val owner = db.collection(USERNAMES).document(username).get().await().getString("uid")
+        return owner != null && owner != exceptUserId
+    }
 
-    override suspend fun emailTaken(email: String, exceptUserId: String): Boolean =
-        users.whereEqualTo("email", email).limit(1).get().await()
-            .documents.any { it.id != exceptUserId }
+    override suspend fun updateAccount(id: String, username: String, email: String) {
+        val names = db.collection(USERNAMES)
+        db.runTransaction<Unit> { txn ->
+            // Every read before the first write, as Firestore requires.
+            val userRef = users.document(id)
+            val oldName = txn.get(userRef).getString("username")
+                ?: throw IllegalStateException("User $id does not exist")
+            val newClaim = names.document(username)
+            val newOwner = txn.get(newClaim).getString("uid")
+            if (newOwner != null && newOwner != id) throw UsernameTakenException()
+            val oldClaim = names.document(oldName)
+            val oldOwner = if (oldName != username) txn.get(oldClaim).getString("uid") else null
+
+            txn.set(newClaim, mapOf("uid" to id, "email" to email))
+            if (oldName != username) {
+                // Releases the old name, so no stale claim blocks it later.
+                if (oldOwner == id) txn.delete(oldClaim)
+                txn.update(userRef, "username", username)
+            }
+            Unit
+        }.await()
+    }
 
     // --- Live queries (point 27) ---
 
@@ -468,8 +522,8 @@ class FirebaseAppDataRepository(
             val current = doc.data?.let { userOf(id, it) }
                 ?: throw IllegalStateException("User $id does not exist")
             val updated = transform(current)
-            // merge keeps the fields this app does not model (realname...).
-            txn.set(users.document(id), userToMap(updated), SetOptions.merge())
+            val changes = changedFields(userToMap(current), userToMap(updated))
+            if (changes.isNotEmpty()) txn.update(users.document(id), changes)
             updated
         }.await()
     }
@@ -551,15 +605,22 @@ class FirebaseAppDataRepository(
     override suspend fun setTripPhoto(tripId: String, photoId: String, localUri: String): String {
         val bytes = tripPhotoCompressor.compress(localUri)
         val ref = trips.document(tripId)
+        // Only the author adds photos to a trip, so the signed-in user is it.
+        val authorId = auth.currentUser?.uid ?: throw IllegalStateException("Not signed in")
         db.runTransaction<Unit> { txn ->
             // Read-modify-write of photo_blobs: the new photo joins the
             // ones already stored and the merge keeps every other field.
             // It also works for a trip document that does not exist
-            // yet, whose creation is saved right after its photos.
+            // yet, whose creation is saved right after its photos; the
+            // author_id makes that first write owned by its author, which
+            // the security rules require.
             val blobs = photoBlobsOf(txn.get(ref).data ?: emptyMap())
             txn.set(
                 ref,
-                mapOf("photo_blobs" to blobs + (photoId to Blob.fromBytes(bytes))),
+                mapOf(
+                    "author_id" to authorId,
+                    "photo_blobs" to blobs + (photoId to Blob.fromBytes(bytes))
+                ),
                 SetOptions.merge()
             )
             Unit
@@ -636,8 +697,8 @@ class FirebaseAppDataRepository(
             }
             val updated = transforms.mapValues { (id, transform) -> transform(latest.getValue(id)) }
             updated.forEach { (id, user) ->
-                // merge keeps the fields this app does not model (realname...).
-                txn.set(users.document(id), userToMap(user), SetOptions.merge())
+                val changes = changedFields(userToMap(latest.getValue(id)), userToMap(user))
+                if (changes.isNotEmpty()) txn.update(users.document(id), changes)
             }
             updated
         }.await()
@@ -650,17 +711,16 @@ class FirebaseAppDataRepository(
             val current = doc.data?.let { tripOf(id, it) }
                 ?: throw IllegalStateException("Trip $id does not exist")
             val updated = transform(current)
-            txn.set(ref, tripToMap(updated), SetOptions.merge())
+            val changes = changedFields(tripToMap(current), tripToMap(updated))
+            if (changes.isNotEmpty()) txn.update(ref, changes)
             // The bytes of a photo deleted from every stop would stay in
             // the document forever: drop the blobs no photo points at.
             val kept = updated.places.flatMap { it.photos }.map { it.id }.toSet()
             val blobs = photoBlobsOf(doc.data ?: emptyMap())
             if (blobs.keys.any { it !in kept }) {
-                txn.set(
-                    ref,
-                    mapOf("photo_blobs" to blobs.filterKeys { it in kept }),
-                    SetOptions.merge()
-                )
+                // update replaces the whole map; a merge would keep the
+                // dropped keys, because it merges nested maps key by key.
+                txn.update(ref, "photo_blobs", blobs.filterKeys { it in kept })
             }
             updated
         }.await()
@@ -721,7 +781,9 @@ class FirebaseAppDataRepository(
         return User(
             id = id,
             username = username,
-            email = data["email"] as? String ?: "",
+            // The e-mail is not in the public profile document: only the
+            // signed-in user's own address is known, from Firebase Auth.
+            email = auth.currentUser?.takeIf { it.uid == id }?.email ?: "",
             realName = data["realname"] as? String ?: "",
             avatarUrl = avatarUrlOf(id, data),
             isPrivate = data["is_private"] as? Boolean ?: false,
@@ -789,7 +851,6 @@ class FirebaseAppDataRepository(
 
     private fun userToMap(user: User): Map<String, Any?> = mapOf(
         "username" to user.username,
-        "email" to user.email,
         "realname" to user.realName,
         // A file:// avatar is this device's local copy of the avatar_photo
         // blob, never stored back: only setAvatarPhoto writes the photo.
