@@ -87,6 +87,11 @@ Implementación: `ui/viewmodel/` (lógica de negocio, probada en la JVM con *fak
 - Fotos: las fotos del borrador (URIs locales) se convierten en blobs antes de guardar; nunca se
   guarda una URI local.
 - Paginación: consultas con `limit` + cursor; el feed nunca descarga colecciones enteras.
+- Reglas de seguridad de Firestore para todas las colecciones ([firebase/README.md](../firebase/README.md)):
+  cada usuario solo edita sus propios documentos, y en los de otros solo puede añadir o quitar su
+  propio uid (likes, seguimientos, solicitudes). Por eso las actualizaciones solo escriben los campos
+  que cambian. El correo ya no está en el perfil público: la reserva del nombre de usuario lo guarda
+  para el inicio de sesión por nombre. Las reglas se prueban con el emulador de Firestore (34 tests).
 
 ## Apartado 6 — Desarrollo e implementación
 
@@ -101,7 +106,7 @@ Implementación: `ui/viewmodel/` (lógica de negocio, probada en la JVM con *fak
 
 ## Apartado 7 — Pruebas y validación
 
-Detalle en [pruebas.md](pruebas.md): tests automatizados (152, 0 fallos, con CI), casos manuales con
+Detalle en [pruebas.md](pruebas.md): tests automatizados (157, 0 fallos, con CI, y 34 tests de las reglas de seguridad), casos manuales con
 condición / acción / resultado esperado y obtenido, errores detectados y correcciones, dispositivos
 y evidencias. Esta ronda se completó la ejecución manual en el emulador (`Medium_Phone_API_37.0`,
 cuenta `test`): descarte del borrador, quitar foto, validación del editor y cambio a idioma español;

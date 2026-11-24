@@ -7,32 +7,21 @@ Firestore security rules of Tripping and their tests. The data model they protec
 
 | Path | Rule |
 |------|------|
+| `users/{uid}` | read by signed-in users; created by its owner together with the username claim, without followers and without an e-mail; the owner edits it, but followers only join by accepting a request and following a public profile writes both sides together; other users may only add or remove **their own uid** in `follower_ids` (follow a public profile, unfollow), `pending_requests` (follow request to a private profile, withdraw) or `following_ids` (accept a request, account clean-up); deleted by its owner |
+| `trips/{tripId}` | read by signed-in users; created by its author (`author_id` = caller) without likes, also as the first photo write of a new trip; edited and deleted by its author, who cannot change `author_id`; everybody else may only add or remove their own uid in `liked_by` |
+| `usernames/{username}` | `{ uid, email }`; **get** without a session (login and password reset by username), never **list**; created only when the caller's profile has that name after the same transaction; updated (e-mail) and deleted by its owner |
 | `user_private/{uid}` | read and write only by its own user |
 | `users/{uid}/notifications/{id}` | read and delete only by its user; update only the `read` field (a bool); **no client may create**, only the notify Worker writes them |
-| `users`, `trips`, `usernames` | still the temporary **test-mode rule** (`openAccess()`), open to every request until its date |
 
-The notify Worker uses the service account and bypasses the rules.
+Every other path is closed. The notify Worker uses the service account and bypasses the rules.
 
-Rules are OR-combined. A recursive catch-all such as `match /{document=**}` would open the protected
-paths again, so the open collections are listed one by one.
+Several rules compare a document before and after the write
+(`request.resource.data.diff(resource.data).affectedKeys()`) and check the other side of a follow with
+`getAfter()`. The app therefore writes **only the fields that changed** (`changedFields` in
+`AppDataRepository.kt`) and writes both sides of a follow in one transaction.
 
-## Open task: rules for `users`, `trips` and `usernames`
-
-These collections must get real rules **before the test-mode rule expires**. After that date Firestore
-refuses every request to them and the app stops working. The date is set in `openAccess()` in
-[firestore.rules](firestore.rules).
-
-Users write to other people's documents, which makes these rules harder than "owner only":
-
-- **Follow / follow request:** the follower changes the other user's `follower_ids` or
-  `pending_requests`.
-- **Like:** the user changes `liked_by` on someone else's trip.
-
-The rules have to allow the owner to change their own document, and everyone else to add or remove
-**only their own uid** in exactly those fields (`request.resource.data.diff(resource.data).affectedKeys()`).
-The app writes with `set(…, SetOptions.merge())` in a transaction, so only fields whose value changed
-count as affected. `usernames/{username}` may only be claimed together with the caller's own
-`users/{uid}`.
+There is no recursive catch-all such as `match /{document=**}`: rules are OR-combined, so it would open
+every protected path again.
 
 ## Composite index
 
@@ -56,11 +45,10 @@ npm install
 npm test
 ```
 
-[test/firestore.rules.test.ts](test/firestore.rules.test.ts) checks that:
-
-- `user_private` is only accessible to its user
-- notifications can only be read, marked as read and deleted by their user, and created by no client
-- the open collections keep their current access
+[test/firestore.rules.test.ts](test/firestore.rules.test.ts) has one allowed and one refused case for
+every rule above: registration, own profile and rename, follow and unfollow, follow requests (send,
+withdraw, accept, decline), trips (create, photo first, edit, delete, like), username claims, the clean-up
+of "Delete account", `user_private` and the notifications.
 
 ## Publish
 

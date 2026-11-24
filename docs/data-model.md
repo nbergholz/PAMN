@@ -16,7 +16,6 @@ Storage: photos are stored as blobs inside Firestore documents.
 users/{uid}
 - realname: string            set at registration
 - username: string            login name, unique (see usernames)
-- email: string               mirrors Firebase Auth; Settings changes Auth first, then this field
 - avatar_url: string?         external photo URL (old data and preview fixtures only)
 - avatar_photo: blob?         the profile photo as JPEG bytes
 - is_private: bool            the private-profile switch in Settings
@@ -26,7 +25,9 @@ users/{uid}
 - created_at: timestamp       server time at registration
 ```
 
-The password is never stored here; Firebase Auth owns the credentials. Follows and follow requests are
+The password is never stored here; Firebase Auth owns the credentials. The e-mail is not stored here
+either, because every signed-in user can read this document: the app shows the own address from
+Firebase Auth, and the username claim holds it for the login by username. Follows and follow requests are
 id arrays on the user document instead of separate collections, so one read gives the whole network
 of a user.
 
@@ -35,17 +36,23 @@ of a user.
 ```
 usernames/{username}
 - uid: string                 owner of the name
+- email: string               e-mail of the account, for login and password reset by username
 ```
 
 Registration claims the name and creates `users/{uid}` in the **same transaction**. If two people
 register the same name at the same moment, Firestore serialises both transactions, the second one
 re-runs, finds the claim and fails with `USERNAME_TAKEN`.
 
-- Before the Auth account is even created, a query on `users` rejects names that are already taken.
-  This also covers accounts older than this collection.
-- A claim whose owner no longer has that name (left behind by a rename) is stale: it blocks nobody
-  and is overwritten the next time the name is registered.
-- Login resolves a username to its e-mail with a query on `users`, not through this collection.
+- Before the Auth account is even created, a read of `usernames/{username}` rejects names that are
+  already taken.
+- **Login and password reset by username** read the claim to find the e-mail (Firebase Auth only knows
+  e-mails). It is the only document readable without a session, one name at a time; the collection
+  cannot be listed.
+- **Renaming** in Settings (`updateAccount`) runs one transaction: it claims the new name, deletes the
+  old claim and updates `users/{uid}`. An existing claim therefore always belongs to a current name.
+- **Changing the e-mail** updates Firebase Auth first, then the claim in the same transaction.
+- If the profile document is missing after an interrupted registration, the app rebuilds it together
+  with its claim (`healMissingProfile`).
 
 ### `trips/{tripId}`: one document per trip, stops included
 
@@ -155,19 +162,22 @@ session. Auth goes last because the rules of `user_private` and `notifications` 
   only the Worker and their owners may delete them. Opening one shows "Trip not found".
 - The trip queries download whole documents, photo blobs included (the Android SDK has no field masks);
   acceptable for a one-time action.
-- The future rules for `users` and `trips` must allow this cleanup (removing the own uid from other
-  people's arrays, deleting own documents).
+- The security rules allow this clean-up: removing the own uid from other people's arrays and deleting
+  the own documents.
 
 ## Writes and live sync
 
 - **Every change to an existing document runs in a transaction** (`updateUser`, `updateUserBatch`,
-  `updateTrip`). The transaction reads the latest stored copy, applies the change and writes it back
-  with `SetOptions.merge()`. A change made on another device in the meantime is therefore never
-  overwritten by a stale local copy: a like from device A survives an edit from device B.
+  `updateTrip`). The transaction reads the latest stored copy, applies the change and writes **only
+  the fields whose value changed** (`changedFields`). A change made on another device in the meantime
+  is therefore never overwritten by a stale local copy: a like from device A survives an edit from
+  device B. Writing only changed fields is also what the security rules expect: a like or a follow on
+  somebody else's document may touch nothing but one array.
 - Following or unfollowing a public profile changes two user documents (own `following_ids`, the
   other's `follower_ids`), so it uses `updateUserBatch`, one transaction over both. A follow request
   on a private profile only adds the caller to the other user's `pending_requests`.
-- Only creating a trip writes a whole new document (`saveTrip`).
+- Only creating a trip writes a whole new document (`saveTrip`). Its photos are stored just before,
+  in a write that already carries `author_id`, so the document has an owner from the start.
 - If a write fails, the ViewModel reverts its optimistic change and shows a global warning.
 - **Scoped snapshot listeners:** one on the own user document and one per 30-id chunk of the feed
   network, merged with `combine`. A like or an accepted request made on another device appears without
@@ -189,7 +199,8 @@ every screen fetches what it needs on demand.
 | People search | `users where username >= prefix and username < prefix + "" order by username limit 20` | 20 |
 | Trip search | `trips where name >= prefix and name < prefix + "" order by name limit 20` | 20 |
 | Several users | `users where documentId in [...]`, in chunks of 30 | – |
-| Uniqueness (Settings) | `users where username == X limit 1` / `where email == X limit 1` | 1 |
+| Username taken (registration, Settings) | `usernames/{username}` | 1 |
+| Username login, password reset | `usernames/{username}` (e-mail of the claim) | 1 |
 | Own trips (map) | `trips where author_id == me order by created_at desc limit 100` | 100 |
 | Activity | `users/{uid}/notifications where created_at > now - 30 days order by created_at desc limit 100` | 100 |
 
@@ -218,8 +229,6 @@ a single field.
 
 ## Limitations
 
-- `users`, `trips` and `usernames` are still on the temporary test-mode rule (see
-  [firebase/README.md](../firebase/README.md)).
 - Searches are **case-sensitive prefix** queries: "nic" finds "nicolas", "NIC" finds nothing. Only the
   start of `username` / trip `name` is matched.
 - The map loads only the user's **100 most recent trips**.
