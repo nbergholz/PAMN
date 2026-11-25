@@ -43,6 +43,44 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
 
-      # Android Lint: fails on errors only; warnings are listed in the report.
+  lint:
+    name: Android Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-37.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # Fails on errors only; warnings do not fail the job.
       - name: Run Android Lint
         run: ./gradlew lintDebug
+
+      # Every warning and error in the log, also when lint failed.
+      - name: Show lint results
+        if: always()
+        run: cat app/build/reports/lint-results-debug.txt || echo "No lint report was written."
+
+      # The full HTML report, also when lint failed: download it from the run page.
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lint-report
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.sarif
+          if-no-files-found: warn

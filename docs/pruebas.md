@@ -31,8 +31,9 @@ gradlew.bat lintDebug             # Android Lint, como en CI
 
 En GitHub Actions el workflow se ejecuta en cada *push* a `feature/**`, `release/**`, `hotfix/**`,
 `develop` y `main`, y en cada PR contra `develop` o `main`, de modo que cada PR muestra si la suite
-entera pasa antes de integrarlo. Después de los tests ejecuta **Android Lint** (`lintDebug`), que hace
-fallar el CI si encuentra errores; los avisos quedan en su informe (`app/build/reports/lint-results-debug.html`).
+entera pasa antes de integrarlo. En paralelo, un segundo job ejecuta **Android Lint** (`lintDebug`), que
+hace fallar el CI si encuentra errores; los avisos aparecen en el log del job y el informe HTML completo
+se adjunta a cada ejecución como artefacto `lint-report` (en local: `app/build/reports/lint-results-debug.html`).
 La primera ejecución local (24/11/2026) dio 0 errores y 38 avisos; tras limpiar recursos sin usar y
 pequeños avisos de código quedan 22 (versiones nuevas de dependencias, el icono del lanzador y tres
 cambios de tamaño de ventana pendientes de revisar en el emulador).

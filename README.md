@@ -177,7 +177,8 @@ The unit tests (JUnit 4, more than 100) cover the ViewModel logic with fakes, th
 clustering, activity grouping and the welcome tour. GitHub Actions
 ([`.github/workflows/android-tests.yml`](.github/workflows/android-tests.yml)) runs them and Android
 Lint on every push to the Git Flow branches and on every pull request into `develop` or `main`. Lint
-fails the run on errors; warnings are listed in its report.
+runs as a separate job and fails only on errors; its warnings are listed in the job log, and the full
+HTML report is attached to each run as the `lint-report` artifact.
 
 ## ⚠️ Known limitations
 
