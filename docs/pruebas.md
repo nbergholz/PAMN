@@ -13,7 +13,7 @@ detectados con su corrección. Es la base del apartado *Pruebas y validación* d
 |---|---|
 | Emulador usado para las pruebas manuales | `Medium_Phone_API_37.0` (Android API 37) |
 | Versión mínima soportada por la app | `minSdk 24` (Android 7.0); las pruebas manuales se repiten en una API baja cuando aplica |
-| Entorno local de ejecución de tests | Windows + Android Studio JBR (Java 17), Gradle 9.6 (wrapper) |
+| Entorno local de ejecución de tests | Windows + Android Studio JBR (Java 17), Gradle 9.9 (wrapper) |
 | CI (GitHub Actions) | `ubuntu-latest`, Java 17 (Temurin), workflow [`.github/workflows/android-tests.yml`](../.github/workflows/android-tests.yml) |
 | Cuentas de prueba | `test` / `passwort` y `test2` / `passwort`; `Pedro` guarda los viajes de demostración. No se crean otras cuentas de prueba |
 
@@ -36,8 +36,9 @@ hace fallar el CI si encuentra errores; los avisos aparecen en el log del job y 
 se adjunta a cada ejecución como artefacto `lint-report` (en local: `app/build/reports/lint-results-debug.html`).
 La primera ejecución local (24/11/2026) dio 0 errores y 38 avisos; tras limpiar recursos sin usar y
 pequeños avisos de código quedaron 22. Después, las alturas de ventana se leen con `LocalWindowInfo`
-(en lugar de `screenHeightDp`) y los recursos de los pines con `LocalResources`, y quedan 18 avisos
-(versiones nuevas de dependencias y el icono del lanzador).
+(en lugar de `screenHeightDp`) y los recursos de los pines con `LocalResources` (18 avisos). Tras
+actualizar las dependencias y las herramientas (Gradle 9.9, AGP 9.5, Kotlin 2.4, Compose BOM
+2026.11, Firebase BoM 35) quedan 3 avisos, todos del icono del lanzador.
 
 ---
 

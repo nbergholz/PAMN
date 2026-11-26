@@ -144,13 +144,13 @@ Source of truth: [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 
 | Tool | Version |
 |------|---------|
-| Kotlin / Jetpack Compose BOM | 2.2.10 / 2026.02.01 |
-| Gradle / Android Gradle Plugin | 9.6.0 / 9.4.1 |
+| Kotlin / Jetpack Compose BOM | 2.4.21 / 2026.11.01 |
+| Gradle / Android Gradle Plugin | 9.9.2 / 9.5.3 |
 | Navigation Compose | 2.10.2 |
-| Firebase BOM (Auth, Firestore, Messaging) | 34.4.0 |
-| MapLibre Android | 13.7.1 |
+| Firebase BOM (Auth, Firestore, Messaging) | 35.2.0 |
+| MapLibre Android | 13.8.0 |
 | Coil | 2.7.0 |
-| `minSdk` / `targetSdk` | 24 (Android 7.0) / 37 |
+| `minSdk` / `compileSdk` / `targetSdk` | 24 (Android 7.0) / 37.1 / 37 |
 | `applicationId` / `versionName` | `com.ulpgc.tripping` / 1.0 |
 
 ## 🛠️ Build and test
