@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -164,7 +165,9 @@ fun SettingsScreen(
     // IME: shrinks the screen (top bar + list) when the keyboard opens,
     // so the focused field and the Save buttons of the LazyColumn below
     // it stay reachable (point 41, same pattern as Login / Register).
-    Column(modifier = modifier.fillMaxSize().imePadding()) {
+    // TalkBack announces the pane title when this screen opens (WCAG 2.4.2).
+    val screenTitle = stringResource(R.string.settings_title)
+    Column(modifier = modifier.fillMaxSize().imePadding().semantics { paneTitle = screenTitle }) {
         // Top bar with the back arrow.
         Row(
             modifier = Modifier

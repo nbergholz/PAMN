@@ -238,8 +238,10 @@ Real-time push through **Firebase Cloud Messaging** and a free **Cloudflare Work
 *   [x] **Phase 5b: Notifications** – FCM and Cloudflare Worker; Activity screen with bell and unread badge; deep links; channels, permission and lock screen visibility; switches in Settings; security rules for `user_private` and `notifications`.
 *   [ ] **Phase 6: Accessibility Audit & Performance Profiling**
     *   [x] Accessibility audit of all screens in the emulator: touch targets, labels, contrast, 200 % font size; ten problems fixed (see [docs/pruebas.md](pruebas.md), section 3.1).
-    *   [ ] Full pass with TalkBack turned on, including the map's trip actions.
-    *   [ ] Profile memory and frame rates on an emulated low-end device (e.g. 2 GB RAM).
+    *   [x] TalkBack check of screen changes: screens opened on top of another one now announce their title (pane titles, see [docs/pruebas.md](pruebas.md), section 3.4).
+    *   [ ] Full swipe-through with TalkBack, including the map's trip actions (cannot be automated with adb; needs a person).
+    *   [x] Memory, frame rates, process death and trim-memory on the emulator with 2 cores (2 GB RAM is not possible with the API 37 image). Found: the release build crashes on start (R8) and every visit to the Map tab keeps about 6 MB of native memory (section 3.4 and bugs 12 and 13 of pruebas.md).
+    *   [ ] Fix the release crash and the map's native memory growth; measure frame rates again on a real phone with the release build.
 
 ---
 

@@ -7,14 +7,18 @@ WCAG was written for the web; for a native Android app, criteria are read the wa
 the W3C note [Guidance on Applying WCAG 2 to Non-Web ICT](https://www.w3.org/TR/wcag2ict/)
 suggests (a "page" is a screen, "keyboard" includes hardware keyboards and Switch Access).
 
-**Last reviewed:** 21/11/2026, after the accessibility audit
-([pruebas.md](pruebas.md), section 3.1) the move of all texts to `strings.xml` and the Spanish translation.
+**Last reviewed:** 26/11/2026, after the TalkBack check of screen changes ([pruebas.md](pruebas.md),
+section 3.4). Before that: the accessibility audit (section 3.1), the move of all texts to
+`strings.xml` and the Spanish translation.
 
 **How it was checked:** accessibility tree dumps of every screen in the emulator
 (`uiautomator`, the data TalkBack reads), a script for touch targets and missing
 labels, WCAG contrast calculation for every theme color pair, and a pass at 200 %
-system font size. No full TalkBack pass and no keyboard pass have been done yet;
-criteria that depend on them say **Not tested**.
+system font size. On 26/11/2026 TalkBack 17 itself was run in the emulator and its spoken output
+was read from its verbose log while the screens were opened (section 3.4 of pruebas.md). Swiping
+from element to element could not be automated (adb's injected gestures and keys bypass TalkBack),
+so the full swipe-through and the keyboard pass are still open; criteria that depend on them say
+**Not tested** or **Partial**.
 
 | Status | Meaning |
 |---|---|
@@ -28,8 +32,8 @@ criteria that depend on them say **Not tested**.
 
 | | A (30) | AA (20) | Total |
 |---|---|---|---|
-| ✅ Pass | 18 | 16 | 34 |
-| ⚠️ Partial | 2 | 0 | 2 |
+| ✅ Pass | 19 | 16 | 35 |
+| ⚠️ Partial | 1 | 0 | 1 |
 | ❌ Fail | 0 | 0 | 0 |
 | ➖ N/A | 7 | 3 | 10 |
 | ❔ Not tested | 3 | 1 | 4 |
@@ -37,10 +41,13 @@ criteria that depend on them say **Not tested**.
 Open items, most important first:
 
 1. **Keyboard and Switch Access** (2.1.1, 2.1.2, 2.4.3, 2.4.7): not tested yet.
-2. **Screen changes** (2.4.2): every screen has a visible title marked as a heading, but a
-   change of screen is not announced as a new pane (`paneTitle`).
-3. **Full TalkBack pass** (1.3.2, 2.4.3): reading order looked right in the dumps but has not
-   been confirmed with TalkBack itself, including the map's "Show trip …" actions.
+2. **Full TalkBack swipe-through** (1.3.2, 2.4.3): reading order looked right in the dumps but
+   has not been confirmed by swiping with TalkBack, including the map's "Show trip …" actions
+   (TalkBack does announce "Actions available" on the map). Needs a person with the emulator or a
+   phone.
+3. **Focus after Back** (2.4.3): returning from a screen puts TalkBack's focus on the first element
+   of the previous screen (back arrow, search field or activity bell), not on the element that
+   opened the screen. Usable, but the user has to find their place again.
 
 ## 1. Perceivable
 
@@ -78,8 +85,8 @@ Open items, most important first:
 | 2.2.2 | Pause, Stop, Hide | A | ✅ Pass | Nothing moves or updates on its own: the onboarding pages and photo galleries only change when the user swipes or taps. Loading spinners are exempt. |
 | 2.3.1 | Three Flashes or Below Threshold | A | ✅ Pass | No flashing content. |
 | 2.4.1 | Bypass Blocks | A | ✅ Pass | Screens are short and have headings (A6), so TalkBack users can jump past repeated content with heading navigation. |
-| 2.4.2 | Page Titled | A | ⚠️ Partial | Every screen shows a title that is a heading, but a screen change is not announced as a new pane title. |
-| 2.4.3 | Focus Order | A | ❔ Not tested | The accessibility tree order is logical in the dumps; needs a keyboard and TalkBack pass. |
+| 2.4.2 | Page Titled | A | ✅ Pass | Every screen shows a title that is a heading. Screens opened on top of another one (new entry, trip, edit trip, someone else's profile, activity, settings, register) are panes (`semantics { paneTitle = … }` on their root), so TalkBack announces their title when they open ("Settings", "Trip", "Profile of niko"); selecting a tab announces the tab ("selected, Profile, Tab, 3 of 3"). Checked with TalkBack on 26/11/2026. |
+| 2.4.3 | Focus Order | A | ❔ Not tested | The accessibility tree order is logical in the dumps; needs a keyboard and TalkBack pass. Known gap: after Back, TalkBack's focus starts at the top of the previous screen instead of on the element that opened the screen. |
 | 2.4.4 | Link Purpose (In Context) | A | ✅ Pass | Buttons and rows say what they do ("View profile", "Edit trip Iceland", "Show list", "Open profile"). |
 | 2.4.5 | Multiple Ways | AA | ✅ Pass | A trip can be reached from the map, the feed, the search, the profile and the activity list. |
 | 2.4.6 | Headings and Labels | AA | ✅ Pass | Titles and section headings describe their content (A6); every field has a label. |

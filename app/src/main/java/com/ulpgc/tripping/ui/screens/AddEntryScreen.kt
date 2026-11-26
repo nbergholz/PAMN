@@ -79,6 +79,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -339,7 +340,9 @@ fun AddEntryScreen(
     // shrinks it when the keyboard opens, so the focused field and the
     // Save button stay reachable (point 41). The Save button of the top
     // bar is always visible above the keyboard.
-    Column(modifier = modifier.fillMaxSize().imePadding()) {
+    // TalkBack announces the pane title when this screen opens (WCAG 2.4.2).
+    val screenTitle = stringResource(if (isNewTrip) R.string.add_entry_title_new else R.string.add_entry_title_stop)
+    Column(modifier = modifier.fillMaxSize().imePadding().semantics { paneTitle = screenTitle }) {
         // Top bar: discard on the left, save on the right.
         Row(
             modifier = Modifier

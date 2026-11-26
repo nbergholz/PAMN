@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,7 +78,9 @@ fun TripDetailScreen(
 ) {
     val isOwner = trip.authorId == currentUserId
 
-    Column(modifier = modifier.fillMaxSize()) {
+    // TalkBack announces the pane title when this screen opens (WCAG 2.4.2).
+    val screenTitle = stringResource(R.string.trip_detail_title)
+    Column(modifier = modifier.fillMaxSize().semantics { paneTitle = screenTitle }) {
         // Top bar with the back arrow and, on your own trips, the pencil.
         Row(
             modifier = Modifier

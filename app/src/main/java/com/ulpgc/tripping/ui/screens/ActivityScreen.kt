@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -75,7 +76,9 @@ fun ActivityScreen(
     modifier: Modifier = Modifier,
     now: Long = System.currentTimeMillis()
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
+    // TalkBack announces the pane title when this screen opens (WCAG 2.4.2).
+    val screenTitle = stringResource(R.string.activity_title)
+    Column(modifier = modifier.fillMaxSize().semantics { paneTitle = screenTitle }) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

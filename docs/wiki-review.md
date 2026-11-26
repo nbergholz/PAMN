@@ -16,7 +16,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 | Status | Count | Main points |
 |---|---|---|
 | ✅ Implemented | 17 topics | MVVM with one-way data flow, coroutines, design patterns, Compose, Material 3, WCAG work, Firestore with offline cache and security rules, CI with unit tests and Android Lint, up-to-date dependencies, lifecycle-aware state collection |
-| ⚠️ Partly done | 8 items | TalkBack pass, performance profiling, ViewModel size, adaptive layouts, UI tests, static analysis (lint only) |
+| ⚠️ Partly done | 8 items | TalkBack swipe-through, release crash and map memory found while profiling, ViewModel size, adaptive layouts, UI tests, static analysis (lint only) |
 | ❌ Missing | 5 items | Crash reporting and logging, release signing and distribution, WorkManager retry, privacy policy, release strategies |
 
 ## ✅ Implemented
@@ -43,11 +43,16 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
 ## ⚠️ Partly done
 
-1. **Accessibility audit** (accessibility, regulations). The emulator audit is done, but the full
-   pass with TalkBack is still open, and two criteria are partial: 1.3.2 Meaningful Sequence and
-   2.4.2 Page Titled (screen changes are not announced).
-2. **Performance profiling** (interface design, coroutines). Memory and frame rate on an emulated
-   low-end device (phase 6 of the roadmap in [plan.md](plan.md)) have not been measured.
+1. **Accessibility audit** (accessibility, regulations). The emulator audit is done, and TalkBack
+   itself was checked on screen changes: screens opened on top of another one now announce their
+   title (2.4.2 passes). Still open: a full swipe-through with TalkBack (1.3.2, the map's actions),
+   which adb cannot automate, and focus returning to the top of the screen after Back (2.4.3).
+2. **Performance profiling** (interface design, coroutines). Measured on the emulator with 2 cores
+   ([pruebas.md](pruebas.md), section 3.4): Java memory is low and stable, process death and
+   trim-memory are handled. Frame times are not meaningful on this emulator (the system Settings app
+   drops as many frames). Two bugs were found: the release build crashes on start because of R8
+   (bug 12), and every visit to the Map tab keeps about 6 MB of native memory (bug 13). 2 GB RAM
+   could not be emulated with the API 37 image.
 3. **Single responsibility** (design principles). [`AppViewModel.kt`](../app/src/main/java/com/ulpgc/tripping/ui/viewmodel/AppViewModel.kt)
    has about 1,900 lines and covers map, feed, profile, settings and activity. Splitting it per
    feature would follow the principle better and make the code easier to explain and test.
@@ -101,8 +106,8 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 ## Suggested order
 
 1. Decide on Crashlytics and ktlint (both are new dependencies).
-2. Do the TalkBack pass and the performance profiling, and record the results in
-   [pruebas.md](pruebas.md).
+2. Fix the release crash (R8 `packageScope`) and the map's native memory growth; then measure frame
+   rates on a real phone with the release build.
 3. Add a privacy policy and a signed release build.
 
 ## Notes on the wiki material

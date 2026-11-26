@@ -117,6 +117,11 @@ La auditoría de accesibilidad (WCAG 2.1 AA, sección 3.1 de pruebas.md) revisó
 en el emulador, también con la fuente al 200 %, y corrigió diez problemas: el contraste de los
 bordes de los campos, los pines del mapa inaccesibles para TalkBack, áreas táctiles, etiquetas,
 encabezados y mensajes de estado.
+Después se comprobó con TalkBack que las pantallas anuncian su título al abrirse (antes solo se
+oía "Back, Button"; ahora son paneles) y se midió el rendimiento en el emulador con 2 núcleos
+(sección 3.4 de pruebas.md): memoria de Java baja y estable, restauración tras la muerte del
+proceso correcta, y dos errores pendientes: la *build* de *release* se cierra al arrancar por la
+configuración de R8 y cada visita al mapa deja ≈6 MB de memoria nativa sin liberar.
 
 ## Apartado 8 — Proceso de desarrollo y gestión del proyecto
 

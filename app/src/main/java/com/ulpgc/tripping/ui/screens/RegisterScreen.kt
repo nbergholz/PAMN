@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -73,12 +74,15 @@ fun RegisterScreen(
         errors = onRegister(fullName, username, email, password.text.toString(), repeatPassword.text.toString())
     }
 
+    // TalkBack announces the pane title when this screen opens (WCAG 2.4.2).
+    val screenTitle = stringResource(R.string.action_register)
     // SCROLL: keep the registration fields and submit action reachable
     // when the keyboard takes space or the device has a short window.
     Column(
         modifier = modifier
             .fillMaxSize()
             .imePadding()
+            .semantics { paneTitle = screenTitle }
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
