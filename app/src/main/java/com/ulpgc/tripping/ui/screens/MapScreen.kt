@@ -51,7 +51,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetScaffoldState
-import androidx.compose.material3.rememberStandardBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -191,9 +191,10 @@ fun MapScreen(
     // button only closes the sheet instead of leaving the app.
     BackHandler(enabled = selection !is MapSelection.None) { onMapClick() }
 
-    val sheetState = rememberStandardBottomSheetState(
+    // Hidden until a pin is picked; can be swiped away (Hidden stays enabled).
+    val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
-        skipHiddenState = false
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded)
     )
     val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
 

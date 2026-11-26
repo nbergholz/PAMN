@@ -226,6 +226,25 @@ salvo el cambio de correo, que falló hasta corregir la configuración de Fireba
 - **Viajes**: crear con fotos, editar, quitar una foto y borrar.
 - **Notificaciones push**: siguen llegando para likes, solicitudes y viajes nuevos.
 
+### 3.3 Actualización de dependencias y APIs obsoletas (26/11/2026)
+
+**Método.** Tras actualizar las dependencias (Compose BOM 2026.11, Firebase BoM 35, Kotlin 2.4,
+Gradle 9.9) y sustituir las APIs que Compose marca como obsoletas (campos de contraseña con
+`OutlinedSecureTextField` y `TextFieldState`; `rememberBottomSheetState` en el mapa), se recorrió la
+app en el emulador (`Medium_Phone_API_37.0`, cuenta `test`). No hubo ningún cierre inesperado.
+
+- **Mapa**: la hoja inferior se abre al tocar un pin (280 dp; en horizontal, el 40 % de la altura),
+  se expande, se oculta deslizando, con el botón atrás o tocando el mapa, y se vuelve a abrir.
+- **Contraseñas** (inicio de sesión, registro, Ajustes y borrar cuenta): el texto se oculta, el
+  icono del ojo lo muestra; los errores de validación (campo vacío, menos de 8 caracteres,
+  contraseñas distintas, contraseña incorrecta) aparecen y se borran al escribir en ese campo; la
+  tecla Hecho envía el formulario; tras guardar, los campos se vacían. El botón **Delete** sigue
+  desactivado con el campo vacío y una contraseña incorrecta no borra la cuenta.
+- **Resto**: feed con fotos, detalle de viaje, like y quitar like, búsqueda de personas, perfil
+  privado de otro usuario, lista de seguidores, actividad, nueva entrada (colores de pin, búsqueda de
+  lugares con Photon y selector de ubicación en vertical y horizontal), cerrar sesión e iniciarla.
+- **No probado en esta ronda**: subir fotos nuevas y la llegada de notificaciones push.
+
 ---
 
 ## 4. Errores detectados y correcciones
@@ -242,6 +261,7 @@ salvo el cambio de correo, que falló hasta corregir la configuración de Fireba
 | 8 | La guarda del error 6 descartaba un viaje *distinto* guardado mientras la primera escritura seguía en curso | Revisión de código | La guarda solo coincide con una llamada repetida con la misma entrada; los ids de viaje siguen siendo únicos dentro del mismo milisegundo |
 | 9 | Los *blobs* de fotos eliminadas de un viaje se quedaban en el documento: la limpieza escribía el mapa con `merge`, que fusiona los mapas anidados clave a clave y no borra nada | Revisión de código al escribir las reglas de seguridad | La limpieza sustituye el mapa entero con `update` |
 | 10 | Cambiar el correo en Ajustes siempre fallaba con un error genérico: la protección contra la enumeración de correos de Firebase Auth (activada por defecto en proyectos nuevos) bloquea `updateEmail` | Prueba manual tras publicar las reglas de seguridad | Protección desactivada en la consola (Authentication → Settings → User actions); documentado en [firebase/README.md](../firebase/README.md) |
+| 11 | Android Studio no podía sincronizar el proyecto tras actualizar AGP a 9.5.3 (versión más nueva que la que admite el IDE); en la línea de comandos el build funcionaba | Sincronización de Gradle en Android Studio | AGP se mantiene en 9.4.1 (comentario en `libs.versions.toml`) |
 
 ---
 

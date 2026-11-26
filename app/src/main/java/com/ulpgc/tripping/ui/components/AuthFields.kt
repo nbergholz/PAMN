@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -17,17 +21,23 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -37,8 +47,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ulpgc.tripping.R
@@ -46,6 +54,7 @@ import com.ulpgc.tripping.data.model.AuthError
 import com.ulpgc.tripping.data.model.AuthFieldError
 import com.ulpgc.tripping.ui.viewmodel.AuthViewModel
 import com.ulpgc.tripping.ui.theme.PAMNTheme
+import kotlinx.coroutines.flow.drop
 
 /** Rounded corners of the auth text fields (the pill shape of the sketch). */
 private val AuthFieldShape = RoundedCornerShape(28.dp)
@@ -90,32 +99,77 @@ fun AuthTextField(
 fun Modifier.autofillContentType(type: ContentType?): Modifier =
     if (type == null) this else semantics { contentType = type }
 
-/** [AuthTextField] for passwords, with an eye icon to show / hide the text. */
+/**
+ * Password input on top of [OutlinedSecureTextField]. The text lives in
+ * [state] (hoisted by the screen, saved across rotation); read it with
+ * `state.text` and empty it with `state.clearText()`. Unless [visible], the
+ * characters are hidden as the system setting says (some phones briefly show
+ * the last one typed).
+ */
+@Composable
+fun SecureField(
+    state: TextFieldState,
+    label: String,
+    modifier: Modifier = Modifier,
+    /** [ContentType.NewPassword] where a password is chosen, so password managers offer to save it. */
+    contentType: ContentType = ContentType.Password,
+    enabled: Boolean = true,
+    isError: Boolean = false,
+    supportingText: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    visible: Boolean = false,
+    shape: Shape = OutlinedTextFieldDefaults.shape,
+    imeAction: ImeAction = ImeAction.Default,
+    onImeAction: (() -> Unit)? = null
+) {
+    OutlinedSecureTextField(
+        state = state,
+        modifier = modifier
+            .fillMaxWidth()
+            .autofillContentType(contentType),
+        enabled = enabled,
+        label = { Text(label) },
+        supportingText = supportingText,
+        trailingIcon = trailingIcon,
+        isError = isError,
+        textObfuscationMode = if (visible) TextObfuscationMode.Visible else TextObfuscationMode.System,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = imeAction,
+            autoCorrectEnabled = false
+        ),
+        onKeyboardAction = onImeAction?.let { action -> KeyboardActionHandler { action() } },
+        shape = shape
+    )
+}
+
+/** [SecureField] of the login / register forms, with an eye icon to show / hide the text. */
 @Composable
 fun PasswordField(
-    value: String,
-    onValueChange: (String) -> Unit,
+    state: TextFieldState,
     label: String,
     error: AuthFieldError?,
     modifier: Modifier = Modifier,
     /** [ContentType.NewPassword] where a password is chosen, so password managers offer to save it. */
     contentType: ContentType = ContentType.Password,
     imeAction: ImeAction = ImeAction.Next,
-    onImeAction: () -> Unit = {}
+    onImeAction: () -> Unit = {},
+    /** Called after every edit, e.g. to clear the field's error. */
+    onTextChange: () -> Unit = {}
 ) {
     var visible by rememberSaveable { mutableStateOf(false) }
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier
-            .fillMaxWidth()
-            .autofillContentType(contentType),
-        label = { Text(label) },
-        singleLine = true,
-        shape = AuthFieldShape,
+    val currentOnTextChange by rememberUpdatedState(onTextChange)
+    LaunchedEffect(state) {
+        // drop(1): the current text is not an edit.
+        snapshotFlow { state.text.toString() }.drop(1).collect { currentOnTextChange() }
+    }
+    SecureField(
+        state = state,
+        label = label,
+        modifier = modifier,
+        contentType = contentType,
         isError = error != null,
         supportingText = error?.let { { Text(it.message()) } },
-        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             IconButton(onClick = { visible = !visible }) {
                 Icon(
@@ -124,8 +178,10 @@ fun PasswordField(
                 )
             }
         },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
-        keyboardActions = KeyboardActions(onAny = { onImeAction() })
+        visible = visible,
+        shape = AuthFieldShape,
+        imeAction = imeAction,
+        onImeAction = onImeAction
     )
 }
 
@@ -222,7 +278,7 @@ private fun AuthFieldsPreview() {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AuthTextField(value = "daniela", onValueChange = {}, label = "Username", error = null)
-            PasswordField(value = "password", onValueChange = {}, label = "Password", error = null)
+            PasswordField(state = rememberTextFieldState("password"), label = "Password", error = null)
             AuthSwitchLink(prompt = "Already registered?", action = "Log in", onClick = {})
             AuthSubmitButton(text = "Continue", isLoading = false, onClick = {})
             AuthErrorMessage(error = AuthError.NETWORK)
