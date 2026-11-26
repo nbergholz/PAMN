@@ -37,8 +37,9 @@ se adjunta a cada ejecución como artefacto `lint-report` (en local: `app/build/
 La primera ejecución local (24/11/2026) dio 0 errores y 38 avisos; tras limpiar recursos sin usar y
 pequeños avisos de código quedaron 22. Después, las alturas de ventana se leen con `LocalWindowInfo`
 (en lugar de `screenHeightDp`) y los recursos de los pines con `LocalResources` (18 avisos). Tras
-actualizar las dependencias y las herramientas (Gradle 9.9, AGP 9.5, Kotlin 2.4, Compose BOM
-2026.11, Firebase BoM 35) quedan 3 avisos, todos del icono del lanzador.
+actualizar las dependencias y las herramientas (Gradle 9.9, Kotlin 2.4, Compose BOM 2026.11,
+Firebase BoM 35) quedan 4 avisos: tres del icono del lanzador y la versión nueva de AGP, que se
+mantiene en 9.4.1 porque Android Studio todavía no admite la 9.5 y no podía sincronizar el proyecto.
 
 ---
 

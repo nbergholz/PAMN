@@ -68,7 +68,8 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
 10. **Static analysis in CI** (quality example: ktlint, CI and Gradle). CI runs Android Lint
     (`lintDebug`) in its own job and fails on errors; the first run found 0 errors and 38
-    warnings; after two clean-ups and the dependency updates 3 remain (launcher icon details). ktlint and detekt are not used; ktlint needs a new Gradle plugin.
+    warnings; after two clean-ups and the dependency updates 4 remain (launcher icon details, and AGP 9.5, which
+    stays at 9.4.1 until Android Studio supports it). ktlint and detekt are not used; ktlint needs a new Gradle plugin.
 
 ## ❌ Missing
 

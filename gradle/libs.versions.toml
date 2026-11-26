@@ -1,5 +1,6 @@
 [versions]
-agp = "9.5.3"
+# Not newer than the AGP version the team's Android Studio supports, or the IDE cannot sync.
+agp = "9.4.1"
 coreKtx = "1.19.1"
 junit = "4.13.2"
 junitVersion = "1.3.0"
