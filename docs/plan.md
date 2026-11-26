@@ -240,8 +240,9 @@ Real-time push through **Firebase Cloud Messaging** and a free **Cloudflare Work
     *   [x] Accessibility audit of all screens in the emulator: touch targets, labels, contrast, 200 % font size; ten problems fixed (see [docs/pruebas.md](pruebas.md), section 3.1).
     *   [x] TalkBack check of screen changes: screens opened on top of another one now announce their title (pane titles, see [docs/pruebas.md](pruebas.md), section 3.4).
     *   [ ] Full swipe-through with TalkBack, including the map's trip actions (cannot be automated with adb; needs a person).
-    *   [x] Memory, frame rates, process death and trim-memory on the emulator with 2 cores (2 GB RAM is not possible with the API 37 image). Found: the release build crashes on start (R8) and every visit to the Map tab keeps about 6 MB of native memory (section 3.4 and bugs 12 and 13 of pruebas.md).
-    *   [ ] Fix the release crash and the map's native memory growth; measure frame rates again on a real phone with the release build.
+    *   [x] Memory, frame rates, process death and trim-memory on the emulator with 2 cores (2 GB RAM is not possible with the API 37 image). Found: the release build crashed on start (R8) and every visit to the Map tab keeps about 6 MB of native memory (section 3.4 and bugs 12 and 13 of pruebas.md).
+    *   [x] Fix the release crash: R8 now optimizes the whole app instead of only `androidx`, `kotlin` and `kotlinx` (R8's partial mode caused it); smoke test of the release build passed.
+    *   [ ] Fix the map's native memory growth; measure frame rates again on a real phone with the release build.
 
 ---
 

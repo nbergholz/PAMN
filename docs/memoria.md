@@ -120,8 +120,9 @@ encabezados y mensajes de estado.
 Después se comprobó con TalkBack que las pantallas anuncian su título al abrirse (antes solo se
 oía "Back, Button"; ahora son paneles) y se midió el rendimiento en el emulador con 2 núcleos
 (sección 3.4 de pruebas.md): memoria de Java baja y estable, restauración tras la muerte del
-proceso correcta, y dos errores pendientes: la *build* de *release* se cierra al arrancar por la
-configuración de R8 y cada visita al mapa deja ≈6 MB de memoria nativa sin liberar.
+proceso correcta, y dos errores: la *build* de *release* se cerraba al arrancar por el modo parcial
+de R8 (corregido: R8 optimiza toda la app) y cada visita al mapa deja ≈6 MB de memoria nativa sin
+liberar (pendiente).
 
 ## Apartado 8 — Proceso de desarrollo y gestión del proyecto
 

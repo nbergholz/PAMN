@@ -16,7 +16,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 | Status | Count | Main points |
 |---|---|---|
 | ✅ Implemented | 17 topics | MVVM with one-way data flow, coroutines, design patterns, Compose, Material 3, WCAG work, Firestore with offline cache and security rules, CI with unit tests and Android Lint, up-to-date dependencies, lifecycle-aware state collection |
-| ⚠️ Partly done | 8 items | TalkBack swipe-through, release crash and map memory found while profiling, ViewModel size, adaptive layouts, UI tests, static analysis (lint only) |
+| ⚠️ Partly done | 8 items | TalkBack swipe-through, map memory growth found while profiling, ViewModel size, adaptive layouts, UI tests, static analysis (lint only) |
 | ❌ Missing | 5 items | Crash reporting and logging, release signing and distribution, WorkManager retry, privacy policy, release strategies |
 
 ## ✅ Implemented
@@ -37,7 +37,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 | Sensors and data integration | GPS location with a permission rationale, the system photo picker, external data sources (Photon, Nominatim, OpenFreeMap) behind interfaces, OSM user agent sent on every request. |
 | Lifecycle and DevOps; GitHub Actions | Git Flow, Conventional Commits, pull request template. GitHub Actions runs two parallel jobs on every push and pull request: the JVM unit tests (157 tests) and Android Lint, which prints every warning in the log and attaches the HTML report as the `lint-report` artifact. The Worker and the security rules have their own test suites. |
 | Maintenance; dependency updates | Libraries and tools are current (November 2026): Compose BOM 2026.11, AndroidX core 1.19, lifecycle 2.11, Firebase BoM 35, Kotlin 2.4, Gradle 9.9, `compileSdk` 37.1. The Compose APIs these versions deprecate were replaced (`SecureTextField` for passwords, `rememberBottomSheetState`, `LocalWindowInfo`, `LocalResources`). Two exceptions on purpose: AGP stays at 9.4.1 because Android Studio cannot sync with 9.5 yet, and push registration keeps the FCM token API, which Firebase deprecates but still supports. |
-| App deployment (partial basis) | Release build type with R8 optimization enabled; language split disabled so the in-app language switch works from an app bundle. |
+| App deployment (partial basis) | Release build type with R8 optimizing the whole app (a smoke test of the release APK passed); language split disabled so the in-app language switch works from an app bundle. |
 | Databases; regulations (data protection) | Firestore security rules for every collection, tested against the emulator (34 tests): users edit only their own documents and can only add or remove their own uid on other people's (likes, follows, follow requests). Updates write only the changed fields. The e-mail is no longer stored in the public profile. See [firebase/README.md](../firebase/README.md). |
 | Errors and logging (user side) | Errors are shown as short messages with a Retry action; offline saves are kept and synced later; account deletion is available. |
 
@@ -50,9 +50,9 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 2. **Performance profiling** (interface design, coroutines). Measured on the emulator with 2 cores
    ([pruebas.md](pruebas.md), section 3.4): Java memory is low and stable, process death and
    trim-memory are handled. Frame times are not meaningful on this emulator (the system Settings app
-   drops as many frames). Two bugs were found: the release build crashes on start because of R8
-   (bug 12), and every visit to the Map tab keeps about 6 MB of native memory (bug 13). 2 GB RAM
-   could not be emulated with the API 37 image.
+   drops as many frames). Two bugs were found: the release build crashed on start because of R8's
+   partial mode (bug 12, fixed: R8 now optimizes the whole app), and every visit to the Map tab keeps
+   about 6 MB of native memory (bug 13, open). 2 GB RAM could not be emulated with the API 37 image.
 3. **Single responsibility** (design principles). [`AppViewModel.kt`](../app/src/main/java/com/ulpgc/tripping/ui/viewmodel/AppViewModel.kt)
    has about 1,900 lines and covers map, feed, profile, settings and activity. Splitting it per
    feature would follow the principle better and make the code easier to explain and test.
@@ -106,8 +106,8 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 ## Suggested order
 
 1. Decide on Crashlytics and ktlint (both are new dependencies).
-2. Fix the release crash (R8 `packageScope`) and the map's native memory growth; then measure frame
-   rates on a real phone with the release build.
+2. Fix the map's native memory growth; then measure frame rates on a real phone with the release
+   build.
 3. Add a privacy policy and a signed release build.
 
 ## Notes on the wiki material

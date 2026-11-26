@@ -50,9 +50,13 @@ android {
 
     buildTypes {
         release {
+            // R8 optimizes the whole app (the default package scope "**").
+            // Do not limit it with packageScope: R8's partial mode moved
+            // kotlin.text.StringsKt__StringBuilderKt out of its package while
+            // its package-private superclass stayed, and the release build
+            // crashed on start with an IllegalAccessError.
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }
