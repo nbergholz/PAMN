@@ -5,9 +5,9 @@ This document compares Tripping with the good-practice articles of the course wi
 only partly done and what is missing. Items that do not apply to this app are listed at the end with
 the reason.
 
-State of the code: `feature/ci-lint` at commit `3d0d522` (26 November 2026), after the security rules,
-the separate Android Lint job, the lint clean-ups, the dependency updates and the replacement of
-deprecated Compose APIs.
+State of the code: `feature/wiki-improvements` (26 November 2026), after the security rules, the
+separate Android Lint job, the lint clean-ups, the dependency updates, the replacement of deprecated
+Compose APIs and the switch to lifecycle-aware state collection.
 
 Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
@@ -15,8 +15,8 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
 | Status | Count | Main points |
 |---|---|---|
-| ✅ Implemented | 16 topics | MVVM with one-way data flow, coroutines, design patterns, Compose, Material 3, WCAG work, Firestore with offline cache and security rules, CI with unit tests and Android Lint, up-to-date dependencies |
-| ⚠️ Partly done | 9 items | TalkBack pass, performance profiling, lifecycle-aware collection, ViewModel size, adaptive layouts, UI tests, static analysis (lint only) |
+| ✅ Implemented | 17 topics | MVVM with one-way data flow, coroutines, design patterns, Compose, Material 3, WCAG work, Firestore with offline cache and security rules, CI with unit tests and Android Lint, up-to-date dependencies, lifecycle-aware state collection |
+| ⚠️ Partly done | 8 items | TalkBack pass, performance profiling, ViewModel size, adaptive layouts, UI tests, static analysis (lint only) |
 | ❌ Missing | 5 items | Crash reporting and logging, release signing and distribution, WorkManager retry, privacy policy, release strategies |
 
 ## ✅ Implemented
@@ -25,6 +25,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 |---|---|
 | Architecture; MVVM | Single activity, Navigation Compose, ViewModels with one `StateFlow` each and intent-style functions; composables hold no business logic. This is MVVM with unidirectional data flow, close to MVI. |
 | Base architecture and components; callbacks | No Fragments or long-running Services to manage. UI state survives rotation through the ViewModels, `rememberSaveable` and `rememberTextFieldState` (11 files). FCM runs in its own `TrippingMessagingService`. |
+| Lifecycle-aware state collection | [`PamnApp.kt`](../app/src/main/java/com/ulpgc/tripping/PamnApp.kt) collects the UI state of both ViewModels with `collectAsStateWithLifecycle()` (`lifecycle-runtime-compose`), so collection and recomposition stop while the app is in the background. The repositories' Firestore listeners still run in `viewModelScope`; pausing them would need `stateIn(WhileSubscribed)`. |
 | Kotlin coroutines | `viewModelScope` for all async work. Blocking and CPU work runs on `Dispatchers.IO` / `Dispatchers.Default` (repositories, [`PhotoCompressor`](../app/src/main/java/com/ulpgc/tripping/data/remote/PhotoCompressor.kt), geocoders). Tests use `kotlinx-coroutines-test`. |
 | Design patterns and principles | Repository (`AppDataRepository`, `AuthRepository`); Strategy and Adapter through small `fun interface` services with swappable implementations (Photon, Nominatim); Observer (`StateFlow`, Firestore listeners); Facade (the repositories hide Firestore from the UI); fakes in tests through constructor parameters. |
 | Programming languages; frameworks | Kotlin, coroutines, Flow, Jetpack (ViewModel, Navigation) and Jetpack Compose, the stack the course recommends. |
@@ -47,27 +48,23 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
    2.4.2 Page Titled (screen changes are not announced).
 2. **Performance profiling** (interface design, coroutines). Memory and frame rate on an emulated
    low-end device (phase 6 of the roadmap in [plan.md](plan.md)) have not been measured.
-3. **Lifecycle-aware state collection** (callbacks, coroutines). [`PamnApp.kt`](../app/src/main/java/com/ulpgc/tripping/PamnApp.kt)
-   collects the UI state with `collectAsState()`. `collectAsStateWithLifecycle()` would stop
-   collecting while the app is in the background. Lifecycle is now at 2.11, so only the
-   `lifecycle-runtime-compose` dependency is missing.
-4. **Single responsibility** (design principles). [`AppViewModel.kt`](../app/src/main/java/com/ulpgc/tripping/ui/viewmodel/AppViewModel.kt)
+3. **Single responsibility** (design principles). [`AppViewModel.kt`](../app/src/main/java/com/ulpgc/tripping/ui/viewmodel/AppViewModel.kt)
    has about 1,900 lines and covers map, feed, profile, settings and activity. Splitting it per
    feature would follow the principle better and make the code easier to explain and test.
-5. **Key-value storage** (databases). `LanguageStore` and `OnboardingStore` use `SharedPreferences`;
+4. **Key-value storage** (databases). `LanguageStore` and `OnboardingStore` use `SharedPreferences`;
    the wiki recommends moving progressively to DataStore. Low priority, since only two small values
    are stored.
-6. **Adaptive layouts** (interface design). Sizes that depend on the window (the map's bottom sheet,
+5. **Adaptive layouts** (interface design). Sizes that depend on the window (the map's bottom sheet,
    the location picker, the follower lists) read the real window height and were checked in
    landscape. There is still no `WindowSizeClass` handling, so tablets and foldables show the phone
    layout stretched.
-7. **UI and instrumented tests** (lifecycle and DevOps). Unit tests are extensive, but the only
+6. **UI and instrumented tests** (lifecycle and DevOps). Unit tests are extensive, but the only
    instrumented test is the template `ExampleInstrumentedTest`. There are no Compose UI or Espresso
    tests of the main flows; they are checked by hand in the emulator ([pruebas.md](pruebas.md), section 3).
-8. **Functional animations** (technical interfaces, interface design). Only the onboarding is
+7. **Functional animations** (technical interfaces, interface design). Only the onboarding is
    animated. `AnimatedVisibility` or `animate*AsState` could make state changes (loading, likes,
    expanding content) easier to follow.
-9. **Static analysis in CI** (quality example: ktlint, CI and Gradle). Android Lint runs in its own CI
+8. **Static analysis in CI** (quality example: ktlint, CI and Gradle). Android Lint runs in its own CI
    job and fails on errors. The first run found 0 errors and 38 warnings; after two clean-ups and the
    dependency updates 4 remain: three launcher icon details and the AGP 9.5 update, which waits for
    Android Studio. ktlint and detekt are not used; ktlint needs a new Gradle plugin.
@@ -103,12 +100,10 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
 ## Suggested order
 
-1. Switch to `collectAsStateWithLifecycle()` (small; needs the `lifecycle-runtime-compose`
-   dependency).
-2. Decide on Crashlytics and ktlint (both are new dependencies).
-3. Do the TalkBack pass and the performance profiling, and record the results in
+1. Decide on Crashlytics and ktlint (both are new dependencies).
+2. Do the TalkBack pass and the performance profiling, and record the results in
    [pruebas.md](pruebas.md).
-4. Add a privacy policy and a signed release build.
+3. Add a privacy policy and a signed release build.
 
 ## Notes on the wiki material
 
