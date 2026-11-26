@@ -13,8 +13,8 @@ chat-style feed, and friends get push notifications when you post something.
 
 ## 👥 Authors
 
-* **Daniela Melián** ([@daniela280704](https://github.com/daniela280704))
-* **Niklas Bergholz** ([@nbergholz](https://github.com/nbergholz))
+* **Daniela Melián Salem** ([@daniela280704](https://github.com/daniela280704))
+* **Niklas Bergholz Cabrera** ([@nbergholz](https://github.com/nbergholz))
 
 ## ✨ Features
 
@@ -144,13 +144,13 @@ Source of truth: [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 
 | Tool | Version |
 |------|---------|
-| Kotlin / Jetpack Compose BOM | 2.2.10 / 2026.02.01 |
-| Gradle / Android Gradle Plugin | 9.6.0 / 9.4.1 |
+| Kotlin / Jetpack Compose BOM | 2.4.21 / 2026.11.01 |
+| Gradle / Android Gradle Plugin | 9.9.2 / 9.4.1 |
 | Navigation Compose | 2.10.2 |
-| Firebase BOM (Auth, Firestore, Messaging) | 34.4.0 |
-| MapLibre Android | 13.7.1 |
+| Firebase BOM (Auth, Firestore, Messaging) | 35.2.0 |
+| MapLibre Android | 13.8.0 |
 | Coil | 2.7.0 |
-| `minSdk` / `targetSdk` | 24 (Android 7.0) / 37 |
+| `minSdk` / `compileSdk` / `targetSdk` | 24 (Android 7.0) / 37.1 / 37 |
 | `applicationId` / `versionName` | `com.ulpgc.tripping` / 1.0 |
 
 ## 🛠️ Build and test
@@ -168,14 +168,17 @@ Source of truth: [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 |-------|-------------------------------------|
 | Unit tests (JVM, no device) | `./gradlew testDebugUnitTest` |
 | Debug APK | `./gradlew assembleDebug` |
+| Android Lint | `./gradlew lintDebug` |
 | Full build with lint and tests | `./gradlew build` |
 | Worker tests | `npm test` inside `notify-worker/` |
 | Firestore rules tests (local emulator, needs Java) | `npm test` inside `firebase/` |
 
 The unit tests (JUnit 4, more than 100) cover the ViewModel logic with fakes, the Photon parser, pin
 clustering, activity grouping and the welcome tour. GitHub Actions
-([`.github/workflows/android-tests.yml`](.github/workflows/android-tests.yml)) runs them on every
-push to the Git Flow branches and on every pull request into `develop` or `main`.
+([`.github/workflows/android-tests.yml`](.github/workflows/android-tests.yml)) runs them and Android
+Lint on every push to the Git Flow branches and on every pull request into `develop` or `main`. Lint
+runs as a separate job and fails only on errors; its warnings are listed in the job log, and the full
+HTML report is attached to each run as the `lint-report` artifact.
 
 ## ⚠️ Known limitations
 

@@ -21,6 +21,7 @@ Run from the repository root. On Windows use `gradlew.bat`, elsewhere `./gradlew
 |------|---------|
 | Build debug APK | `gradlew.bat assembleDebug` |
 | Unit tests (JVM, no device needed) | `gradlew.bat testDebugUnitTest` |
+| Android Lint (as in CI) | `gradlew.bat lintDebug` |
 | Full build incl. lint and tests | `gradlew.bat build` |
 | Single test class | `gradlew.bat testDebugUnitTest --tests "com.ulpgc.tripping.AppViewModelTest"` |
 
@@ -148,5 +149,6 @@ code:
 - `org.json` is a real test dependency because `android.jar` only ships empty stubs; parsers such as
   the Photon parser can therefore be tested on the JVM.
 - Add or update tests for logic you change.
-- GitHub Actions (`.github/workflows/android-tests.yml`) runs `testDebugUnitTest` on pushes and PRs;
-  keep its SDK package in sync with `compileSdk`.
+- GitHub Actions (`.github/workflows/android-tests.yml`) runs `testDebugUnitTest` and `lintDebug` on
+  pushes and PRs; keep its SDK package in sync with `compileSdk`. Lint fails the build on errors only,
+  so new code must not introduce lint errors.

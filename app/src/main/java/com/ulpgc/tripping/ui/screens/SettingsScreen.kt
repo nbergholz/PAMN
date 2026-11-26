@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -63,7 +65,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
@@ -79,6 +80,7 @@ import com.ulpgc.tripping.data.model.ProfileEditError
 import com.ulpgc.tripping.data.model.User
 import com.ulpgc.tripping.ui.components.Avatar
 import com.ulpgc.tripping.ui.components.ConfirmDialog
+import com.ulpgc.tripping.ui.components.SecureField
 import com.ulpgc.tripping.ui.components.autofillContentType
 import com.ulpgc.tripping.ui.components.rememberNotificationEnabler
 import com.ulpgc.tripping.ui.components.rememberNotificationsEnabled
@@ -136,7 +138,7 @@ fun SettingsScreen(
     var username by rememberSaveable(user.username) { mutableStateOf(user.username) }
     var email by rememberSaveable(user.email) { mutableStateOf(user.email) }
     // Needed only when the e-mail changes: Firebase Auth re-authenticates.
-    var profilePassword by rememberSaveable { mutableStateOf("") }
+    val profilePassword = rememberTextFieldState()
     // The result of a save is one-shot feedback: it must not outlive this
     // visit of the screen (a new visit, a rotation), or "Profile updated"
     // would come back on its own without any new action (point 37).
@@ -147,9 +149,9 @@ fun SettingsScreen(
     // The profile is saved against Firestore: the result arrives async.
     val scope = rememberCoroutineScope()
 
-    var currentPassword by rememberSaveable { mutableStateOf("") }
-    var newPassword by rememberSaveable { mutableStateOf("") }
-    var confirmPassword by rememberSaveable { mutableStateOf("") }
+    val currentPassword = rememberTextFieldState()
+    val newPassword = rememberTextFieldState()
+    val confirmPassword = rememberTextFieldState()
     // One-shot feedback, same rule as the profile result (point 37).
     var passwordMessage by remember { mutableStateOf("") }
     var passwordOk by remember { mutableStateOf(false) }
@@ -252,17 +254,11 @@ fun SettingsScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
                     )
-                    OutlinedTextField(
-                        value = profilePassword,
-                        onValueChange = { profilePassword = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .autofillContentType(ContentType.Password),
-                        label = { Text(stringResource(R.string.field_current_password)) },
+                    SecureField(
+                        state = profilePassword,
+                        label = stringResource(R.string.field_current_password),
                         supportingText = { Text(stringResource(R.string.settings_password_for_email)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                        contentType = ContentType.Password
                     )
                     Button(
                         onClick = {
@@ -271,11 +267,11 @@ fun SettingsScreen(
                             // message only appears when everything took it.
                             scope.launch {
                                 val error =
-                                    onUpdateProfile(username, email, profilePassword)
+                                    onUpdateProfile(username, email, profilePassword.text.toString())
                                 profileOk = error == null
                                 profileMessage = when (error) {
                                     null -> {
-                                        profilePassword = ""
+                                        profilePassword.clearText()
                                         resources.getString(R.string.settings_profile_updated)
                                     }
                                     ProfileEditError.EMPTY_USERNAME -> resources.getString(R.string.settings_error_empty_username)
@@ -284,7 +280,7 @@ fun SettingsScreen(
                                     ProfileEditError.EMAIL_TAKEN ->
                                         resources.getString(R.string.settings_error_email_taken)
                                     ProfileEditError.WRONG_PASSWORD ->
-                                        if (profilePassword.isBlank()) {
+                                        if (profilePassword.text.isBlank()) {
                                             resources.getString(R.string.settings_error_password_needed)
                                         } else {
                                             resources.getString(R.string.settings_error_wrong_password)
@@ -306,38 +302,20 @@ fun SettingsScreen(
             item(key = "change-password") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(stringResource(R.string.settings_change_password))
-                    OutlinedTextField(
-                        value = currentPassword,
-                        onValueChange = { currentPassword = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .autofillContentType(ContentType.Password),
-                        label = { Text(stringResource(R.string.field_current_password)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    SecureField(
+                        state = currentPassword,
+                        label = stringResource(R.string.field_current_password),
+                        contentType = ContentType.Password
                     )
-                    OutlinedTextField(
-                        value = newPassword,
-                        onValueChange = { newPassword = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .autofillContentType(ContentType.NewPassword),
-                        label = { Text(stringResource(R.string.field_new_password)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    SecureField(
+                        state = newPassword,
+                        label = stringResource(R.string.field_new_password),
+                        contentType = ContentType.NewPassword
                     )
-                    OutlinedTextField(
-                        value = confirmPassword,
-                        onValueChange = { confirmPassword = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .autofillContentType(ContentType.NewPassword),
-                        label = { Text(stringResource(R.string.field_confirm_new_password)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    SecureField(
+                        state = confirmPassword,
+                        label = stringResource(R.string.field_confirm_new_password),
+                        contentType = ContentType.NewPassword
                     )
                     Button(
                         onClick = {
@@ -345,13 +323,17 @@ fun SettingsScreen(
                             // only appears when the password really changed.
                             scope.launch {
                                 val error =
-                                    onChangePassword(currentPassword, newPassword, confirmPassword)
+                                    onChangePassword(
+                                        currentPassword.text.toString(),
+                                        newPassword.text.toString(),
+                                        confirmPassword.text.toString()
+                                    )
                                 passwordOk = error == null
                                 passwordMessage = when (error) {
                                     null -> {
-                                        currentPassword = ""
-                                        newPassword = ""
-                                        confirmPassword = ""
+                                        currentPassword.clearText()
+                                        newPassword.clearText()
+                                        confirmPassword.clearText()
                                         resources.getString(R.string.settings_password_changed)
                                     }
                                     PasswordChangeError.WRONG_CURRENT ->
@@ -595,7 +577,7 @@ private fun DeleteAccountDialog(
     onDelete: (password: String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var password by rememberSaveable { mutableStateOf("") }
+    val password = rememberTextFieldState()
     val busy = state == AccountDeletion.InProgress
     val error = (state as? AccountDeletion.Failed)?.error
     AlertDialog(
@@ -605,18 +587,11 @@ private fun DeleteAccountDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.delete_account_message))
                 Text(stringResource(R.string.delete_account_password_hint))
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .autofillContentType(ContentType.Password),
-                    label = { Text(stringResource(R.string.field_password)) },
-                    singleLine = true,
+                SecureField(
+                    state = password,
+                    label = stringResource(R.string.field_password),
                     enabled = !busy,
-                    isError = error == AccountDeletionError.WRONG_PASSWORD,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    isError = error == AccountDeletionError.WRONG_PASSWORD
                 )
                 if (busy) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -642,7 +617,7 @@ private fun DeleteAccountDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onDelete(password) }, enabled = password.isNotEmpty() && !busy) {
+            TextButton(onClick = { onDelete(password.text.toString()) }, enabled = password.text.isNotEmpty() && !busy) {
                 Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
             }
         },

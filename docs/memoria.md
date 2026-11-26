@@ -123,7 +123,7 @@ encabezados y mensajes de estado.
 - Git Flow + flujo de *pull requests* en GitHub; Conventional Commits (`feat:`, `fix:`, `test:`,
   `docs:`, `chore:`).
 - No se hacen commits directamente en `main` ni en `develop`.
-- CI con GitHub Actions sobre la suite JVM (Java 17, SDK `platforms;android-37.0`).
+- CI con GitHub Actions sobre la suite JVM y Android Lint (Java 17, SDK `platforms;android-37.1`).
 - Ramas: `feature/*`, `release/*`, `hotfix/*`.
 
 ## Apartado 9 — Uso de IA generativa

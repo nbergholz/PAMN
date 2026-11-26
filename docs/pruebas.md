@@ -13,7 +13,7 @@ detectados con su corrección. Es la base del apartado *Pruebas y validación* d
 |---|---|
 | Emulador usado para las pruebas manuales | `Medium_Phone_API_37.0` (Android API 37) |
 | Versión mínima soportada por la app | `minSdk 24` (Android 7.0); las pruebas manuales se repiten en una API baja cuando aplica |
-| Entorno local de ejecución de tests | Windows + Android Studio JBR (Java 17), Gradle 9.6 (wrapper) |
+| Entorno local de ejecución de tests | Windows + Android Studio JBR (Java 17), Gradle 9.9 (wrapper) |
 | CI (GitHub Actions) | `ubuntu-latest`, Java 17 (Temurin), workflow [`.github/workflows/android-tests.yml`](../.github/workflows/android-tests.yml) |
 | Cuentas de prueba | `test` / `passwort` y `test2` / `passwort`; `Pedro` guarda los viajes de demostración. No se crean otras cuentas de prueba |
 
@@ -23,6 +23,7 @@ detectados con su corrección. Es la base del apartado *Pruebas y validación* d
 # Windows
 gradlew.bat testDebugUnitTest     # solo tests JVM
 gradlew.bat assembleDebug         # compila la app
+gradlew.bat lintDebug             # Android Lint, como en CI
 
 # Linux/macOS
 ./gradlew testDebugUnitTest
@@ -30,7 +31,15 @@ gradlew.bat assembleDebug         # compila la app
 
 En GitHub Actions el workflow se ejecuta en cada *push* a `feature/**`, `release/**`, `hotfix/**`,
 `develop` y `main`, y en cada PR contra `develop` o `main`, de modo que cada PR muestra si la suite
-entera pasa antes de integrarlo.
+entera pasa antes de integrarlo. En paralelo, un segundo job ejecuta **Android Lint** (`lintDebug`), que
+hace fallar el CI si encuentra errores; los avisos aparecen en el log del job y el informe HTML completo
+se adjunta a cada ejecución como artefacto `lint-report` (en local: `app/build/reports/lint-results-debug.html`).
+La primera ejecución local (24/11/2026) dio 0 errores y 38 avisos; tras limpiar recursos sin usar y
+pequeños avisos de código quedaron 22. Después, las alturas de ventana se leen con `LocalWindowInfo`
+(en lugar de `screenHeightDp`) y los recursos de los pines con `LocalResources` (18 avisos). Tras
+actualizar las dependencias y las herramientas (Gradle 9.9, Kotlin 2.4, Compose BOM 2026.11,
+Firebase BoM 35) quedan 4 avisos: tres del icono del lanzador y la versión nueva de AGP, que se
+mantiene en 9.4.1 porque Android Studio todavía no admite la 9.5 y no podía sincronizar el proyecto.
 
 ---
 
@@ -217,6 +226,25 @@ salvo el cambio de correo, que falló hasta corregir la configuración de Fireba
 - **Viajes**: crear con fotos, editar, quitar una foto y borrar.
 - **Notificaciones push**: siguen llegando para likes, solicitudes y viajes nuevos.
 
+### 3.3 Actualización de dependencias y APIs obsoletas (26/11/2026)
+
+**Método.** Tras actualizar las dependencias (Compose BOM 2026.11, Firebase BoM 35, Kotlin 2.4,
+Gradle 9.9) y sustituir las APIs que Compose marca como obsoletas (campos de contraseña con
+`OutlinedSecureTextField` y `TextFieldState`; `rememberBottomSheetState` en el mapa), se recorrió la
+app en el emulador (`Medium_Phone_API_37.0`, cuenta `test`). No hubo ningún cierre inesperado.
+
+- **Mapa**: la hoja inferior se abre al tocar un pin (280 dp; en horizontal, el 40 % de la altura),
+  se expande, se oculta deslizando, con el botón atrás o tocando el mapa, y se vuelve a abrir.
+- **Contraseñas** (inicio de sesión, registro, Ajustes y borrar cuenta): el texto se oculta, el
+  icono del ojo lo muestra; los errores de validación (campo vacío, menos de 8 caracteres,
+  contraseñas distintas, contraseña incorrecta) aparecen y se borran al escribir en ese campo; la
+  tecla Hecho envía el formulario; tras guardar, los campos se vacían. El botón **Delete** sigue
+  desactivado con el campo vacío y una contraseña incorrecta no borra la cuenta.
+- **Resto**: feed con fotos, detalle de viaje, like y quitar like, búsqueda de personas, perfil
+  privado de otro usuario, lista de seguidores, actividad, nueva entrada (colores de pin, búsqueda de
+  lugares con Photon y selector de ubicación en vertical y horizontal), cerrar sesión e iniciarla.
+- **No probado en esta ronda**: subir fotos nuevas y la llegada de notificaciones push.
+
 ---
 
 ## 4. Errores detectados y correcciones
@@ -233,6 +261,7 @@ salvo el cambio de correo, que falló hasta corregir la configuración de Fireba
 | 8 | La guarda del error 6 descartaba un viaje *distinto* guardado mientras la primera escritura seguía en curso | Revisión de código | La guarda solo coincide con una llamada repetida con la misma entrada; los ids de viaje siguen siendo únicos dentro del mismo milisegundo |
 | 9 | Los *blobs* de fotos eliminadas de un viaje se quedaban en el documento: la limpieza escribía el mapa con `merge`, que fusiona los mapas anidados clave a clave y no borra nada | Revisión de código al escribir las reglas de seguridad | La limpieza sustituye el mapa entero con `update` |
 | 10 | Cambiar el correo en Ajustes siempre fallaba con un error genérico: la protección contra la enumeración de correos de Firebase Auth (activada por defecto en proyectos nuevos) bloquea `updateEmail` | Prueba manual tras publicar las reglas de seguridad | Protección desactivada en la consola (Authentication → Settings → User actions); documentado en [firebase/README.md](../firebase/README.md) |
+| 11 | Android Studio no podía sincronizar el proyecto tras actualizar AGP a 9.5.3 (versión más nueva que la que admite el IDE); en la línea de comandos el build funcionaba | Sincronización de Gradle en Android Studio | AGP se mantiene en 9.4.1 (comentario en `libs.versions.toml`) |
 
 ---
 

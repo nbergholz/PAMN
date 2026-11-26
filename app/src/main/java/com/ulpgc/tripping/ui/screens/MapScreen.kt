@@ -51,12 +51,13 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetScaffoldState
-import androidx.compose.material3.rememberStandardBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -69,11 +70,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -86,6 +87,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.toColorInt
 import androidx.core.view.ViewCompat
 import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
@@ -188,9 +191,10 @@ fun MapScreen(
     // button only closes the sheet instead of leaving the app.
     BackHandler(enabled = selection !is MapSelection.None) { onMapClick() }
 
-    val sheetState = rememberStandardBottomSheetState(
+    // Hidden until a pin is picked; can be swiped away (Hidden stays enabled).
+    val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
-        skipHiddenState = false
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded)
     )
     val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
 
@@ -218,7 +222,9 @@ fun MapScreen(
 
     // The sheet height is derived from the real window (Phase 3, point 45):
     // a fixed 280dp sheet covers the whole map in landscape.
-    val windowHeight = LocalConfiguration.current.screenHeightDp.dp
+    val windowHeight = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp()
+    }
     val sheetPeekHeight = minOf(280.dp, windowHeight * 0.40f)
 
     BottomSheetScaffold(
@@ -393,13 +399,15 @@ private fun TripMap(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    // Unlike context.resources, this follows configuration changes.
+    val resources = LocalResources.current
     val density = LocalDensity.current
     val currentOnPinClick by rememberUpdatedState(onPinClick)
     val currentOnMapClick by rememberUpdatedState(onMapClick)
     val currentOnMapLongPress by rememberUpdatedState(onMapLongPress)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var isCameraPlaced by remember { mutableStateOf(false) }
-    var zoom by remember { mutableStateOf(0.0) }
+    var zoom by remember { mutableDoubleStateOf(0.0) }
     // Pins are drawn small, but a tap this close still hits them, so the
     // touch target stays 48dp wide (WCAG).
     val hitRadius = with(density) { PIN_HIT_RADIUS.toPx() }
@@ -513,7 +521,7 @@ private fun TripMap(
         val features = pinFeatures(trips, selection) { color, look, isArea ->
             val name = "pin_${Integer.toHexString(color)}_${look}_$isArea"
             if (style.getImage(name) == null) {
-                style.addImage(name, createPinBitmap(context.resources, color, look, isArea))
+                style.addImage(name, createPinBitmap(resources, color, look, isArea))
             }
             name
         }
@@ -695,7 +703,6 @@ private fun TripMap(
     // accessibility action (TalkBack's "Actions" menu), which does the same
     // as a tap on the trip's first pin. A Compose semantics modifier would
     // not work here: MapLibre's view replaces it with its own text.
-    val resources = LocalResources.current
     DisposableEffect(mapView, trips, resources) {
         val tripsOnMap = trips.filter { trip -> trip.places.any { it.hasLocation } }
         mapView.contentDescription = if (tripsOnMap.isEmpty()) {
@@ -916,7 +923,7 @@ internal fun MapLibreMap.showAllPins(trips: List<Trip>, edge: Int) {
 private enum class PinStyle { Normal, Highlighted, Focused }
 
 private fun parsePinColor(hex: String): Int =
-    runCatching { android.graphics.Color.parseColor(hex) }.getOrDefault(Orange.toArgb())
+    runCatching { hex.toColorInt() }.getOrDefault(Orange.toArgb())
 
 /**
  * Draws a pin: 26dp normally, 34dp with a halo when selected (the layer
@@ -950,7 +957,7 @@ private fun createPinBitmap(resources: Resources, color: Int, style: PinStyle, i
         op(head, tail, Path.Op.UNION)
     }
 
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(width, height)
     // MapLibre sizes style images by the bitmap density.
     bitmap.density = resources.displayMetrics.densityDpi
     val canvas = Canvas(bitmap)

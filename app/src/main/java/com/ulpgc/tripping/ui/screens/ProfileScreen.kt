@@ -42,8 +42,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -104,9 +104,9 @@ fun ProfileScreen(
     onBack: () -> Unit,
     onUserClick: (String) -> Unit,
     onTripClick: (String) -> Unit,
-    onToggleFollow: (() -> Unit)? = null,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleFollow: (() -> Unit)? = null,
     postCount: Int = trips.size,
     tripsLoading: Boolean = false,
     tripsEnd: Boolean = true,
@@ -133,8 +133,11 @@ fun ProfileScreen(
     // no way to scroll it (Phase 4, point 40). Half the window (capped)
     // keeps the title and the Close button on screen even in landscape.
     // Read here, outside the dialog, so it is the activity's own
-    // configuration and never a stale one.
-    val dialogListMax = minOf(LocalConfiguration.current.screenHeightDp.dp * 0.48f, 400.dp)
+    // window and not the dialog's.
+    val windowHeight = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp()
+    }
+    val dialogListMax = minOf(windowHeight * 0.48f, 400.dp)
 
     // The dialog hides itself when the last request is handled, but
     // showRequests would stay true behind it: a request arriving later

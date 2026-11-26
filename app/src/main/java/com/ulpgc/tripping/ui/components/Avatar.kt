@@ -64,8 +64,8 @@ private val avatarColors = listOf(
 @Composable
 fun Avatar(
     username: String,
-    size: Dp = 48.dp,
     modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
     photoUrl: String? = null
 ) {
     val (background, initialColor) =

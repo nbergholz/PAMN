@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -67,7 +68,7 @@ fun LoginScreen(
     modifier: Modifier = Modifier
 ) {
     var identifier by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    val password = rememberTextFieldState()
     var errors by remember { mutableStateOf(LoginErrors()) }
 
     val focusManager = LocalFocusManager.current
@@ -76,7 +77,7 @@ fun LoginScreen(
 
     val submit = {
         focusManager.clearFocus()
-        errors = onLogin(identifier, password)
+        errors = onLogin(identifier, password.text.toString())
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -111,15 +112,12 @@ fun LoginScreen(
                 onImeAction = { focusManager.moveFocus(FocusDirection.Down) }
             )
             PasswordField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    errors = errors.copy(password = null)
-                },
+                state = password,
                 label = stringResource(R.string.field_password),
                 error = errors.password,
                 imeAction = ImeAction.Done,
-                onImeAction = submit
+                onImeAction = submit,
+                onTextChange = { errors = errors.copy(password = null) }
             )
 
             AuthErrorMessage(error)

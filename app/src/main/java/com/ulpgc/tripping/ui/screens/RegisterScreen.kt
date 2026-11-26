@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,15 +62,15 @@ fun RegisterScreen(
     var fullName by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var repeatPassword by rememberSaveable { mutableStateOf("") }
+    val password = rememberTextFieldState()
+    val repeatPassword = rememberTextFieldState()
     var errors by remember { mutableStateOf(RegisterErrors()) }
 
     val focusManager = LocalFocusManager.current
     val next = { focusManager.moveFocus(FocusDirection.Down) }
     val submit = {
         focusManager.clearFocus()
-        errors = onRegister(fullName, username, email, password, repeatPassword)
+        errors = onRegister(fullName, username, email, password.text.toString(), repeatPassword.text.toString())
     }
 
     // SCROLL: keep the registration fields and submit action reachable
@@ -126,27 +127,21 @@ fun RegisterScreen(
             onImeAction = { next() }
         )
         PasswordField(
-            value = password,
-            onValueChange = {
-                password = it
-                errors = errors.copy(password = null)
-            },
+            state = password,
             label = stringResource(R.string.field_password),
             contentType = ContentType.NewPassword,
             error = errors.password,
-            onImeAction = { next() }
+            onImeAction = { next() },
+            onTextChange = { errors = errors.copy(password = null) }
         )
         PasswordField(
-            value = repeatPassword,
-            onValueChange = {
-                repeatPassword = it
-                errors = errors.copy(repeatPassword = null)
-            },
+            state = repeatPassword,
             label = stringResource(R.string.field_repeat_password),
             contentType = ContentType.NewPassword,
             error = errors.repeatPassword,
             imeAction = ImeAction.Done,
-            onImeAction = submit
+            onImeAction = submit,
+            onTextChange = { errors = errors.copy(repeatPassword = null) }
         )
 
         AuthErrorMessage(error)

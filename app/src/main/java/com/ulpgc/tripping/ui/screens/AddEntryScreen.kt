@@ -70,9 +70,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.graphics.toColorInt
 import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.model.GeoBounds
@@ -728,7 +729,7 @@ private fun TripSelector(
 
 @Composable
 private fun TripColorDot(trip: Trip) {
-    val color = runCatching { Color(android.graphics.Color.parseColor(trip.pinColorHex)) }
+    val color = runCatching { Color(trip.pinColorHex.toColorInt()) }
         .getOrDefault(PinPalette.first())
     Box(
         modifier = Modifier
@@ -777,14 +778,16 @@ private fun LocationPickerDialog(
             val density = LocalDensity.current
             // Real window height: the fixed sizes below used to overflow it
             // in landscape (Phase 3, point 45).
-            val windowHeight = LocalConfiguration.current.screenHeightDp.dp
+            val windowHeight = with(density) {
+                LocalWindowInfo.current.containerSize.height.toDp()
+            }
             // Measured pixel size of the map itself: inside a dialog the
             // configuration can report a stale orientation, and padding
             // larger than the viewport makes MapLibre zoom out to the whole
             // world. This is the size the camera actually works with.
             var mapSize by remember { mutableStateOf(IntSize.Zero) }
             // Layout height: the measured map when it is available, else
-            // the configuration (fallback before the first measurement).
+            // the window height (fallback before the first measurement).
             val dialogHeight = mapSize.height.takeIf { it > 0 }
                 ?.let { with(density) { it.toDp() } }
                 ?: windowHeight
