@@ -67,8 +67,8 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
     (`core-ktx` 1.10.1, `lifecycle` 2.6.1, `activity-compose` 1.8.0) and should be updated.
 
 10. **Static analysis in CI** (quality example: ktlint, CI and Gradle). CI runs Android Lint
-    (`lintDebug`) after the unit tests and fails on errors; the first run found 0 errors and 38
-    warnings, 22 after a first clean-up (mostly dependency updates). ktlint and detekt are not used; ktlint needs a new Gradle plugin.
+    (`lintDebug`) in its own job and fails on errors; the first run found 0 errors and 38
+    warnings, 18 after two clean-ups (dependency updates and launcher icon details). ktlint and detekt are not used; ktlint needs a new Gradle plugin.
 
 ## ❌ Missing
 

@@ -70,11 +70,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -221,7 +221,9 @@ fun MapScreen(
 
     // The sheet height is derived from the real window (Phase 3, point 45):
     // a fixed 280dp sheet covers the whole map in landscape.
-    val windowHeight = LocalConfiguration.current.screenHeightDp.dp
+    val windowHeight = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp()
+    }
     val sheetPeekHeight = minOf(280.dp, windowHeight * 0.40f)
 
     BottomSheetScaffold(
@@ -396,6 +398,8 @@ private fun TripMap(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    // Unlike context.resources, this follows configuration changes.
+    val resources = LocalResources.current
     val density = LocalDensity.current
     val currentOnPinClick by rememberUpdatedState(onPinClick)
     val currentOnMapClick by rememberUpdatedState(onMapClick)
@@ -516,7 +520,7 @@ private fun TripMap(
         val features = pinFeatures(trips, selection) { color, look, isArea ->
             val name = "pin_${Integer.toHexString(color)}_${look}_$isArea"
             if (style.getImage(name) == null) {
-                style.addImage(name, createPinBitmap(context.resources, color, look, isArea))
+                style.addImage(name, createPinBitmap(resources, color, look, isArea))
             }
             name
         }
@@ -698,7 +702,6 @@ private fun TripMap(
     // accessibility action (TalkBack's "Actions" menu), which does the same
     // as a tap on the trip's first pin. A Compose semantics modifier would
     // not work here: MapLibre's view replaces it with its own text.
-    val resources = LocalResources.current
     DisposableEffect(mapView, trips, resources) {
         val tripsOnMap = trips.filter { trip -> trip.places.any { it.hasLocation } }
         mapView.contentDescription = if (tripsOnMap.isEmpty()) {
