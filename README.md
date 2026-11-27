@@ -85,6 +85,8 @@ The project uses **Firebase on the free Spark plan** (no credit card, so no Clou
 Cloud Storage):
 
 * **Firebase Authentication**: e-mail and password.
+* **Firebase Crashlytics**: crash reports from release builds, shown in the Firebase console (debug
+  builds report nothing). Release builds upload R8's mapping file, so they need a network connection.
 * **Cloud Firestore**: all data, including photos. Photos are compressed on the phone (JPEG, longest
   side 1080 px for the profile and 900 px for trips) and stored as **blobs inside the document**. Each
   device creates its own local copy to display it with Coil.
@@ -147,7 +149,7 @@ Source of truth: [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 | Kotlin / Jetpack Compose BOM | 2.4.21 / 2026.11.01 |
 | Gradle / Android Gradle Plugin | 9.9.2 / 9.4.1 |
 | Navigation Compose | 2.10.2 |
-| Firebase BOM (Auth, Firestore, Messaging) | 35.2.0 |
+| Firebase BOM (Auth, Firestore, Messaging, Crashlytics) | 35.2.0 |
 | MapLibre Android | 13.8.0 |
 | Coil | 2.7.0 |
 | `minSdk` / `compileSdk` / `targetSdk` | 24 (Android 7.0) / 37.1 / 37 |

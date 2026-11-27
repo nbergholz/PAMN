@@ -28,6 +28,7 @@ The app follows **Model–View–ViewModel (MVVM)** with Unidirectional Data Flo
 *   **Backend & Database** (Firebase project `tripping-a4ced`, free **Spark** plan):
     *   *Firebase Authentication:* e-mail/password login and password reset.
     *   *Cloud Firestore:* users, trips with their stops, the social graph, notifications, and the photos themselves (compressed JPEGs stored as blobs). Cloud Storage is not used.
+    *   *Firebase Crashlytics:* crash reports from release builds (debug builds report nothing); the Gradle plugin uploads R8's mapping file with each release build.
     *   *No Cloud Functions,* because they need the paid Blaze plan. Push messages are sent by a free Cloudflare Worker instead (section 5.7).
 *   **Notifications:** Firebase Cloud Messaging (`firebase-messaging`) plus the Cloudflare Worker in `notify-worker/` (TypeScript, deployed with Wrangler). The app shows the messages with `NotificationCompat`, with one channel per type.
 *   **Maps & Location:**

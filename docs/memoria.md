@@ -45,6 +45,8 @@ documentados.
 - Rendimiento en dispositivos de gama baja: listas *lazy*, sin trabajo pesado en el hilo principal.
 - Accesibilidad: contraste, áreas táctiles ≥ 48 dp, descripciones de contenido.
 - Privacidad de los datos de ubicación; sin Cloud Storage (decisión de diseño justificada).
+- Fiabilidad: Firebase Crashlytics registra los cierres inesperados de las versiones *release*
+  (las de depuración no envían nada).
 
 ## Apartado 3 — Diseño de interfaz y experiencia de usuario
 

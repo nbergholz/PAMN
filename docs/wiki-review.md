@@ -16,8 +16,8 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 | Status | Count | Main points |
 |---|---|---|
 | ✅ Implemented | 17 topics | MVVM with one-way data flow, coroutines, design patterns, Compose, Material 3, WCAG work, Firestore with offline cache and security rules, CI with unit tests and Android Lint, up-to-date dependencies, lifecycle-aware state collection |
-| ⚠️ Partly done | 8 items | TalkBack swipe-through, frame rates on a real phone, ViewModel size, adaptive layouts, UI tests, static analysis (lint only) |
-| ❌ Missing | 5 items | Crash reporting and logging, release signing and distribution, WorkManager retry, privacy policy, release strategies |
+| ⚠️ Partly done | 9 items | TalkBack swipe-through, frame rates on a real phone, ViewModel size, adaptive layouts, UI tests, static analysis (lint only), logging of caught errors |
+| ❌ Missing | 3 items | Release signing and distribution, WorkManager retry, release strategies |
 
 ## ✅ Implemented
 
@@ -74,25 +74,35 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
    job and fails on errors. The first run found 0 errors and 38 warnings; after two clean-ups and the
    dependency updates 4 remain: three launcher icon details and the AGP 9.5 update, which waits for
    Android Studio. ktlint and detekt are not used; ktlint needs a new Gradle plugin.
+9. **Crash reporting and logging** (errors and logging). Firebase Crashlytics reports crashes from
+   release builds with their stack trace, device and Android version; the Gradle plugin uploads R8's
+   mapping file with every release build, so the traces are readable. Debug builds report nothing
+   (`firebase_crashlytics_collection_enabled` is set per build type in `app/build.gradle.kts`). Still
+   open: errors the app catches and shows with a Retry action are not reported
+   (`recordException`), and there is no logging library (Timber).
 
 ## ❌ Missing
 
-1. **Crash reporting and logging** (errors and logging). There is no crash reporter (Firebase
-   Crashlytics, Sentry), no logging library (Timber) and no global uncaught-exception handler.
-   Errors that happen on users' phones cannot be seen. Crashlytics fits best because Firebase is
-   already used; adding it is a new dependency and needs the team's agreement.
-2. **Release signing and distribution** (app deployment). There is no release signing
+1. **Release signing and distribution** (app deployment). There is no release signing
    configuration or keystore process, `versionCode` is still 1, there is no app bundle (AAB) build
    step and no test channel (Firebase App Distribution or a Play internal testing track). For the
    course, a signed release build and a documented versioning scheme would be enough.
-3. **Background retry with WorkManager** (base architecture, callbacks). As noted in the README,
+2. **Background retry with WorkManager** (base architecture, callbacks). As noted in the README,
    when a trip or stop is saved offline no push notification is ever sent. A WorkManager job that
    reports the event once the network is back would close this gap.
-4. **Privacy policy and data transparency** (regulations, sensors and data integration). The app
-   stores location, photos and social data, but there is no privacy policy and no explanation of
-   what is stored and why. GDPR and Google Play's Data safety form require this before publishing.
-5. **Release strategies and analytics** (app deployment). No feature flags, staged rollouts or
+3. **Release strategies and analytics** (app deployment). No feature flags, staged rollouts or
    usage analytics. Reasonable to leave out of a course project, but worth naming as future work.
+
+## Before publishing on Google Play
+
+Not needed for the course, but required before a real release:
+
+* **Privacy policy and Data safety form** (regulations, sensors and data integration). The app
+  stores location, photos and social data. Google Play requires a privacy policy at a public URL
+  and the Data safety form, and the GDPR requires explaining what is stored, why, who can see it,
+  which outside services receive data (Firebase, Cloudflare, OpenFreeMap, Photon, Nominatim) and
+  how to delete it, with a contact address. Crashlytics also sends crash data, device details and an
+  installation ID to Google, which the policy and the form must name.
 
 ## Not applicable
 
@@ -106,9 +116,9 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
 ## Suggested order
 
-1. Decide on Crashlytics and ktlint (both are new dependencies).
+1. Decide on ktlint (a new Gradle plugin).
 2. Measure frame rates on a real phone with the release build.
-3. Add a privacy policy and a signed release build.
+3. Add a signed release build.
 
 ## Notes on the wiki material
 

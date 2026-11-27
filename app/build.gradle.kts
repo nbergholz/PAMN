@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
 }
 
 // Windows MAX_PATH workaround -----------------------------------------------
@@ -37,6 +38,9 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Crash reports go to Firebase Crashlytics (read by the manifest).
+        manifestPlaceholders["crashlyticsEnabled"] = true
     }
 
     // The language can be changed inside the app (Settings), so every
@@ -49,6 +53,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Crashes while developing and testing stay out of the dashboard.
+            manifestPlaceholders["crashlyticsEnabled"] = false
+        }
         release {
             // R8 optimizes the whole app (the default package scope "**").
             // Do not limit it with packageScope: R8's partial mode moved
@@ -88,6 +96,7 @@ dependencies {
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.crashlytics)
     implementation(libs.kotlinx.coroutines.play.services)
     testImplementation(libs.junit)
     // Real org.json for unit tests (android.jar only ships empty stubs).
