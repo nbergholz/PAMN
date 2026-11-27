@@ -1,5 +1,6 @@
 package com.ulpgc.tripping.ui.components
 
+import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -151,6 +155,48 @@ fun rememberTripMapView(onMapReady: (MapLibreMap) -> Unit): MapView {
         }
     }
     return mapView
+}
+
+/**
+ * A map that outlives the screen showing it: the Map tab keeps one instance
+ * for as long as the user is logged in instead of creating a new one per
+ * visit. MapLibre does not give back all the native memory of a destroyed
+ * map (about 6 MB each, see docs/pruebas.md, bug 13), so a new map per visit
+ * made the app grow with every switch to the Map tab.
+ *
+ * Whatever the screen adds to the map's style (sources, layers, images)
+ * stays; listeners belong to the screen and must be removed when it leaves.
+ */
+@Stable
+class RetainedTripMap internal constructor(
+    val view: MapView,
+    private val ready: State<MapLibreMap?>
+) {
+    /** The map once its style has loaded; null until then. */
+    val map: MapLibreMap? get() = ready.value
+
+    /** Whether the camera was placed once; later visits keep the user's view. */
+    var isCameraPlaced = false
+
+    /**
+     * The view to hand to an `AndroidView` factory. It is first taken out of
+     * the screen that showed it before, which may not have let go of it yet.
+     */
+    fun detachedView(): MapView {
+        (view.parent as? ViewGroup)?.removeView(view)
+        return view
+    }
+}
+
+/**
+ * Creates a [RetainedTripMap] tied to the lifecycle of the caller. Call it
+ * above the navigation host, so leaving the Map tab does not destroy it.
+ */
+@Composable
+fun rememberRetainedTripMap(): RetainedTripMap {
+    val ready = remember { mutableStateOf<MapLibreMap?>(null) }
+    val view = rememberTripMapView { ready.value = it }
+    return remember(view) { RetainedTripMap(view, ready) }
 }
 
 /**

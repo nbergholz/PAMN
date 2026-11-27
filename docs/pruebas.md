@@ -289,7 +289,14 @@ la RAM a 2 GB: el emulador la sube a 4 GB con esta imagen (API 37). Se midieron 
 - **Fuga de memoria nativa en el mapa (error 13):** en 40 ciclos de navegación el *heap* nativo pasó
   de 76 a 294 MB. Abrir 15 veces un viaje no lo hace crecer; volver 15 veces a la pestaña Mapa sí
   (≈6 MB por visita). Esa memoria no se libera ni con `send-trim-memory` ni forzando el recolector
-  de basura.
+  de basura. Un volcado del *heap* mostró que los objetos Java de los mapas anteriores sí se liberan:
+  la memoria se pierde en la parte nativa del renderizador Vulkan de MapLibre 13.8 (con la variante
+  OpenGL crecía diez veces menos, pero en el emulador no dibujaba ningún texto). **Corregido:** la
+  pestaña Mapa usa un único mapa mientras dura la sesión (`RetainedTripMap`) en vez de crear uno por
+  visita. Tras el cambio, 30 visitas al mapa no hacen crecer el *heap* nativo (88 → 81 MB); los
+  pines, la pulsación larga, el zoom y el giro de pantalla siguen funcionando, y el mapa conserva la
+  vista al volver. El selector de ubicación de "Nueva entrada" sigue creando su propio mapa cada vez
+  que se abre.
 - **La *build* de *release* se cerraba al arrancar (error 12).** Corregido: R8 optimiza ahora toda
   la app. Con la APK de *release* firmada con la clave de depuración se repitió una prueba de humo
   sin ningún cierre: mapa con los pines, feed con fotos, dar y quitar un like, detalle de viaje,
@@ -316,7 +323,7 @@ la RAM a 2 GB: el emulador la sube a 4 GB con esta imagen (API 37). Se midieron 
 | 10 | Cambiar el correo en Ajustes siempre fallaba con un error genérico: la protección contra la enumeración de correos de Firebase Auth (activada por defecto en proyectos nuevos) bloquea `updateEmail` | Prueba manual tras publicar las reglas de seguridad | Protección desactivada en la consola (Authentication → Settings → User actions); documentado en [firebase/README.md](../firebase/README.md) |
 | 11 | Android Studio no podía sincronizar el proyecto tras actualizar AGP a 9.5.3 (versión más nueva que la que admite el IDE); en la línea de comandos el build funcionaba | Sincronización de Gradle en Android Studio | AGP se mantiene en 9.4.1 (comentario en `libs.versions.toml`) |
 | 12 | La *build* de *release* (con R8) se cierra al arrancar: `IllegalAccessError` al leer DataStore (usado por Firebase), porque R8 mueve `kotlin.text.StringsKt__StringBuilderKt` fuera de su paquete y su superclase, privada del paquete, deja de ser accesible. Las *builds* de depuración no usan R8 | Prueba de rendimiento con la APK de *release* firmada con la clave de depuración (26/11/2026) | El origen era `packageScope` en el bloque `optimization` de `app/build.gradle.kts` (de la plantilla inicial), que activa el modo parcial de R8. Se quitó: R8 optimiza toda la app, que no usa reflexión para sus datos. Prueba de humo de la *release* sin cierres (sección 3.4) |
-| 13 | Cada visita a la pestaña Mapa deja ≈6 MB de memoria nativa sin liberar (76 → 294 MB en 40 ciclos), aunque `TripMapView` llama a `onDestroy()` | Prueba de rendimiento con `dumpsys meminfo` (26/11/2026) | **Pendiente.** Opciones: reutilizar un único `MapView` entre visitas o comprobar si es un fallo de MapLibre 13.8 |
+| 13 | Cada visita a la pestaña Mapa deja ≈6 MB de memoria nativa sin liberar (76 → 294 MB en 40 ciclos), aunque `TripMapView` llama a `onDestroy()` | Prueba de rendimiento con `dumpsys meminfo` (26/11/2026) | La memoria se pierde dentro del renderizador Vulkan de MapLibre, no en la app. La pestaña Mapa reutiliza un único mapa durante la sesión (`RetainedTripMap`, creado por encima del `NavHost`); 30 visitas sin crecimiento (sección 3.4) |
 | 14 | Al abrir una pantalla, TalkBack solo leía "Back, Button" y no el título (WCAG 2.4.2) | Comprobación con TalkBack (26/11/2026) | Las pantallas abiertas encima de otra son paneles (`semantics { paneTitle = … }` en la raíz); TalkBack anuncia su título |
 
 ---

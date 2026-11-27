@@ -111,7 +111,7 @@ import com.ulpgc.tripping.ui.components.showUserLocation
 import com.ulpgc.tripping.ui.components.findActivity
 import com.ulpgc.tripping.ui.components.openAppSettings
 import com.ulpgc.tripping.ui.components.PhotoThumb
-import com.ulpgc.tripping.ui.components.rememberTripMapView
+import com.ulpgc.tripping.ui.components.RetainedTripMap
 import com.ulpgc.tripping.ui.theme.Navy
 import com.ulpgc.tripping.ui.theme.Orange
 import com.ulpgc.tripping.ui.theme.PAMNTheme
@@ -175,6 +175,7 @@ internal const val USER_LOCATION_ZOOM = 12.0
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(
+    retainedMap: RetainedTripMap,
     trips: List<Trip>,
     selection: MapSelection,
     onPinClick: (tripId: String, placeIndex: Int) -> Unit,
@@ -276,6 +277,7 @@ fun MapScreen(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             TripMap(
+                retainedMap = retainedMap,
                 trips = trips,
                 selection = selection,
                 onPinClick = onPinClick,
@@ -388,6 +390,7 @@ private const val FADED_OPACITY = 0.5f
  */
 @Composable
 private fun TripMap(
+    retainedMap: RetainedTripMap,
     trips: List<Trip>,
     selection: MapSelection,
     onPinClick: (tripId: String, placeIndex: Int) -> Unit,
@@ -405,15 +408,19 @@ private fun TripMap(
     val currentOnPinClick by rememberUpdatedState(onPinClick)
     val currentOnMapClick by rememberUpdatedState(onMapClick)
     val currentOnMapLongPress by rememberUpdatedState(onMapLongPress)
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var isCameraPlaced by remember { mutableStateOf(false) }
+    // The map outlives this screen (see RetainedTripMap): it is not created
+    // again on every visit to the Map tab.
+    val mapView = retainedMap.view
+    val map = retainedMap.map
     var zoom by remember { mutableDoubleStateOf(0.0) }
     // Pins are drawn small, but a tap this close still hits them, so the
     // touch target stays 48dp wide (WCAG).
     val hitRadius = with(density) { PIN_HIT_RADIUS.toPx() }
 
-    val mapView = rememberTripMapView { readyMap ->
-        readyMap.style?.let { style ->
+    DisposableEffect(map) {
+        val readyMap = map ?: return@DisposableEffect onDispose {}
+        // Sources and layers stay in the style between visits: added once.
+        readyMap.style?.takeIf { it.getSource(CLUSTER_SOURCE) == null }?.let { style ->
             style.addSource(
                 GeoJsonSource(
                     CLUSTER_SOURCE,
@@ -467,9 +474,11 @@ private fun TripMap(
             // The device location, above the trip pins.
             style.addUserLocationLayer()
         }
+        // The listeners belong to this visit, so they call its callbacks;
+        // they are removed when the screen leaves.
         // A tap on a pin selects it, a tap on a bubble zooms into it and a
         // tap anywhere else clears the selection.
-        readyMap.addOnMapClickListener { latLng ->
+        val onClick = MapLibreMap.OnMapClickListener { latLng ->
             val point = readyMap.projection.toScreenLocation(latLng)
             val area = RectF(
                 point.x - hitRadius, point.y - hitRadius,
@@ -504,14 +513,21 @@ private fun TripMap(
             }
             true
         }
-        readyMap.addOnMapLongClickListener { latLng ->
+        val onLongClick = MapLibreMap.OnMapLongClickListener { latLng ->
             currentOnMapLongPress(latLng.latitude, latLng.longitude)
             true
         }
         // Tracks the zoom so the buttons can turn off at the limits.
-        readyMap.addOnCameraIdleListener { zoom = readyMap.cameraPosition.zoom }
+        val onCameraIdle = MapLibreMap.OnCameraIdleListener { zoom = readyMap.cameraPosition.zoom }
+        readyMap.addOnMapClickListener(onClick)
+        readyMap.addOnMapLongClickListener(onLongClick)
+        readyMap.addOnCameraIdleListener(onCameraIdle)
         zoom = readyMap.cameraPosition.zoom
-        map = readyMap
+        onDispose {
+            readyMap.removeOnMapClickListener(onClick)
+            readyMap.removeOnMapLongClickListener(onLongClick)
+            readyMap.removeOnCameraIdleListener(onCameraIdle)
+        }
     }
 
     // Redraws the pins whenever the trips or the selection change.
@@ -679,11 +695,11 @@ private fun TripMap(
     LaunchedEffect(map, selection, isLocationReady) {
         val readyMap = map ?: return@LaunchedEffect
         val focused = selection.focusedPlace(trips)
-        if (!isCameraPlaced) {
+        if (!retainedMap.isCameraPlaced) {
             // A selected stop wins over the position; otherwise the map waits
             // for it so it does not open on the middle of the ocean.
             if (focused == null && !isLocationReady) return@LaunchedEffect
-            isCameraPlaced = true
+            retainedMap.isCameraPlaced = true
             val at = userLocation
             when {
                 focused != null ->
@@ -726,7 +742,7 @@ private fun TripMap(
     }
     Box(modifier = modifier) {
         AndroidView(
-            factory = { mapView },
+            factory = { retainedMap.detachedView() },
             modifier = Modifier.fillMaxSize()
         )
 

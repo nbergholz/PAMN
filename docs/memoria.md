@@ -121,8 +121,9 @@ Después se comprobó con TalkBack que las pantallas anuncian su título al abri
 oía "Back, Button"; ahora son paneles) y se midió el rendimiento en el emulador con 2 núcleos
 (sección 3.4 de pruebas.md): memoria de Java baja y estable, restauración tras la muerte del
 proceso correcta, y dos errores: la *build* de *release* se cerraba al arrancar por el modo parcial
-de R8 (corregido: R8 optimiza toda la app) y cada visita al mapa deja ≈6 MB de memoria nativa sin
-liberar (pendiente).
+de R8 (corregido: R8 optimiza toda la app) y cada visita al mapa dejaba ≈6 MB de memoria nativa sin
+liberar dentro del renderizador de MapLibre (corregido: la pestaña Mapa reutiliza un único mapa
+durante la sesión).
 
 ## Apartado 8 — Proceso de desarrollo y gestión del proyecto
 

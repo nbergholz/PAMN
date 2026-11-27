@@ -16,7 +16,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 | Status | Count | Main points |
 |---|---|---|
 | ✅ Implemented | 17 topics | MVVM with one-way data flow, coroutines, design patterns, Compose, Material 3, WCAG work, Firestore with offline cache and security rules, CI with unit tests and Android Lint, up-to-date dependencies, lifecycle-aware state collection |
-| ⚠️ Partly done | 8 items | TalkBack swipe-through, map memory growth found while profiling, ViewModel size, adaptive layouts, UI tests, static analysis (lint only) |
+| ⚠️ Partly done | 8 items | TalkBack swipe-through, frame rates on a real phone, ViewModel size, adaptive layouts, UI tests, static analysis (lint only) |
 | ❌ Missing | 5 items | Crash reporting and logging, release signing and distribution, WorkManager retry, privacy policy, release strategies |
 
 ## ✅ Implemented
@@ -52,7 +52,8 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
    trim-memory are handled. Frame times are not meaningful on this emulator (the system Settings app
    drops as many frames). Two bugs were found: the release build crashed on start because of R8's
    partial mode (bug 12, fixed: R8 now optimizes the whole app), and every visit to the Map tab keeps
-   about 6 MB of native memory (bug 13, open). 2 GB RAM could not be emulated with the API 37 image.
+   about 6 MB of native memory inside MapLibre's Vulkan renderer (bug 13, fixed: the Map tab now
+   keeps one map for the whole session). 2 GB RAM could not be emulated with the API 37 image.
 3. **Single responsibility** (design principles). [`AppViewModel.kt`](../app/src/main/java/com/ulpgc/tripping/ui/viewmodel/AppViewModel.kt)
    has about 1,900 lines and covers map, feed, profile, settings and activity. Splitting it per
    feature would follow the principle better and make the code easier to explain and test.
@@ -106,8 +107,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 ## Suggested order
 
 1. Decide on Crashlytics and ktlint (both are new dependencies).
-2. Fix the map's native memory growth; then measure frame rates on a real phone with the release
-   build.
+2. Measure frame rates on a real phone with the release build.
 3. Add a privacy policy and a signed release build.
 
 ## Notes on the wiki material
