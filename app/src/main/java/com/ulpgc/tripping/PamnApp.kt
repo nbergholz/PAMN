@@ -128,7 +128,7 @@ fun startDestinationOf(isLoggedIn: Boolean, hasSeenOnboarding: Boolean): String 
 
 /**
  * Navigates to [route] without ever leaving two copies of the same screen on
- * the back stack (point 36): when a screen with this exact route (same
+ * the back stack: when a screen with this exact route (same
  * filled-in arguments) is already somewhere below, it is brought back to the
  * top instead of pushing a duplicate, so Back never walks through two copies
  * of the same screen. A route that is not on the stack yet is pushed
@@ -151,8 +151,8 @@ private fun NavController.navigateSingle(route: String) {
 }
 
 /**
- * Navigates to the profile of [userId]. Your own profile is the Profile tab
- * (point 36): tapping your own id anywhere (a followers list, the search
+ * Navigates to the profile of [userId]. Your own profile is the Profile tab:
+ * tapping your own id anywhere (a followers list, the search
  * results, an author link of yours) reuses that tab instead of stacking
  * user/{id} for the same person, so Back never walks through two views of
  * the same profile. Other profiles are opened with [navigateSingle].
@@ -232,7 +232,7 @@ fun PamnApp(
     val currentRoute = backStackEntry?.destination?.route
     // The bottom bar highlights the tab the current screen belongs to: a tab
     // highlights itself and every detail screen (trip, profile, add,
-    // settings) the tab it was opened from (point 35). The origin tab is
+    // settings) the tab it was opened from. The origin tab is
     // remembered here instead of read from the ComposeNavigator back stack:
     // that state cannot be read on the first frame, because the navigator is
     // attached only once the NavHost sets the graph.
@@ -278,7 +278,7 @@ fun PamnApp(
     // in, leave the auth graph for the Map, so Back cannot return to Login.
     // The data of the session is loaded from Firestore once somebody is in.
     // The session can also disappear while the app is open (logout, or a
-    // sign-out on another device — point 23): the data is then dropped and
+    // sign-out on another device): the data is then dropped and
     // the whole back stack is replaced by the auth graph, so Back cannot
     // return into the app. Logout relies on this same path, keeping the
     // navigation in exactly one place.
@@ -392,7 +392,7 @@ fun PamnApp(
         bottomBar = {
             if (showBottomBar) {
                 // Your own photo for the Profile tab of the bar, the same
-                // one the feed and the profile header show (point 8).
+                // one the feed and the profile header show.
                 val me = state.users.find { it.id == state.currentUserId }
                 PamnBottomBar(
                     selectedRoute = selectedTabRoute,
@@ -583,7 +583,7 @@ fun PamnApp(
                 // StateFlow, so the screen refreshes whenever it changes.
                 val meId = state.currentUserId
                 // The profile document and its trips are fetched on demand
-                // (nothing downloads whole collections anymore, point 17).
+                // (nothing downloads whole collections anymore).
                 LaunchedEffect(meId) { viewModel.ensureProfile(meId) }
                 val me = state.users.find { it.id == state.currentUserId }
                 // While loading, after a failed load, or if the user document
@@ -700,7 +700,7 @@ fun PamnApp(
                         onBack = { navController.popBackStack() },
                         onUserClick = { otherId ->
                             // Tapping the owner of this screen is a no-op;
-                            // your own id reuses the Profile tab (point 36).
+                            // your own id reuses the Profile tab.
                             if (otherId != user.id) {
                                 navController.navigateToProfile(otherId, state.currentUserId)
                             }
@@ -916,7 +916,7 @@ private fun PamnBottomBar(
                 onClick = { onNavigate(tab.route) },
                 icon = {
                     // The Profile tab shows your circular photo instead of
-                    // the generic person icon (point 8); the Avatar falls
+                    // the generic person icon; the Avatar falls
                     // back to your initial while the photo loads or when
                     // there is none yet.
                     if (tab.route == Routes.PROFILE && profileUsername != null) {

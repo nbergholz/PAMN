@@ -21,7 +21,7 @@ import com.ulpgc.tripping.R
 import com.ulpgc.tripping.ui.theme.PAMNTheme
 
 /**
- * Footer of a paginated list (audit point 14): a spinner while the next
+ * Footer of a paginated list: a spinner while the next
  * page is fetched, a retry when loading it failed and an explicit
  * "Load more trips" button while there are pages left — never a silent
  * dead end and never an automatic fetch the user cannot control.

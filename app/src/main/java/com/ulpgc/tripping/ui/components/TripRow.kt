@@ -74,7 +74,7 @@ fun TripRow(
                 // The place name yields the leftover width (fill = false
                 // keeps the normal one-line layout) and truncates first,
                 // so at a large font scale the date keeps its tail and
-                // the thumb and the edit pencil stay in the row (point 46).
+                // the thumb and the edit pencil stay in the row.
                 Text(
                     text = trip.placesLabel,
                     style = MaterialTheme.typography.bodySmall,

@@ -9,7 +9,7 @@ import java.util.Date
 import java.util.TimeZone
 
 /**
- * Guards the date and time rules of point 38:
+ * Guards the date and time rules of trips and stops:
  *
  * - the hour of a trip is rendered in UTC, so it never depends on the
  *   timezone of the phone that opens the feed, and a trip without a

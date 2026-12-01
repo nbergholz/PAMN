@@ -132,7 +132,7 @@ fun TripDetailScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     // Weighted so a long username shrinks (ellipsis)
                     // instead of pushing the hour and the like button
-                    // out of the row at a large font scale (point 46).
+                    // out of the row at a large font scale.
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(1.dp)
@@ -152,7 +152,7 @@ fun TripDetailScreen(
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
-                    // Blank when the trip has no creation date (point 38).
+                    // Blank when the trip has no creation date.
                     if (trip.timeLabel.isNotEmpty()) {
                         Text(
                             text = trip.timeLabel,
@@ -181,7 +181,7 @@ fun TripDetailScreen(
             }
 
             // A trip saved without stops must say so instead of showing
-            // a blank body below the title (point 43).
+            // a blank body below the title.
             if (trip.places.isEmpty()) {
                 item(key = "empty") {
                     Text(
@@ -236,7 +236,7 @@ private fun PlaceSection(
             )
             Spacer(modifier = Modifier.width(4.dp))
             // Weighted with an ellipsis: the name yields the space so
-            // the date on the right never disappears (point 46).
+            // the date on the right never disappears.
             Text(
                 text = place.name,
                 style = MaterialTheme.typography.bodyMedium,

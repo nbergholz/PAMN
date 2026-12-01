@@ -27,7 +27,7 @@ data class User(
  * of its [TripPlace]; a photo can optionally carry its own caption.
  *
  * [Serializable] so the draft of a trip form can be saved in the Bundle
- * of `rememberSaveable` (rotation / process death, point 25).
+ * of `rememberSaveable` (rotation / process death).
  */
 data class TripPhoto(
     val id: String,
@@ -46,7 +46,7 @@ data class Trip(
      * Moment (epoch millis) the trip was created. It drives the order of
      * the feed (newest trip first) and formats the label shown next to
      * the bubble. It is written once and never rewritten: adding a stop
-     * to an old trip must not jump it to the top of the feed (point 38).
+     * to an old trip must not jump it to the top of the feed.
      */
     val createdAt: Long = System.currentTimeMillis(),
     /** Users that liked the trip; the last one is the like count. */
@@ -59,7 +59,7 @@ data class Trip(
      * string when the creation instant is missing.
      *
      * Rendered in **UTC** so every device shows the same hour for the
-     * same trip (point 38): formatting it in the timezone of the phone
+     * same trip: formatting it in the timezone of the phone
      * that opens the feed made one trip show different times on
      * different phones. A document without `created_at` arrives as 0
      * (the epoch) and must not paint a bogus "00:00" / "01:00", so it
@@ -202,7 +202,7 @@ sealed interface AccountDeletion {
  * Global UI state exposed by [com.ulpgc.tripping.ui.viewmodel.AppViewModel].
  *
  * The users and trips in it are a **cache of loaded documents**, never a
- * copy of the database (point 17): lists arrive as server-side pages and
+ * copy of the database: lists arrive as server-side pages and
  * lookups fetch the document they need.
  *
  * @param query current text of the search bar in the Explore tab.
@@ -213,7 +213,7 @@ sealed interface AccountDeletion {
  * @param feedPageError true when fetching a feed page failed, so the
  * footer can offer a retry instead of failing silently.
  * @param peopleResults people found by the current search (server-side
- * prefix query, without the logged-in user, point 5).
+ * prefix query, without the logged-in user).
  * @param tripResults trips found by the current search (server-side
  * prefix query over trip names).
  * @param searchLoading true while a search is in flight.

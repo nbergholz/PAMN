@@ -16,7 +16,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 | Status | Count | Main points |
 |---|---|---|
 | ✅ Implemented | 17 topics | MVVM with one-way data flow, coroutines, design patterns, Compose, Material 3, WCAG work, Firestore with offline cache and security rules, CI with unit tests and Android Lint, up-to-date dependencies, lifecycle-aware state collection |
-| ⚠️ Partly done | 5 items | Frame rates on a real phone, key-value storage (DataStore), functional animations, static analysis (lint only), logging of caught errors |
+| ⚠️ Partly done | 3 items | Frame rates on a real phone, functional animations, logging of caught errors |
 | ❌ Missing | 1 item | Release strategies and analytics |
 
 ## ✅ Implemented
@@ -50,17 +50,10 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
    partial mode (bug 12, fixed: R8 now optimizes the whole app), and every visit to the Map tab keeps
    about 6 MB of native memory inside MapLibre's Vulkan renderer (bug 13, fixed: the Map tab now
    keeps one map for the whole session). 2 GB RAM could not be emulated with the API 37 image.
-2. **Key-value storage** (databases). `LanguageStore` and `OnboardingStore` use `SharedPreferences`;
-   the wiki recommends moving progressively to DataStore. Low priority, since only two small values
-   are stored.
-3. **Functional animations** (technical interfaces, interface design). Only the onboarding is
+2. **Functional animations** (technical interfaces, interface design). Only the onboarding is
    animated. `AnimatedVisibility` or `animate*AsState` could make state changes (loading, likes,
    expanding content) easier to follow.
-4. **Static analysis in CI** (quality example: ktlint, CI and Gradle). Android Lint runs in its own CI
-   job and fails on errors. The first run found 0 errors and 38 warnings; after two clean-ups and the
-   dependency updates 4 remain: three launcher icon details and the AGP 9.5 update, which waits for
-   Android Studio. ktlint and detekt are not used; ktlint needs a new Gradle plugin.
-5. **Crash reporting and logging** (errors and logging). Firebase Crashlytics reports crashes from
+3. **Crash reporting and logging** (errors and logging). Firebase Crashlytics reports crashes from
    release builds with their stack trace, device and Android version; the Gradle plugin uploads R8's
    mapping file with every release build, so the traces are readable. Debug builds report nothing
    (`firebase_crashlytics_collection_enabled` is set per build type in `app/build.gradle.kts`). Still

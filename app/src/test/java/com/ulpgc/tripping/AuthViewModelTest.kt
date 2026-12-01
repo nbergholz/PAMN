@@ -83,7 +83,7 @@ class AuthViewModelTest {
     fun `a session restored after start logs the user in without asking for the password`() {
         // Firebase restores a persisted session asynchronously after
         // process start: it can arrive a moment after the ViewModel was
-        // created (point 23), and the UI must follow it instead of
+        // created, and the UI must follow it instead of
         // staying on Login with the state read only once at startup.
         assertFalse(viewModel.uiState.value.isLoggedIn)
 
@@ -98,7 +98,7 @@ class AuthViewModelTest {
         assertTrue(viewModel.uiState.value.isLoggedIn)
 
         // The session disappears without any local tap, e.g. a sign-out
-        // from another device: the UI must log out on its own (point 23).
+        // from another device: the UI must log out on its own.
         repository.signOut()
 
         assertFalse(viewModel.uiState.value.isLoggedIn)

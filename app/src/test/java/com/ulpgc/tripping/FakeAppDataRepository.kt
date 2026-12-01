@@ -26,7 +26,7 @@ private const val LIVE_PAGE_SIZE = 20
  * document, prefix searches that only match the beginning of a value
  * (case-sensitive, like Firestore), exact-match uniqueness checks and a
  * count aggregation. [extraUsers] / [extraTrips] grow the collections
- * beyond one page to test the pagination (point 14).
+ * beyond one page to test the pagination.
  *
  * @param failLoads when true, every read throws like Firestore does when
  * the database cannot be reached (used to test the error handling of
@@ -61,13 +61,13 @@ class FakeAppDataRepository(
 
     /**
      * Names of the read queries issued, in order. The tests use it to
-     * prove that no whole collection is ever downloaded (point 17): the
+     * prove that no whole collection is ever downloaded: the
      * session load must only run the session query and the first feed
      * page, never `loadTripsOf`, `loadTrip` or `countTripsOf`.
      */
     val reads = mutableListOf<String>()
 
-    // --- Server-side reads (points 7, 14 and 17) ---
+    // --- Server-side reads ---
 
     /** Feed query: only my network, newest first, like `whereIn + orderBy`. */
     private fun networkTrips(networkIds: List<String>): List<Trip> =
@@ -177,7 +177,7 @@ class FakeAppDataRepository(
         users.update { list -> list.map { if (it.id == id) updated else it } }
     }
 
-    // --- Live queries (point 27) ---
+    // --- Live queries ---
 
     override fun observeUser(id: String): Flow<User?> =
         if (emitSnapshots) users.map { list -> list.find { it.id == id } } else emptyFlow()

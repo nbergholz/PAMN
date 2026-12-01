@@ -139,7 +139,7 @@ private fun dateFormat() = SimpleDateFormat("dd/MM/yyyy", Locale.US).apply {
 
 /**
  * Today's date in the **local** calendar of the user: the default of a
- * new stop (point 38). Formatting "now" with the UTC [dateFormat]
+ * new stop. Formatting "now" with the UTC [dateFormat]
  * shows yesterday or tomorrow — between local midnight and 02:00
  * (UTC+1 / UTC+2) the UTC day is still the previous one, and in UTC-x
  * zones the afternoon of today is already tomorrow in UTC.
@@ -213,7 +213,7 @@ fun AddEntryScreen(
     // The mode comes from the intent (initialTripId) and never from the
     // trip list: right after a restart that list is still empty, and
     // deriving the mode from it would turn "add a stop to this trip" into
-    // "new trip" (point 25). A trip that no longer exists is caught by
+    // "new trip". A trip that no longer exists is caught by
     // the `missing` check below, which simply asks the user to choose one.
     var isNewTrip by rememberSaveable {
         mutableStateOf(initialTripId == null)
@@ -240,17 +240,17 @@ fun AddEntryScreen(
     }
     var isLookingUp by remember { mutableStateOf(false) }
 
-    // The default is the local day of the user, never the UTC day
-    // (point 38): around midnight or in UTC-x zones the UTC date of
+    // The default is the local day of the user, never the UTC day:
+    // around midnight or in UTC-x zones the UTC date of
     // "now" can be yesterday or tomorrow.
     var date by rememberSaveable { mutableStateOf(todayLabel()) }
     var description by rememberSaveable { mutableStateOf("") }
     // The chosen photos are part of the draft: without this, rotating the
     // phone (or the system killing the app behind the photo picker) would
-    // wipe every photo already selected (point 25).
+    // wipe every photo already selected.
     var photos by rememberSaveable { mutableStateOf(emptyList<TripPhoto>()) }
 
-    // Saveable: rotating the device must not close the picker (Phase 3).
+    // Saveable: rotating the device must not close the picker.
     var showLocationPicker by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
@@ -259,7 +259,7 @@ fun AddEntryScreen(
     // first tap.
     var saving by remember { mutableStateOf(false) }
 
-    // Destructive actions behind a confirmation (point 32): discarding
+    // Destructive actions behind a confirmation: discarding
     // the whole form and removing a chosen photo, same as EditTrip.
     var confirmDiscard by remember { mutableStateOf(false) }
     var confirmRemovePhotoIndex by remember { mutableIntStateOf(-1) }
@@ -338,7 +338,7 @@ fun AddEntryScreen(
 
     // SCROLL + IME: the form scrolls below the top bar and imePadding
     // shrinks it when the keyboard opens, so the focused field and the
-    // Save button stay reachable (point 41). The Save button of the top
+    // Save button stay reachable. The Save button of the top
     // bar is always visible above the keyboard.
     // TalkBack announces the pane title when this screen opens (WCAG 2.4.2).
     val screenTitle = stringResource(if (isNewTrip) R.string.add_entry_title_new else R.string.add_entry_title_stop)
@@ -351,7 +351,7 @@ fun AddEntryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = {
-                // Asks before dropping a filled form (point 32); an
+                // Asks before dropping a filled form; an
                 // empty one goes back right away.
                 if (formHasContent) confirmDiscard = true else onBack()
             }) {
@@ -606,8 +606,8 @@ fun AddEntryScreen(
         }
     }
 
-    // Confirmations for the two destructive actions of this form
-    // (point 32): dropping everything and removing a chosen photo.
+    // Confirmations for the two destructive actions of this form:
+    // dropping everything and removing a chosen photo.
     if (confirmDiscard) {
         ConfirmDialog(
             title = stringResource(R.string.confirm_discard_stop_title),
@@ -780,7 +780,7 @@ private fun LocationPickerDialog(
             val keyboard = LocalSoftwareKeyboardController.current
             val density = LocalDensity.current
             // Real window height: the fixed sizes below used to overflow it
-            // in landscape (Phase 3, point 45).
+            // in landscape.
             val windowHeight = with(density) {
                 LocalWindowInfo.current.containerSize.height.toDp()
             }
@@ -870,7 +870,7 @@ private fun LocationPickerDialog(
                 delay(300)
                 val areaBounds = result.bounds?.toLatLngBounds()
                 val update = if (areaBounds != null) {
-                    // Insets measured on the real map (Phase 3, point 45):
+                    // Insets measured on the real map:
                     // together they may never cover more than 60% of it, or
                     // MapLibre clamps the zoom out and shows the whole world.
                     val topInset = with(density) { 120.dp.roundToPx() }

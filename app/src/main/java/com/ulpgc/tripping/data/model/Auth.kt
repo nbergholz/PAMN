@@ -31,14 +31,14 @@ enum class AuthError { WRONG_CREDENTIALS, EMAIL_TAKEN, USERNAME_TAKEN, NETWORK, 
  *
  * @param isLoggedIn whether a user is signed in. It follows the Firebase
  * session itself: true on app start after a previous login even when
- * Firebase restores that session a moment later (point 23), and false
+ * Firebase restores that session a moment later, and false
  * again when the session disappears, e.g. a sign-out on another device.
  * @param isLoading whether a sign in / sign up request is running.
  * @param loginError why the last sign in was rejected by Firebase, null if
  * it was not.
  * @param registerError why the last sign up was rejected by Firebase, null
  * if it was not. Each form keeps its own error: a rejection of Register can
- * then never show up on Login when the user goes back (point 28).
+ * then never show up on Login when the user goes back.
  */
 data class AuthUiState(
     val isLoggedIn: Boolean = false,

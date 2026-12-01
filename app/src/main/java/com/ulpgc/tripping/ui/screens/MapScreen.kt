@@ -221,7 +221,7 @@ fun MapScreen(
         }
     }
 
-    // The sheet height is derived from the real window (Phase 3, point 45):
+    // The sheet height is derived from the real window:
     // a fixed 280dp sheet covers the whole map in landscape.
     val windowHeight = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.height.toDp()
@@ -564,7 +564,7 @@ private fun TripMap(
     // pin; afterwards selecting a stop moves onto it. The bottom padding
     // keeps it above the sheet.
     //
-    // The user's position (Phase 3, point 1) needs the runtime location
+    // The user's position needs the runtime location
     // permission. It is not asked for when the map opens any more: the
     // "My location" button asks for it, after saying why, so the user
     // decides when (Shneiderman: internal locus of control). With the
@@ -690,7 +690,7 @@ private fun TripMap(
 
     val edge = with(density) { 48.dp.roundToPx() }
     // Derived from the real sheet height instead of a fixed 300dp, so the
-    // framing matches it in landscape too (Phase 3, point 45).
+    // framing matches it in landscape too.
     val aboveSheet = with(density) { (sheetPeekHeight + 20.dp).roundToPx() }
     LaunchedEffect(map, selection, isLocationReady) {
         val readyMap = map ?: return@LaunchedEffect

@@ -49,14 +49,14 @@ import kotlinx.coroutines.launch
  * It holds the whole UI state in a single [StateFlow] and exposes
  * intent-style actions so the composables stay stateless and previewable.
  *
- * All reads go through server-side queries (audit point 17): [load] pulls
+ * All reads go through server-side queries: [load] pulls
  * only the session profile and the **first page of the feed** (me + the
- * profiles I follow, point 7), and every screen fetches what it still
+ * profiles I follow), and every screen fetches what it still
  * needs on demand ([ensureProfile], [ensureTrip], [ensureMyTrips]) in
  * pages of a fixed size ([loadMoreFeed], [loadMoreProfileTrips], point
  * 14). The lists in the state are a **cache of loaded documents**, never
  * a copy of the whole database. Searches are prefix queries against
- * Firestore ([onSearchQuery], points 17 and 5).
+ * Firestore ([onSearchQuery]).
  */
 class AppViewModel(
     private val repository: AppDataRepository = FirebaseAppDataRepository(),
@@ -74,13 +74,13 @@ class AppViewModel(
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     private companion object {
-        /** Trips fetched per feed page (point 14). */
+        /** Trips fetched per feed page. */
         const val FEED_PAGE_SIZE = 20
 
-        /** Trips fetched per profile page (point 14). */
+        /** Trips fetched per profile page. */
         const val PROFILE_PAGE_SIZE = 20
 
-        /** Maximum results of a server-side search (points 17 and 5). */
+        /** Maximum results of a server-side search. */
         const val SEARCH_LIMIT = 20
 
         /**
@@ -143,7 +143,7 @@ class AppViewModel(
 
     fun tripById(id: String): Trip? = _uiState.value.trips.find { it.id == id }
 
-    // --- Search (Explore tab, server-side: points 17 and 5) ---
+    // --- Search (Explore tab, server-side) ---
 
     /**
      * Runs the search of the Explore tab against Firestore: one prefix
@@ -151,7 +151,7 @@ class AppViewModel(
      * capped at [SEARCH_LIMIT]. The previous keystroke is cancelled, so
      * slow responses of an old query can never overwrite newer results.
      *
-     * People results never include the logged-in user (point 5); trip
+     * People results never include the logged-in user; trip
      * results are filtered by the visibility rule of their authors.
      */
     fun onSearchQuery(query: String) {
@@ -262,7 +262,7 @@ class AppViewModel(
             mutateTrip(tripId) { it.copy(name = name, places = prepared) }
             // A selected stop that no longer exists (or that shifted to
             // another stop when an earlier one was deleted) falls back
-            // to its trip (point 30).
+            // to its trip.
             _uiState.update { state ->
                 val selection = state.mapSelection
                 state.copy(
@@ -285,7 +285,7 @@ class AppViewModel(
      * an edit: it was removed (the index is past the end) or an earlier
      * stop was deleted, which shifts the list and would point the pin at
      * another stop. The coordinates identify the stop, because renaming
-     * or rewriting its text keeps them (point 30).
+     * or rewriting its text keeps them.
      */
     private fun MapSelection.EntrySelected.isStale(
         before: List<TripPlace>?,
@@ -462,7 +462,7 @@ class AppViewModel(
 
     /**
      * Adds a new stop to an existing trip. The trip keeps its place in
-     * the feed (ordered by creation date, point 38) and the new pin is
+     * the feed (ordered by creation date) and the new pin is
      * selected on the map. Once saved, the followers are notified.
      */
     fun addPlaceToTrip(tripId: String, place: TripPlace) {
@@ -583,8 +583,8 @@ class AppViewModel(
      *
      * The username is checked against the server
      * ([AppDataRepository.usernameTaken]), not against the cache: a taken
-     * name of an account that was never loaded here must be rejected too
-     * (point 17); the transaction of the save has the final word. A taken
+     * name of an account that was never loaded here must be rejected too;
+     * the transaction of the save has the final word. A taken
      * e-mail is refused by Firebase Auth itself. Like the rest of the
      * ViewModel, this one waits before touching the state: Settings must
      * only say "Profile updated" when the data really reached the
@@ -659,7 +659,7 @@ class AppViewModel(
     /**
      * Makes the photo picked at [localUri] the profile photo of the
      * logged-in user. The [repository] stores it as a blob in the user
-     * document (Phase 4: no Cloud Storage) and returns the URL to display
+     * document (no Cloud Storage) and returns the URL to display
      * on this device.
      */
     suspend fun setProfilePhoto(localUri: String) {
@@ -776,7 +776,7 @@ class AppViewModel(
      * first and the action runs once it arrived.
      *
      * Following or unfollowing changes the network of the feed (me +
-     * followed profiles, point 7), so the feed page and its live query
+     * followed profiles), so the feed page and its live query
      * are restarted as soon as the write succeeds.
      */
     fun toggleFollow(targetId: String) {
@@ -843,7 +843,7 @@ class AppViewModel(
      * The requests are listed whatever the visibility of the profile:
      * a race between a request and the switch to public can leave one
      * behind on a public profile, and hiding it there made it
-     * impossible to ever accept or decline it (point 29).
+     * impossible to ever accept or decline it.
      */
     fun pendingRequestsForMe(): List<User> {
         val me = currentUser() ?: return emptyList()
@@ -855,7 +855,7 @@ class AppViewModel(
      *
      * Both documents are written in one atomic batch and every list is
      * deduplicated, so a double tap on "Accept" can never add the
-     * follower twice (point 29): the second tap finds no pending
+     * follower twice: the second tap finds no pending
      * request anymore and its transform stores nothing new.
      */
     fun acceptFollowRequest(requesterId: String) {
@@ -893,7 +893,7 @@ class AppViewModel(
         _uiState.update { s -> s.replaceUser(me.withPendingRemoval()) }
     }
 
-    // --- Data loading: session, feed pages and live queries (points 7, 14, 17) ---
+    // --- Data loading: session, feed pages and live queries ---
 
     /**
      * Reads the session profile and the first page of the feed when the
@@ -969,7 +969,7 @@ class AppViewModel(
     }
 
     /**
-     * Fetches the newest feed page (me + followed profiles, point 7) into
+     * Fetches the newest feed page (me + followed profiles) into
      * the state and moves the cursor to its end. The caller handles the
      * error: [load] flags [AppUiState.loadError], a refresh after a
      * follow flags [AppUiState.feedPageError].
@@ -997,7 +997,7 @@ class AppViewModel(
     }
 
     /**
-     * Loads the next feed page after the cursor and appends it (point 14).
+     * Loads the next feed page after the cursor and appends it.
      * Doubles as the retry of a page that failed ([AppUiState.feedPageError]),
      * because the cursor only moves when a page really arrived.
      */
@@ -1043,7 +1043,7 @@ class AppViewModel(
      * the "posts" count and the follower/following documents).
      *
      * A locked profile (private and not followed) only loads its document:
-     * its trips and relations are never fetched (point 17). The fetch
+     * its trips and relations are never fetched. The fetch
      * states live in [AppUiState.loadingIds] and [AppUiState.failedIds],
      * so the screen shows a spinner, an error with retry, or "not found"
      * instead of flashing the wrong state.
@@ -1147,7 +1147,7 @@ class AppViewModel(
     }
 
     /**
-     * Loads the next page of trips of the profile being opened (point 14)
+     * Loads the next page of trips of the profile being opened
      * and appends it to the cache. Also the retry of a failed page: the
      * cursor only moves when a page really arrived, so after a failure it
      * fetches the same page again.
@@ -1186,7 +1186,7 @@ class AppViewModel(
     /**
      * Fetches one trip document (and its author) when a route opens a
      * trip the cache does not hold — deep links and cold starts used to
-     * depend on the whole collection being downloaded (point 17).
+     * depend on the whole collection being downloaded.
      */
     fun ensureTrip(tripId: String) {
         if (tripId.isEmpty()) return
@@ -1302,7 +1302,7 @@ class AppViewModel(
 
     /**
      * Watches the first page of the feed: a like, a new trip or a delete
-     * reaches the Explore tab without restarting the app (point 27). The
+     * reaches the Explore tab without restarting the app. The
      * **first** emission of a fresh watcher replaces the page (it is the
      * newest state of the network); later emissions merge, so pages the
      * user already scrolled to are never dropped.
@@ -1728,7 +1728,7 @@ class AppViewModel(
      * local state and sends them to Firestore as **one atomic batch**:
      * a follow writes the two sides of the same relationship, so
      * committing them one by one could leave half of it stored when a
-     * write fails in between (point 29). Like [updateUser], every
+     * write fails in between. Like [updateUser], every
      * optimistic change is put back when the write fails and the
      * screens still show it, and the user is warned.
      *

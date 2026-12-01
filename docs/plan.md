@@ -42,7 +42,7 @@ The app follows **Model–View–ViewModel (MVVM)** with Unidirectional Data Flo
 com.ulpgc.tripping
 ├── MainActivity.kt, PamnApp.kt   # Single activity, NavHost, routes, bottom bar
 ├── data
-│   ├── local          # OnboardingStore (SharedPreferences: tour already seen)
+│   ├── local          # OnboardingStore (tour already seen), LanguageStore (app language)
 │   ├── model          # UI/data models (User, Trip, TripPlace, MapSelection, AppUiState, Activity, auth form errors)
 │   ├── remote         # Service interfaces + implementations: AppDataRepository (Firestore, photo blobs),
 │   │                  # AuthRepository (Firebase Auth), PhotoCompressor, Nominatim, Photon, CurrentLocation,
@@ -51,7 +51,7 @@ com.ulpgc.tripping
 ├── notifications      # FirebaseMessagingService, channels, showing pushes, deep-link targets
 └── ui
     ├── components     # Avatar, TripCard, TripRow, TripMapView, UserRow, AuthFields, DataState,
-    │                  # LoadMoreFooter, ExitAppDialog, ConfirmDialog
+    │                  # LoadMoreFooter, ExitAppDialog, ConfirmDialog, Permissions
     ├── screens        # Onboarding, Login, Register, Explore, Map, AddEntry, TripDetail, EditTrip, Profile,
     │                  # Settings, Activity
     ├── theme          # Color.kt, Theme.kt, Type.kt
@@ -101,8 +101,8 @@ The full field list, the queries and their reasons are in [docs/data-model.md](d
 
 | Collection | Content |
 |------------|---------|
-| `users/{uid}` | Profile (`username`, `realname`, `email`, `is_private`, photo blob), followers, following and pending follow requests as **id arrays** |
-| `usernames/{username}` | Atomic username claim, written in the same transaction that creates the profile |
+| `users/{uid}` | Profile (`username`, `realname`, `is_private`, photo blob), followers, following and pending follow requests as **id arrays** |
+| `usernames/{username}` | Atomic username claim with the account's e-mail (login by username), written in the same transaction that creates or renames the profile |
 | `trips/{tripId}` | Trip (`name`, `author_id`, `pin_color`, `created_at`, `liked_by`) with an **ordered `places` array** of stops and the photo blobs |
 | `user_private/{uid}` | FCM tokens and notification preferences, readable only by the user |
 | `users/{uid}/notifications/{id}` | Activity entries, written only by the notify Worker |
@@ -126,7 +126,7 @@ The full field list, the queries and their reasons are in [docs/data-model.md](d
     *   **Validation:** required fields, username without spaces, valid e-mail format, matching passwords with at least 8 characters, unique username. The username is claimed in `usernames/{username}` inside the same transaction that writes `users/{uid}`.
     *   **Actions:** "Create Account", "Already have an account? Log in".
 4.  **Login Screen:**
-    *   **Fields:** E-Mail or Username, Password. A username is resolved to its e-mail with a query on `users`, then `signInWithEmailAndPassword` is called.
+    *   **Fields:** E-Mail or Username, Password. A username is resolved to its e-mail by reading its claim `usernames/{username}`, then `signInWithEmailAndPassword` is called.
     *   **Actions:** "Log in", "Forgot password?" (sends the Firebase reset e-mail to the typed e-mail or username), "Don't have an account? Register".
 
 ### 5.2. Global Bottom Navigation Bar
@@ -250,4 +250,5 @@ Real-time push through **Firebase Cloud Messaging** and a free **Cloudflare Work
 
 ## 8. Future Work (outside the current scope)
 
-*   **Security rules for `users`, `trips` and `usernames`:** these collections still use Firestore's time-limited test-mode rule; only `user_private` and `users/{uid}/notifications` have real rules. The new rules must let users change only their own uid in other people's `follower_ids`, `following_ids`, `pending_requests` and `liked_by` (also needed by "Delete account"), and must be in place before the test-mode rule expires (see [firebase/README.md](../firebase/README.md)).
+*   **Release strategies and analytics:** no feature flags, staged rollouts or usage analytics (see [docs/wiki-review.md](wiki-review.md)).
+*   **Google Play:** a privacy policy at a public URL and the Data safety form, which are not needed for the course.

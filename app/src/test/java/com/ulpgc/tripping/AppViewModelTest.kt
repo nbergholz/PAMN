@@ -89,7 +89,7 @@ class AppViewModelTest {
         Dispatchers.resetMain()
     }
 
-    // --- Search: server-side prefix queries (points 5 and 17) ---
+    // --- Search: server-side prefix queries ---
 
     @Test
     fun `the people search is a server-side prefix query over usernames`() {
@@ -116,7 +116,7 @@ class AppViewModelTest {
 
     @Test
     fun `the people search never lists the logged-in user`() {
-        // "d" only matches "daniela", who is the logged-in user (point 5).
+        // "d" only matches "daniela", who is the logged-in user.
         viewModel.onSearchQuery("d")
         assertTrue(viewModel.uiState.value.peopleResults.isEmpty())
 
@@ -158,7 +158,7 @@ class AppViewModelTest {
 
         assertTrue(viewModel.uiState.value.tripResults.isEmpty())
         assertFalse(viewModel.uiState.value.searchLoading)
-        // The hidden trip is not downloaded either (point 17).
+        // The hidden trip is not downloaded either.
         assertEquals(null, viewModel.tripById("t_rome"))
     }
 
@@ -174,7 +174,7 @@ class AppViewModelTest {
         assertFalse(viewModel.uiState.value.searchLoading)
     }
 
-    // --- On-demand loading (points 7, 14 and 17) ---
+    // --- On-demand loading ---
 
     /** Extra trips of one author, older than every sample trip. */
     private fun extraTrips(authorId: String, count: Int): List<Trip> =
@@ -200,7 +200,7 @@ class AppViewModelTest {
         assertTrue(feed.none { it.authorId == "u_lucia" })
         assertTrue(feed.none { it.authorId == "u_mark" })
         assertTrue(feed.none { it.authorId == "u_pablo" })
-        // ...because they are never even downloaded (point 17).
+        // ...because they are never even downloaded.
         assertEquals(null, viewModel.tripById("t_paris"))
         assertEquals(null, viewModel.tripById("t_rome"))
         assertEquals(null, viewModel.tripById("t_kyoto"))
@@ -213,7 +213,7 @@ class AppViewModelTest {
         viewModel.toggleFollow("u_lucia")
 
         // The network changed, so the feed page and its live query were
-        // restarted with the new one (point 7).
+        // restarted with the new one.
         assertTrue(viewModel.uiState.value.feed.any { it.id == "t_paris" })
         assertTrue(viewModel.uiState.value.feed.any { it.id == "t_amsterdam" })
         assertFalse(viewModel.uiState.value.feedLoading)
@@ -230,7 +230,7 @@ class AppViewModelTest {
         val vm = AppViewModel(repository = fake, activityRepository = FakeActivityRepository())
         vm.load()
 
-        // ...but only the first page of 20 is downloaded (point 14)...
+        // ...but only the first page of 20 is downloaded...
         assertEquals(20, vm.uiState.value.feed.size)
         assertEquals(20, vm.uiState.value.trips.size)
         assertFalse(vm.uiState.value.feedEnd)
@@ -264,7 +264,7 @@ class AppViewModelTest {
         vm.loadMoreFeed()
 
         // The screen is told about it, the spinner stops and nothing of
-        // the missing page is appended (point 14).
+        // the missing page is appended.
         assertTrue(vm.uiState.value.feedPageError)
         assertFalse(vm.uiState.value.feedLoading)
         assertEquals(20, vm.uiState.value.feed.size)
@@ -303,7 +303,7 @@ class AppViewModelTest {
 
     @Test
     fun `a trip outside the network is fetched on demand`() {
-        // Nothing of mark was downloaded with the session (point 17)...
+        // Nothing of mark was downloaded with the session...
         assertEquals(null, viewModel.tripById("t_rome"))
 
         viewModel.ensureTrip("t_rome")
@@ -335,7 +335,7 @@ class AppViewModelTest {
         viewModel.ensureProfile("u_mark")
 
         assertFalse(viewModel.canSeeProfileContent("u_mark"))
-        // No trips, no count, no relations behind a lock (point 17)...
+        // No trips, no count, no relations behind a lock...
         assertTrue(viewModel.tripsOf("u_mark").isEmpty())
         assertEquals(null, viewModel.uiState.value.postCounts["u_mark"])
         assertEquals(null, viewModel.tripById("t_rome"))
@@ -840,7 +840,7 @@ class AppViewModelTest {
     @Test
     fun `private profiles only open after an accepted follow request`() {
         // mark's profile was never downloaded with the session: opening
-        // it fetches the document on demand (point 17), and it stays
+        // it fetches the document on demand, and it stays
         // locked because the logged-in user does not follow him.
         viewModel.ensureProfile("u_mark")
         assertFalse(viewModel.canSeeProfileContent("u_mark"))
@@ -891,7 +891,7 @@ class AppViewModelTest {
         viewModel.acceptFollowRequest("u_pablo")
 
         // One follower on the screen and one in the database: the
-        // second tap must not duplicate the first one (point 29).
+        // second tap must not duplicate the first one.
         assertEquals(1, viewModel.currentUser()!!.followerIds.count { it == "u_pablo" })
         assertEquals(1, viewModel.userById("u_pablo")!!.followingIds.count { it == "u_daniela" })
         assertEquals(1, repository.storedUser("u_daniela")!!.followerIds.count { it == "u_pablo" })
@@ -972,7 +972,7 @@ class AppViewModelTest {
     @Test
     fun `toggleLike likes and unlikes a trip`() {
         // Rome and Paris are outside the network, so they are fetched
-        // on demand first (point 17)...
+        // on demand first...
         viewModel.ensureTrip("t_rome")
         viewModel.ensureTrip("t_paris")
         // Rome arrives with no likes at all.
@@ -1501,7 +1501,7 @@ class AppViewModelTest {
         assertEquals("Swimming in the natural pools.", trip.places.last().description)
         assertEquals(MapSelection.EntrySelected("t_tenerife", 2), selection)
         // ...but the creation date is untouched, so an old trip does not
-        // jump to the top of the feed when a stop is added (point 38).
+        // jump to the top of the feed when a stop is added.
         assertEquals(createdBefore, trip.createdAt)
         assertEquals(trip.createdAt, repository.storedTrip("t_tenerife")!!.createdAt)
         assertEquals(orderBefore, viewModel.uiState.value.trips.map { it.id })
