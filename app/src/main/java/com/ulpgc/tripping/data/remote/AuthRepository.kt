@@ -35,13 +35,13 @@ interface AuthRepository {
     /**
      * Snapshot of the session at this moment; prefer [observeSignedIn]
      * to follow it, because Firebase restores a persisted session
-     * asynchronously after process start (point 23).
+     * asynchronously after process start.
      */
     val isSignedIn: Boolean
 
     /**
      * The current session state, emitted right away and again on every
-     * change (point 23): a session restored a moment after startup, a
+     * change: a session restored a moment after startup, a
      * sign-in, a sign-out or a session revoked from another device.
      * Listening keeps the UI in step with Firebase Auth instead of
      * deciding the login state once at construction.
@@ -123,7 +123,7 @@ class FirebaseAuthRepository(
     override val currentEmail: String? get() = auth.currentUser?.email
 
     /**
-     * Firebase Auth calls back on every session change (point 23). The
+     * Firebase Auth calls back on every session change. The
      * state is sent once before the listener is registered as well, so a
      * session restored between the first read and the registration is
      * never missed; both run on the main thread without suspending in
@@ -162,7 +162,7 @@ class FirebaseAuthRepository(
 
         // Keep the username in the Auth profile: if the app dies before the
         // profile document is written, the next load rebuilds the missing
-        // document from here (see FirebaseAppDataRepository.recoverProfile).
+        // document from here (see FirebaseAppDataRepository.healMissingProfile).
         try {
             account.updateProfile(
                 UserProfileChangeRequest.Builder().setDisplayName(username).build()

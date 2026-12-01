@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The map (MapLibre) checks the connection before downloading tiles -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Current location: the map opens where the user is (phase 3, point 1) -->
+    <!-- Current location: the map opens where the user is -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Approximate location on Android 12+, if the user picks it in the dialog -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

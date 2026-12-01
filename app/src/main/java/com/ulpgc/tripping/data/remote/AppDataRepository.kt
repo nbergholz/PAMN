@@ -72,7 +72,7 @@ internal fun <T> nextPageCursor(documents: List<T>, pageSize: Int): T? =
     if (documents.size < pageSize) null else documents.lastOrNull()
 
 /**
- * One page of a paginated query (points 14 and 17).
+ * One page of a paginated query.
  *
  * @param cursor opaque handle of the last item of the page; pass it back
  * to fetch the next page, or null when the query has no more results.
@@ -86,9 +86,9 @@ data class Page<T>(val items: List<T>, val cursor: Any?)
  * [FakeAppDataRepository] instead, so the ViewModel never depends on the
  * backend.
  *
- * Reads are **server-side queries** (point 17): nothing downloads a whole
+ * Reads are **server-side queries**: nothing downloads a whole
  * collection anymore. Lists arrive in pages of a fixed size with a
- * [Page.cursor] to fetch the next one (point 14), searches are prefix
+ * [Page.cursor] to fetch the next one, searches are prefix
  * queries against Firestore, and the lookups by id fetch only the
  * document that is needed.
  */
@@ -101,7 +101,7 @@ interface AppDataRepository {
      * Profile document of the signed-in user. When it is missing (the app
      * died between the Auth account and the profile write of a
      * registration), it is rebuilt from the Auth session, so the next
-     * start never shows an empty Profile (point 12).
+     * start never shows an empty Profile.
      */
     suspend fun loadSessionUser(): User?
 
@@ -159,7 +159,7 @@ interface AppDataRepository {
     /**
      * Emits the first page of the feed of [networkIds] (newest first),
      * live: a like, a new trip or a follow reaches the screens without
-     * restarting the app (point 27).
+     * restarting the app.
      */
     fun observeFeed(networkIds: List<String>): Flow<List<Trip>>
 
@@ -186,7 +186,7 @@ interface AppDataRepository {
     /**
      * Saves the photo picked at [localUri] as the profile photo of [id]:
      * the JPEG bytes are stored as a **blob inside the user document**
-     * (Phase 4: the project does not use Cloud Storage) and a local copy
+     * (the project does not use Cloud Storage) and a local copy
      * is written for Coil to load. Returns the URL to display on this
      * device; every other device builds its own copy from the blob.
      */
@@ -198,7 +198,7 @@ interface AppDataRepository {
     /**
      * Saves the photo picked at [localUri] as the photo [photoId] of the
      * trip [tripId]: the JPEG bytes are stored as a **blob inside the
-     * trip document** (Phase 4: the project does not use Cloud Storage)
+     * trip document** (the project does not use Cloud Storage)
      * and a local copy is written for Coil to load. Returns the URL to
      * display on this device; every other device builds its own copy
      * from the blob when it reads the trip.
@@ -279,7 +279,7 @@ class FirebaseAppDataRepository(
 
     private val trips get() = db.collection(TRIPS)
 
-    // --- Server-side queries (point 17) ---
+    // --- Server-side queries ---
 
     override suspend fun loadSessionUser(): User? {
         val account = auth.currentUser ?: return null
@@ -464,7 +464,7 @@ class FirebaseAppDataRepository(
         }.await()
     }
 
-    // --- Live queries (point 27) ---
+    // --- Live queries ---
 
     override fun observeUser(id: String): Flow<User?> = callbackFlow {
         val listener = users.document(id).addSnapshotListener { snapshot, error ->
@@ -528,7 +528,7 @@ class FirebaseAppDataRepository(
         }.await()
     }
 
-    // --- Profile photo (Phase 4: blob in Firestore, no Cloud Storage) ---
+    // --- Profile photo (blob in Firestore, no Cloud Storage) ---
 
     override suspend fun setAvatarPhoto(id: String, localUri: String): String {
         val bytes = photoCompressor.compress(localUri)
@@ -600,7 +600,7 @@ class FirebaseAppDataRepository(
         return File(avatarDir(), "$id-$crc.jpg")
     }
 
-    // --- Trip photos (Phase 4: blobs in the trip document, no Cloud Storage) ---
+    // --- Trip photos (blobs in the trip document, no Cloud Storage) ---
 
     override suspend fun setTripPhoto(tripId: String, photoId: String, localUri: String): String {
         val bytes = tripPhotoCompressor.compress(localUri)

@@ -89,7 +89,7 @@ import com.ulpgc.tripping.ui.theme.PAMNTheme
  * - When the profile is private and the visitor does not follow it, the
  *   stats and the trips are replaced by a lock notice ([isContentLocked]).
  * - List of trips with a photo thumbnail on the right; tapping a trip
- *   opens its full detail. The list is paginated (point 14): it grows
+ *   opens its full detail. The list is paginated: it grows
  *   through the [LoadMoreFooter] button, which also retries a page that
  *   failed ([tripsLoading] / [tripsEnd] / [tripsError]).
  */
@@ -131,7 +131,7 @@ fun ProfileScreen(
 
     // Height budget for the lists of the two dialogs below: they laid
     // every user out in a fixed Column, so a long list was cut off with
-    // no way to scroll it (Phase 4, point 40). Half the window (capped)
+    // no way to scroll it. Half the window (capped)
     // keeps the title and the Close button on screen even in landscape.
     // Read here, outside the dialog, so it is the activity's own
     // window and not the dialog's.
@@ -142,7 +142,7 @@ fun ProfileScreen(
 
     // The dialog hides itself when the last request is handled, but
     // showRequests would stay true behind it: a request arriving later
-    // would then pop the dialog open on its own (point 29). Clearing the
+    // would then pop the dialog open on its own. Clearing the
     // flag when the list empties leaves the banner as the only way in.
     LaunchedEffect(pendingRequests.isEmpty()) {
         if (pendingRequests.isEmpty()) showRequests = false
@@ -314,7 +314,7 @@ fun ProfileScreen(
                 } else {
                     // The stats sit in a centered block with a maximum
                     // width: on a tablet they used to spread across the
-                    // whole screen (Phase 3, point 47). On phones the
+                    // whole screen. On phones the
                     // block is the full width, exactly as before.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -382,7 +382,7 @@ fun ProfileScreen(
                 }
             }
 
-            // Trips (hidden on locked profiles), page by page (point 14)
+            // Trips (hidden on locked profiles), page by page
             if (!isContentLocked) {
                 item(key = "divider") {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -444,7 +444,7 @@ fun ProfileScreen(
             title = { Text(stringResource(R.string.profile_follow_requests_title)) },
             text = {
                 // Scrollable: with many requests the fixed Column ran
-                // past the bottom of the dialog (Phase 4, point 40).
+                // past the bottom of the dialog.
                 LazyColumn(
                     modifier = Modifier.heightIn(max = dialogListMax),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -502,7 +502,7 @@ fun ProfileScreen(
                     )
                 } else {
                     // Scrollable: a long list of followers or following
-                    // used to be cut off at the dialog edge (point 40).
+                    // used to be cut off at the dialog edge.
                     LazyColumn(modifier = Modifier.heightIn(max = dialogListMax)) {
                         items(list, key = { it.id }) { person ->
                             UserRow(

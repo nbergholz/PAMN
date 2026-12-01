@@ -85,7 +85,7 @@ fun PhotoThumb(
  * feed reads like a conversation of trips: the avatar of the author sits
  * next to the bubble and your own trips float to the right side, like
  * your own messages in a chat. Your own bubbles are also **tinted** so
- * they are told apart from the rest at a glance (point 11). The corner
+ * they are told apart from the rest at a glance. The corner
  * next to the avatar is pointy, the "tail" of the bubble.
  *
  * The whole bubble opens the trip detail; only the avatar opens the
@@ -126,7 +126,7 @@ fun TripCard(
 
         Column(
             // Capped so the bubble (and the photo strip inside it) does
-            // not stretch edge to edge on tablets (Phase 3, point 47).
+            // not stretch edge to edge on tablets.
             // The cap sits outside the fraction, so on phones — where
             // the screen is narrower than 480dp — nothing changes.
             modifier = Modifier
@@ -137,7 +137,7 @@ fun TripCard(
             // Sender line above the bubble, like in a chat. The name
             // yields the leftover width (fill = false keeps its normal
             // size) so the hour is never pushed out by a long username
-            // or a large system font (point 46).
+            // or a large system font.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = author?.username ?: stringResource(R.string.traveler_fallback),
@@ -149,7 +149,7 @@ fun TripCard(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 // The hour is blank for documents without a creation
-                // date (point 38): nothing is shown instead of a
+                // date: nothing is shown instead of a
                 // placeholder time.
                 if (trip.timeLabel.isNotEmpty()) {
                     Spacer(modifier = Modifier.width(6.dp))
@@ -170,7 +170,7 @@ fun TripCard(
                 colors = CardDefaults.cardColors(
                     // Your trips get a tinted bubble so they are told
                     // apart from the rest at a glance; everyone else's
-                    // keep the neutral surface (Phase 4, point 11).
+                    // keep the neutral surface.
                     containerColor = if (isOwnTrip) {
                         MaterialTheme.colorScheme.tertiaryContainer
                     } else {
@@ -223,7 +223,7 @@ fun TripCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         // Weighted so the start date on the right never
-                        // gets pushed out of the bubble (point 46).
+                        // gets pushed out of the bubble.
                         Text(
                             text = trip.placesLabel,
                             style = MaterialTheme.typography.bodySmall,

@@ -76,7 +76,7 @@ fun EditTripScreen(
 ) {
     // The draft of the editor is saved in the Bundle of rememberSaveable,
     // so rotating the phone or a restart of the process keeps every edit
-    // of the stops (point 25). TripPlace is Serializable for that reason.
+    // of the stops. TripPlace is Serializable for that reason.
     var name by rememberSaveable(trip.id) { mutableStateOf(trip.name) }
     var places by rememberSaveable(trip.id) { mutableStateOf(trip.places) }
     // The stop the open photo picker will write into: it has to survive
@@ -104,7 +104,7 @@ fun EditTripScreen(
 
     // SCROLL + IME: the editor scrolls on its own and imePadding shrinks
     // it when the keyboard opens, so the focused field and the buttons
-    // below it (Save, Delete) stay reachable (point 41).
+    // below it (Save, Delete) stay reachable.
     // TalkBack announces the pane title when this screen opens (WCAG 2.4.2).
     val screenTitle = stringResource(R.string.edit_trip_title)
     Column(modifier = modifier.fillMaxSize().imePadding().semantics { paneTitle = screenTitle }) {
@@ -245,7 +245,7 @@ fun EditTripScreen(
 
             // Save the edits. Stops without a name are discarded, but
             // the user is told instead of losing them silently, and a
-            // trip without any named stop cannot be saved (point 30).
+            // trip without any named stop cannot be saved.
             val namedStops = places.count { it.name.isNotBlank() }
             Button(
                 onClick = {

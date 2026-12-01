@@ -26,7 +26,7 @@ object PreviewData {
     /**
      * Wall-clock moment of a trip from an hour and a minute, built in
      * UTC like every stored instant: `timeLabel` renders in UTC, so the
-     * sample trips show exactly these hours on any device (point 38).
+     * sample trips show exactly these hours on any device.
      */
     private fun at(hour: Int, minute: Int): Long =
         Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {

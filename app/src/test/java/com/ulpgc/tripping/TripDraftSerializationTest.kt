@@ -14,7 +14,7 @@ import java.io.ObjectOutputStream
 /**
  * TripPlace, TripPhoto and GeoBounds are `Serializable` so the drafts of
  * the trip forms (EditTrip, AddEntry) can be written into the Bundle of
- * `rememberSaveable` and survive rotation and process death (point 25).
+ * `rememberSaveable` and survive rotation and process death.
  *
  * This test is the guard: the value that reaches the Bundle is the whole
  * list of stops / photos, so if any of these classes (or a field added

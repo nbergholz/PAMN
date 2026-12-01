@@ -142,7 +142,7 @@ fun SettingsScreen(
     val profilePassword = rememberTextFieldState()
     // The result of a save is one-shot feedback: it must not outlive this
     // visit of the screen (a new visit, a rotation), or "Profile updated"
-    // would come back on its own without any new action (point 37).
+    // would come back on its own without any new action.
     var profileMessage by remember { mutableStateOf("") }
     // The result messages are set inside coroutines, outside composition.
     val resources = LocalResources.current
@@ -153,7 +153,7 @@ fun SettingsScreen(
     val currentPassword = rememberTextFieldState()
     val newPassword = rememberTextFieldState()
     val confirmPassword = rememberTextFieldState()
-    // One-shot feedback, same rule as the profile result (point 37).
+    // One-shot feedback, same rule as the profile result.
     var passwordMessage by remember { mutableStateOf("") }
     var passwordOk by remember { mutableStateOf(false) }
 
@@ -164,7 +164,7 @@ fun SettingsScreen(
 
     // IME: shrinks the screen (top bar + list) when the keyboard opens,
     // so the focused field and the Save buttons of the LazyColumn below
-    // it stay reachable (point 41, same pattern as Login / Register).
+    // it stay reachable (same pattern as Login / Register).
     // TalkBack announces the pane title when this screen opens (WCAG 2.4.2).
     val screenTitle = stringResource(R.string.settings_title)
     Column(modifier = modifier.fillMaxSize().imePadding().semantics { paneTitle = screenTitle }) {

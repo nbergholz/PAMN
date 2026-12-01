@@ -21,7 +21,7 @@ val SteelBlue = Color(0xFF688DAA)       // blue pins in the logo
 val SteelBlueContainer = Color(0xFFDFE8EF)
 // Text tones: plain SteelBlue is 3.1:1 and plain Maroon 4.3:1 on cream,
 // both under the 4.5:1 WCAG AA minimum, so the light scheme uses these
-// darker tones for the success and error feedback (Phase 4, point 33).
+// darker tones for the success and error feedback.
 val SteelBlueDeep = Color(0xFF456E8B)   // 4.7:1 on cream, 5.5:1 under white
 val SteelBlueLight = Color(0xFF8FB3CE)  // dark theme: 6.9:1 on navy
 // Darkened from the logo's 0xFFB0545B so the error text reaches AA on
@@ -44,7 +44,7 @@ val PinPalette = listOf(
     Color(0xFF243A4F)  // navy
 )
 
-// Own-trip bubble of the feed (point 11): a warm dark brown, dark
+// Own-trip bubble of the feed: a warm dark brown, dark
 // enough that the muted text keeps AA on top of it (5.4:1). The light
 // theme uses the peachy OrangeContainer instead.
 val OwnTripContainerDark = Color(0xFF4A382C)
@@ -52,7 +52,7 @@ val OwnTripContainerDark = Color(0xFF4A382C)
 // Text and lines
 // Darkened from 0xFF5E6C79 so the muted text also passes AA on top of
 // the orange own-trip bubble (4.2:1 -> 4.8:1); on cream it goes from
-// 4.7:1 to 5.3:1 (Phase 4, point 11).
+// 4.7:1 to 5.3:1.
 val TextMuted = Color(0xFF566470)       // 5.3:1 on cream (WCAG AA)
 // Light line for dividers and decorative frames only (1.3:1 on cream).
 val OutlineWarm = Color(0xFFD9D1BF)

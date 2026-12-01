@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
  * form that sent the request ([AuthUiState.loginError] /
  * [AuthUiState.registerError]).
  *
- * [AuthUiState.isLoggedIn] also follows the session itself (point 23):
+ * [AuthUiState.isLoggedIn] also follows the session itself:
  * Firebase restores a persisted session asynchronously after process
  * start, so deciding it once at construction could leave the app on
  * Login although there is a session, and a session dropped elsewhere
@@ -142,7 +142,7 @@ class AuthViewModel(
     /**
      * Runs a sign in / sign up request, ignoring taps while one is running.
      * [store] writes the answer into the field of the form that sent it, so
-     * the rejection of one form can never reach the other screen (point 28).
+     * the rejection of one form can never reach the other screen.
      */
     private fun send(
         request: suspend () -> AuthError?,

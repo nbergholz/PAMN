@@ -55,7 +55,7 @@ import com.ulpgc.tripping.ui.theme.PAMNTheme
  * flags come from the ViewModel. The search itself is a server-side
  * prefix query ([AppViewModel.onSearchQuery] keeps [searchLoading] up
  * while it runs), and the feed grows page by page through the footer
- * button (point 14), whose failure state offers a retry.
+ * button, whose failure state offers a retry.
  */
 @Composable
 fun ExploreScreen(
@@ -173,7 +173,7 @@ fun ExploreScreen(
             )
         }
 
-        // Pagination of the feed (point 14): explicit "Load more" while
+        // Pagination of the feed: explicit "Load more" while
         // there are pages left, a spinner while one is fetched and a
         // retry when it failed — never a silent dead end. The footer of
         // a search makes no sense: results arrive complete (capped).
