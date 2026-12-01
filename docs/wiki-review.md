@@ -16,8 +16,8 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 | Status | Count | Main points |
 |---|---|---|
 | ✅ Implemented | 17 topics | MVVM with one-way data flow, coroutines, design patterns, Compose, Material 3, WCAG work, Firestore with offline cache and security rules, CI with unit tests and Android Lint, up-to-date dependencies, lifecycle-aware state collection |
-| ⚠️ Partly done | 9 items | TalkBack swipe-through, frame rates on a real phone, ViewModel size, adaptive layouts, UI tests, static analysis (lint only), logging of caught errors |
-| ❌ Missing | 3 items | Release signing and distribution, WorkManager retry, release strategies |
+| ⚠️ Partly done | 5 items | Frame rates on a real phone, key-value storage (DataStore), functional animations, static analysis (lint only), logging of caught errors |
+| ❌ Missing | 1 item | Release strategies and analytics |
 
 ## ✅ Implemented
 
@@ -43,38 +43,24 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
 ## ⚠️ Partly done
 
-1. **Accessibility audit** (accessibility, regulations). The emulator audit is done, and TalkBack
-   itself was checked on screen changes: screens opened on top of another one now announce their
-   title (2.4.2 passes). Still open: a full swipe-through with TalkBack (1.3.2, the map's actions),
-   which adb cannot automate, and focus returning to the top of the screen after Back (2.4.3).
-2. **Performance profiling** (interface design, coroutines). Measured on the emulator with 2 cores
+1. **Performance profiling** (interface design, coroutines). Measured on the emulator with 2 cores
    ([pruebas.md](pruebas.md), section 3.4): Java memory is low and stable, process death and
    trim-memory are handled. Frame times are not meaningful on this emulator (the system Settings app
    drops as many frames). Two bugs were found: the release build crashed on start because of R8's
    partial mode (bug 12, fixed: R8 now optimizes the whole app), and every visit to the Map tab keeps
    about 6 MB of native memory inside MapLibre's Vulkan renderer (bug 13, fixed: the Map tab now
    keeps one map for the whole session). 2 GB RAM could not be emulated with the API 37 image.
-3. **Single responsibility** (design principles). [`AppViewModel.kt`](../app/src/main/java/com/ulpgc/tripping/ui/viewmodel/AppViewModel.kt)
-   has about 1,900 lines and covers map, feed, profile, settings and activity. Splitting it per
-   feature would follow the principle better and make the code easier to explain and test.
-4. **Key-value storage** (databases). `LanguageStore` and `OnboardingStore` use `SharedPreferences`;
+2. **Key-value storage** (databases). `LanguageStore` and `OnboardingStore` use `SharedPreferences`;
    the wiki recommends moving progressively to DataStore. Low priority, since only two small values
    are stored.
-5. **Adaptive layouts** (interface design). Sizes that depend on the window (the map's bottom sheet,
-   the location picker, the follower lists) read the real window height and were checked in
-   landscape. There is still no `WindowSizeClass` handling, so tablets and foldables show the phone
-   layout stretched.
-6. **UI and instrumented tests** (lifecycle and DevOps). Unit tests are extensive, but the only
-   instrumented test is the template `ExampleInstrumentedTest`. There are no Compose UI or Espresso
-   tests of the main flows; they are checked by hand in the emulator ([pruebas.md](pruebas.md), section 3).
-7. **Functional animations** (technical interfaces, interface design). Only the onboarding is
+3. **Functional animations** (technical interfaces, interface design). Only the onboarding is
    animated. `AnimatedVisibility` or `animate*AsState` could make state changes (loading, likes,
    expanding content) easier to follow.
-8. **Static analysis in CI** (quality example: ktlint, CI and Gradle). Android Lint runs in its own CI
+4. **Static analysis in CI** (quality example: ktlint, CI and Gradle). Android Lint runs in its own CI
    job and fails on errors. The first run found 0 errors and 38 warnings; after two clean-ups and the
    dependency updates 4 remain: three launcher icon details and the AGP 9.5 update, which waits for
    Android Studio. ktlint and detekt are not used; ktlint needs a new Gradle plugin.
-9. **Crash reporting and logging** (errors and logging). Firebase Crashlytics reports crashes from
+5. **Crash reporting and logging** (errors and logging). Firebase Crashlytics reports crashes from
    release builds with their stack trace, device and Android version; the Gradle plugin uploads R8's
    mapping file with every release build, so the traces are readable. Debug builds report nothing
    (`firebase_crashlytics_collection_enabled` is set per build type in `app/build.gradle.kts`). Still
@@ -83,14 +69,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 
 ## ❌ Missing
 
-1. **Release signing and distribution** (app deployment). There is no release signing
-   configuration or keystore process, `versionCode` is still 1, there is no app bundle (AAB) build
-   step and no test channel (Firebase App Distribution or a Play internal testing track). For the
-   course, a signed release build and a documented versioning scheme would be enough.
-2. **Background retry with WorkManager** (base architecture, callbacks). As noted in the README,
-   when a trip or stop is saved offline no push notification is ever sent. A WorkManager job that
-   reports the event once the network is back would close this gap.
-3. **Release strategies and analytics** (app deployment). No feature flags, staged rollouts or
+1. **Release strategies and analytics** (app deployment). No feature flags, staged rollouts or
    usage analytics. Reasonable to leave out of a course project, but worth naming as future work.
 
 ## Before publishing on Google Play
@@ -113,12 +92,6 @@ Not needed for the course, but required before a real release:
 | Motion and environment sensors (accelerometer, gyroscope, barometer, etc.) | No use case in a travel diary; location is the only sensor needed. |
 | Fragments, ContentProviders, bound Services | Not needed in a single-activity Compose app. |
 | iOS, Kotlin Multiplatform, Ktor | Outside the scope of a native Android app. |
-
-## Suggested order
-
-1. Decide on ktlint (a new Gradle plugin).
-2. Measure frame rates on a real phone with the release build.
-3. Add a signed release build.
 
 ## Notes on the wiki material
 
