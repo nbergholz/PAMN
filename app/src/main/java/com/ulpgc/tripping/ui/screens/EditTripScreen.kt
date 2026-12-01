@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -104,7 +105,9 @@ fun EditTripScreen(
     // SCROLL + IME: the editor scrolls on its own and imePadding shrinks
     // it when the keyboard opens, so the focused field and the buttons
     // below it (Save, Delete) stay reachable (point 41).
-    Column(modifier = modifier.fillMaxSize().imePadding()) {
+    // TalkBack announces the pane title when this screen opens (WCAG 2.4.2).
+    val screenTitle = stringResource(R.string.edit_trip_title)
+    Column(modifier = modifier.fillMaxSize().imePadding().semantics { paneTitle = screenTitle }) {
         // Top bar with the back arrow.
         Row(
             modifier = Modifier

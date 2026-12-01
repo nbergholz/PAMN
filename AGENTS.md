@@ -71,7 +71,7 @@ code:
 
 - Package is `com.ulpgc.tripping`; the current layout is in docs/plan.md section 2.2.
 - No Hilt, no Room, no `domain` layer yet. Do not add new libraries or layers without asking.
-- **Firebase is connected** (Spark plan, no Cloud Functions): Auth (`FirebaseAuthRepository`) and
+- **Firebase is connected** (Spark plan, no Cloud Functions): Crashlytics (release builds only), Auth (`FirebaseAuthRepository`) and
   Firestore (`FirebaseAppDataRepository`). Photos (profile and trips) are compressed
   (`PhotoCompressor`) and stored as **blobs in Firestore**; Cloud Storage is not used. They are the
   default implementations passed to the ViewModels. The stored data

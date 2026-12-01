@@ -26,7 +26,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavType
@@ -58,6 +58,7 @@ import com.ulpgc.tripping.ui.components.ExitAppDialog
 import com.ulpgc.tripping.ui.components.LoadingState
 import com.ulpgc.tripping.ui.components.rememberNotificationEnabler
 import com.ulpgc.tripping.ui.components.rememberNotificationsEnabled
+import com.ulpgc.tripping.ui.components.rememberRetainedTripMap
 import com.ulpgc.tripping.ui.screens.ActivityScreen
 import com.ulpgc.tripping.ui.screens.AddEntryScreen
 import com.ulpgc.tripping.ui.screens.EditTripScreen
@@ -220,9 +221,13 @@ fun PamnApp(
     viewModel: AppViewModel = viewModel(),
     authViewModel: AuthViewModel = viewModel()
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val authState by authViewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val authState by authViewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
+    // One map for the Map tab while logged in, created here above the
+    // NavHost so switching tabs does not destroy and rebuild it: every
+    // destroyed MapLibre map leaves native memory behind (bug 13).
+    val mainMap = if (authState.isLoggedIn) rememberRetainedTripMap() else null
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     // The bottom bar highlights the tab the current screen belongs to: a tab
@@ -519,7 +524,9 @@ fun PamnApp(
                 // they are fetched on demand (up to a cap, see ensureMyTrips).
                 LaunchedEffect(Unit) { viewModel.ensureMyTrips() }
                 val myTrips = viewModel.tripsOf(state.currentUserId)
-                MapScreen(
+                // Only shown while logged in, when the retained map exists.
+                if (mainMap != null) MapScreen(
+                    retainedMap = mainMap,
                     trips = myTrips,
                     selection = state.mapSelection,
                     onPinClick = viewModel::onPinClick,

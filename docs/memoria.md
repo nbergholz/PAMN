@@ -45,6 +45,8 @@ documentados.
 - Rendimiento en dispositivos de gama baja: listas *lazy*, sin trabajo pesado en el hilo principal.
 - Accesibilidad: contraste, áreas táctiles ≥ 48 dp, descripciones de contenido.
 - Privacidad de los datos de ubicación; sin Cloud Storage (decisión de diseño justificada).
+- Fiabilidad: Firebase Crashlytics registra los cierres inesperados de las versiones *release*
+  (las de depuración no envían nada).
 
 ## Apartado 3 — Diseño de interfaz y experiencia de usuario
 
@@ -117,6 +119,13 @@ La auditoría de accesibilidad (WCAG 2.1 AA, sección 3.1 de pruebas.md) revisó
 en el emulador, también con la fuente al 200 %, y corrigió diez problemas: el contraste de los
 bordes de los campos, los pines del mapa inaccesibles para TalkBack, áreas táctiles, etiquetas,
 encabezados y mensajes de estado.
+Después se comprobó con TalkBack que las pantallas anuncian su título al abrirse (antes solo se
+oía "Back, Button"; ahora son paneles) y se midió el rendimiento en el emulador con 2 núcleos
+(sección 3.4 de pruebas.md): memoria de Java baja y estable, restauración tras la muerte del
+proceso correcta, y dos errores: la *build* de *release* se cerraba al arrancar por el modo parcial
+de R8 (corregido: R8 optimiza toda la app) y cada visita al mapa dejaba ≈6 MB de memoria nativa sin
+liberar dentro del renderizador de MapLibre (corregido: la pestaña Mapa reutiliza un único mapa
+durante la sesión).
 
 ## Apartado 8 — Proceso de desarrollo y gestión del proyecto
 

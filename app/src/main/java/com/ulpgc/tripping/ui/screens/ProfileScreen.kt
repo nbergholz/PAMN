@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -154,7 +155,15 @@ fun ProfileScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    // TalkBack announces the pane title when someone else's profile opens
+    // (WCAG 2.4.2). Your own profile is a tab, whose selection TalkBack
+    // already announces.
+    val screenTitle = stringResource(R.string.cd_profile_of, user.username)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .then(if (isOwnProfile) Modifier else Modifier.semantics { paneTitle = screenTitle })
+    ) {
         // Top bar: back arrow when browsing someone else's profile, activity
         // bell and settings gear on your own profile (top-right, like the mockup).
         Row(

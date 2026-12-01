@@ -208,8 +208,8 @@ El estado de los 50 criterios WCAG 2.1 de nivel A y AA, con evidencias y puntos 
 [wcag-checklist.md](wcag-checklist.md) (en inglés).
 
 **Pendiente de comprobar a mano.** Hace falta un recorrido completo con TalkBack activado, sobre
-todo el menú de acciones del mapa (A2), porque `adb` no puede hacer los gestos de varios dedos de
-TalkBack.
+todo el menú de acciones del mapa (A2), porque `adb` no puede hacer los gestos de TalkBack. Los
+anuncios al cambiar de pantalla ya se comprobaron con TalkBack (sección 3.4).
 
 ### 3.2 Reglas de seguridad de Firestore (24/11/2026)
 
@@ -245,6 +245,66 @@ app en el emulador (`Medium_Phone_API_37.0`, cuenta `test`). No hubo ningún cie
   lugares con Photon y selector de ubicación en vertical y horizontal), cerrar sesión e iniciarla.
 - **No probado en esta ronda**: subir fotos nuevas y la llegada de notificaciones push.
 
+### 3.4 TalkBack y rendimiento (26/11/2026)
+
+**TalkBack: método.** TalkBack 17 activado en el emulador `Medium_Phone_API_37.0` (cuenta `test`)
+con el registro detallado de sus opciones de desarrollador, que escribe en `logcat` cada texto que
+va a leer. Las pantallas se abrieron con toques de `adb` y se anotó lo que anunciaba TalkBack. No se
+pudo recorrer cada pantalla elemento a elemento: los gestos y las teclas que inyecta `adb` llegan
+directamente a la app y TalkBack no los procesa, y el volcado de su árbol de nodos también necesita
+un gesto. Ese recorrido sigue pendiente de hacerse a mano.
+
+| Comprobación | Resultado |
+|---|---|
+| Cambiar de pestaña | Correcto: "selected, Profile, Tab, 3 of 3" |
+| Abrir Ajustes, Actividad, detalle de viaje, perfil ajeno o nueva entrada | **Fallo (2.4.2):** solo se oía "Back, Button"; el título de la pantalla no se anunciaba. Corregido: estas pantallas son ahora paneles (`semantics { paneTitle = … }` en la raíz) y TalkBack dice "Settings", "Activity", "Trip", "Profile of niko", "New entry" |
+| Abrir la lista de seguidores | Correcto: "Dialog, Followers" |
+| Volver atrás | El foco va al primer elemento de la pantalla anterior (flecha, buscador o campana), no al elemento que abrió la pantalla (2.4.3, pendiente) |
+| Mapa | Se anuncia "Map with 8 pins of 2 trips. Use actions to show a trip." y TalkBack indica que hay acciones; ejecutarlas necesita el gesto de TalkBack |
+
+**Rendimiento: método.** *Build* de depuración en el mismo emulador, primero con su configuración
+normal (6 núcleos, 4 GB) y después con 2 núcleos para simular un móvil de gama baja. No se pudo bajar
+la RAM a 2 GB: el emulador la sube a 4 GB con esta imagen (API 37). Se midieron el arranque en frío
+(`am start -W`), los fotogramas al desplazar el feed y mover el mapa (`dumpsys gfxinfo`) y la memoria
+(`dumpsys meminfo`). Como referencia se midió también la app de Ajustes del sistema.
+
+| Medida | 6 núcleos | 2 núcleos |
+|---|---|---|
+| Arranque en frío (mediana de 3) | 3,6 s | 3,6 s |
+| Feed: fotogramas lentos / mediana | 72 % / 48 ms | 94 % / 77 ms |
+| Mapa: fotogramas lentos / mediana | 91 % / 53 ms | 93 % / 44 ms |
+| Ajustes del sistema (referencia) | 58 % / 48 ms | 96 % / 61 ms |
+| Memoria total (PSS): feed / mapa | 216 / 286 MB | 216 / 296 MB |
+| *Heap* de Java | 17–21 MB | 17–21 MB |
+
+**Conclusiones.**
+
+- Los tiempos de fotograma no sirven para juzgar la app: el emulador va al límite en este ordenador
+  (≈1 GB de RAM libre) y hasta los Ajustes del sistema pierden más de la mitad de los fotogramas.
+  Habría que medir en un móvil real con la *build* de *release*.
+- La memoria es estable y baja en el lado de Java (≈20 MB). Con `send-trim-memory` (hasta
+  `COMPLETE`) la app no se cierra.
+- **Muerte del proceso:** con la app en segundo plano en el detalle de un viaje se mató el proceso;
+  al volver, la app restauró la misma pantalla y el botón atrás llevó al perfil.
+- **Fuga de memoria nativa en el mapa (error 13):** en 40 ciclos de navegación el *heap* nativo pasó
+  de 76 a 294 MB. Abrir 15 veces un viaje no lo hace crecer; volver 15 veces a la pestaña Mapa sí
+  (≈6 MB por visita). Esa memoria no se libera ni con `send-trim-memory` ni forzando el recolector
+  de basura. Un volcado del *heap* mostró que los objetos Java de los mapas anteriores sí se liberan:
+  la memoria se pierde en la parte nativa del renderizador Vulkan de MapLibre 13.8 (con la variante
+  OpenGL crecía diez veces menos, pero en el emulador no dibujaba ningún texto). **Corregido:** la
+  pestaña Mapa usa un único mapa mientras dura la sesión (`RetainedTripMap`) en vez de crear uno por
+  visita. Tras el cambio, 30 visitas al mapa no hacen crecer el *heap* nativo (88 → 81 MB); los
+  pines, la pulsación larga, el zoom y el giro de pantalla siguen funcionando, y el mapa conserva la
+  vista al volver. El selector de ubicación de "Nueva entrada" sigue creando su propio mapa cada vez
+  que se abre.
+- **La *build* de *release* se cerraba al arrancar (error 12).** Corregido: R8 optimiza ahora toda
+  la app. Con la APK de *release* firmada con la clave de depuración se repitió una prueba de humo
+  sin ningún cierre: mapa con los pines, feed con fotos, dar y quitar un like, detalle de viaje,
+  perfil, seguidores, actividad, ajustes, búsqueda de lugares con Photon y un borrador de entrada
+  que se restauró tras matar el proceso. Con 2 núcleos, la *release* arranca en 2,8 s, pierde el
+  66 % de los fotogramas en el feed (94 % en depuración) y usa 145 MB (216 MB en depuración). La APK
+  pasa de 58,6 a 54,4 MB.
+
 ---
 
 ## 4. Errores detectados y correcciones
@@ -262,6 +322,9 @@ app en el emulador (`Medium_Phone_API_37.0`, cuenta `test`). No hubo ningún cie
 | 9 | Los *blobs* de fotos eliminadas de un viaje se quedaban en el documento: la limpieza escribía el mapa con `merge`, que fusiona los mapas anidados clave a clave y no borra nada | Revisión de código al escribir las reglas de seguridad | La limpieza sustituye el mapa entero con `update` |
 | 10 | Cambiar el correo en Ajustes siempre fallaba con un error genérico: la protección contra la enumeración de correos de Firebase Auth (activada por defecto en proyectos nuevos) bloquea `updateEmail` | Prueba manual tras publicar las reglas de seguridad | Protección desactivada en la consola (Authentication → Settings → User actions); documentado en [firebase/README.md](../firebase/README.md) |
 | 11 | Android Studio no podía sincronizar el proyecto tras actualizar AGP a 9.5.3 (versión más nueva que la que admite el IDE); en la línea de comandos el build funcionaba | Sincronización de Gradle en Android Studio | AGP se mantiene en 9.4.1 (comentario en `libs.versions.toml`) |
+| 12 | La *build* de *release* (con R8) se cierra al arrancar: `IllegalAccessError` al leer DataStore (usado por Firebase), porque R8 mueve `kotlin.text.StringsKt__StringBuilderKt` fuera de su paquete y su superclase, privada del paquete, deja de ser accesible. Las *builds* de depuración no usan R8 | Prueba de rendimiento con la APK de *release* firmada con la clave de depuración (26/11/2026) | El origen era `packageScope` en el bloque `optimization` de `app/build.gradle.kts` (de la plantilla inicial), que activa el modo parcial de R8. Se quitó: R8 optimiza toda la app, que no usa reflexión para sus datos. Prueba de humo de la *release* sin cierres (sección 3.4) |
+| 13 | Cada visita a la pestaña Mapa deja ≈6 MB de memoria nativa sin liberar (76 → 294 MB en 40 ciclos), aunque `TripMapView` llama a `onDestroy()` | Prueba de rendimiento con `dumpsys meminfo` (26/11/2026) | La memoria se pierde dentro del renderizador Vulkan de MapLibre, no en la app. La pestaña Mapa reutiliza un único mapa durante la sesión (`RetainedTripMap`, creado por encima del `NavHost`); 30 visitas sin crecimiento (sección 3.4) |
+| 14 | Al abrir una pantalla, TalkBack solo leía "Back, Button" y no el título (WCAG 2.4.2) | Comprobación con TalkBack (26/11/2026) | Las pantallas abiertas encima de otra son paneles (`semantics { paneTitle = … }` en la raíz); TalkBack anuncia su título |
 
 ---
 
