@@ -153,7 +153,7 @@ Source of truth: [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 | MapLibre Android | 13.8.0 |
 | Coil | 2.7.0 |
 | `minSdk` / `compileSdk` / `targetSdk` | 24 (Android 7.0) / 37.1 / 37 |
-| `applicationId` / `versionName` | `com.ulpgc.tripping` / 1.0 |
+| `applicationId` / `versionName` | `com.ulpgc.tripping` / 1.0.0 |
 
 ## 🛠️ Build and test
 
