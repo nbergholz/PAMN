@@ -334,4 +334,6 @@ la RAM a 2 GB: el emulador la sube a 4 GB con esta imagen (API 37). Se midieron 
   las ramas `feature/*` y de los PRs contra `develop`). Última suite en verde: 157 tests, 0 fallos.
 - **Informes locales:** `app/build/reports/tests/testDebugUnitTest/index.html`, o bajo
   `%TEMP%/pamn-build/app/` cuando la ruta del proyecto supera los 140 caracteres.
-- **Capturas de pantalla:** `docs/screenshots/` *(pendiente de añadir con las pruebas manuales)*.
+- **Capturas de pantalla:** las capturas reales de la app están en
+  `app/src/main/res/drawable-nodpi/onboarding_*.webp` (tour de bienvenida y README); las de las
+  pruebas manuales se añadirán a la memoria final.
