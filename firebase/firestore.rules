@@ -1,0 +1,212 @@
+rules_version = '2';
+
+// Firestore security rules of Tripping.
+// The data model is described in docs/data-model.md.
+//
+// There is no recursive catch-all (match /{document=**}): rules are OR-combined, so it
+// would open every path below again. Paths without a rule are closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- Helpers --------------------------------------------------------------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function claimPath(name) {
+      return /databases/$(database)/documents/usernames/$(name);
+    }
+
+    // Fields whose value this write changes.
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // An array field before / after this write; a missing field counts as empty.
+    function before(field) {
+      return resource.data.get(field, []);
+    }
+
+    function after(field) {
+      return request.resource.data.get(field, []);
+    }
+
+    // The array gains exactly `value` (once) and keeps everything else.
+    function addsOnly(field, value) {
+      return !before(field).hasAny([value])
+        && after(field).removeAll(before(field)) == [value]
+        && before(field).removeAll(after(field)).size() == 0
+        && after(field).size() == before(field).size() + 1;
+    }
+
+    // The array loses `value` and nothing else.
+    function removesOnly(field, value) {
+      return before(field).hasAny([value])
+        && after(field).removeAll(before(field)).size() == 0
+        && before(field).removeAll(after(field)).toSet() == [value].toSet();
+    }
+
+    // The array changes by `value` only (added, removed or unchanged).
+    function changesOnlyBy(field, value) {
+      return after(field).removeAll(before(field)).hasOnly([value])
+        && before(field).removeAll(after(field)).hasOnly([value]);
+    }
+
+    // `list` of user `uid` contains `value` after this write (same batch or transaction).
+    function containsAfter(uid, list, value) {
+      return getAfter(userPath(uid)).data.get(list, []).hasAny([value]);
+    }
+
+    // --- users/{uid}: public profile ------------------------------------------
+    // The e-mail is not stored here; it lives in the username claim (login by
+    // username) and in Firebase Auth.
+
+    match /users/{uid} {
+      // Profiles, people search, follower lists and the feed. Private profiles are
+      // hidden by the app.
+      allow read: if signedIn();
+
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly([
+             'realname', 'username', 'is_private', 'follower_ids', 'following_ids',
+             'pending_requests', 'created_at', 'avatar_url', 'avatar_photo'])
+        && request.resource.data.username is string
+        && request.resource.data.get('is_private', false) is bool
+        && after('follower_ids').size() == 0
+        && after('following_ids').size() == 0
+        && after('pending_requests').size() == 0
+        && getAfter(claimPath(request.resource.data.username)).data.uid == uid;
+
+      allow update: if isOwner(uid) && ownerUpdate();
+      allow update: if signedIn() && request.auth.uid != uid && otherUserUpdate(request.auth.uid);
+
+      allow delete: if isOwner(uid);
+
+      // The owner edits their own profile. Name, photo and privacy are free; the
+      // social arrays only change in the ways the app changes them.
+      function ownerUpdate() {
+        let newFollowers = after('follower_ids').removeAll(before('follower_ids'));
+        let newFollowing = after('following_ids').removeAll(before('following_ids'));
+        return (!('email' in request.resource.data))
+          // A new name needs its claim in the same transaction.
+          && (!('username' in changed())
+              || getAfter(claimPath(request.resource.data.username)).data.uid == uid)
+          // Followers only join by accepting their request.
+          && before('pending_requests').hasAll(newFollowers)
+          && !after('pending_requests').hasAny(newFollowers)
+          // Requests are only answered, never added by the owner.
+          && after('pending_requests').removeAll(before('pending_requests')).size() == 0
+          // Following a public profile writes both sides together.
+          && (newFollowing.size() == 0
+              || (newFollowing.size() == 1
+                  && containsAfter(newFollowing[0], 'follower_ids', uid)));
+      }
+
+      // Another signed-in user `me` touches one array of this profile, and only by
+      // their own uid.
+      function otherUserUpdate(me) {
+        return (changed().hasOnly(['follower_ids']) && (
+                  // Follow a public profile (own following_ids in the same batch).
+                  (addsOnly('follower_ids', me)
+                    && resource.data.get('is_private', false) == false
+                    && containsAfter(me, 'following_ids', uid))
+                  // Unfollow, or clean-up when `me` deletes their account.
+                  || removesOnly('follower_ids', me)))
+          || (changed().hasOnly(['pending_requests']) && (
+                  // Send a follow request to a private profile.
+                  (addsOnly('pending_requests', me)
+                    && resource.data.get('is_private', false) == true
+                    && !before('follower_ids').hasAny([me]))
+                  // Withdraw the request, or account clean-up.
+                  || removesOnly('pending_requests', me)))
+          || (changed().hasOnly(['following_ids']) && (
+                  // `me` accepts this user's request (own arrays in the same batch).
+                  (addsOnly('following_ids', me)
+                    && get(userPath(me)).data.get('pending_requests', []).hasAny([uid])
+                    && containsAfter(me, 'follower_ids', uid))
+                  // Account clean-up.
+                  || removesOnly('following_ids', me)));
+      }
+    }
+
+    // --- trips/{tripId} --------------------------------------------------------
+
+    match /trips/{tripId} {
+      // Feed, profiles, map and trip search. Trips of private profiles are hidden by
+      // the app.
+      allow read: if signedIn();
+
+      // Also the first photo write of a new trip, which happens before the rest of it.
+      allow create: if signedIn()
+        && request.resource.data.author_id == request.auth.uid
+        && after('liked_by').size() == 0;
+
+      // The author edits the trip, but cannot move it to somebody else or fake likes.
+      allow update: if signedIn()
+        && resource.data.get('author_id', null) == request.auth.uid
+        && request.resource.data.get('author_id', null) == request.auth.uid
+        && changesOnlyBy('liked_by', request.auth.uid);
+
+      // Everybody else may only like and unlike (and clean up when deleting their account).
+      allow update: if signedIn()
+        && resource.data.get('author_id', null) != request.auth.uid
+        && changed().hasOnly(['liked_by'])
+        && changesOnlyBy('liked_by', request.auth.uid);
+
+      allow delete: if signedIn() && resource.data.get('author_id', null) == request.auth.uid;
+    }
+
+    // --- usernames/{username}: unique name claim -------------------------------
+    // { uid, email }. Readable one name at a time without a session (login and
+    // password reset by username), never as a list.
+
+    match /usernames/{username} {
+      allow get: if true;
+      allow list: if false;
+
+      // Registration, rename and profile repair: the profile has this name after
+      // the same transaction.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'email'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.get('email', '') is string
+        && getAfter(userPath(request.auth.uid)).data.username == username;
+
+      // The owner keeps the e-mail of their claim in sync.
+      allow update: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'email'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.get('email', '') is string;
+
+      // Rename (the old name) and account deletion.
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // --- user_private/{uid}: FCM tokens and notification preferences -----------
+
+    match /user_private/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // --- users/{uid}/notifications: activity list ------------------------------
+    // Only the notify Worker creates them (its service account bypasses these
+    // rules); the owner reads them, marks them as read and deletes them.
+
+    match /users/{uid}/notifications/{entryId} {
+      allow read, delete: if isOwner(uid);
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+    }
+  }
+}

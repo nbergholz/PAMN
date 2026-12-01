@@ -1,0 +1,401 @@
+package com.ulpgc.tripping.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.R
+import com.ulpgc.tripping.data.PreviewData
+import com.ulpgc.tripping.data.model.Trip
+import com.ulpgc.tripping.data.model.TripPhoto
+import com.ulpgc.tripping.data.model.TripPlace
+import com.ulpgc.tripping.data.model.User
+import com.ulpgc.tripping.ui.components.Avatar
+import com.ulpgc.tripping.ui.components.LikeButton
+import com.ulpgc.tripping.ui.components.PhotoThumb
+import com.ulpgc.tripping.ui.theme.PAMNTheme
+import kotlinx.coroutines.launch
+
+/**
+ * Full detail of a trip: author row, title and then one section per
+ * visited place. The name of the place comes first and its own gallery of
+ * photos sits right below it, so every stop of the itinerary shows the
+ * pictures taken there.
+ *
+ * On your own trips the top bar also shows a pencil that opens the
+ * editor (where photos are added and the trip can be deleted); the detail
+ * itself is read-only.
+ *
+ * Opened from any trip card (Explore) or trip row (Profile).
+ */
+@Composable
+fun TripDetailScreen(
+    trip: Trip,
+    author: User?,
+    currentUserId: String,
+    isLiked: Boolean,
+    onLikeClick: () -> Unit,
+    onEditClick: () -> Unit,
+    onBack: () -> Unit,
+    onAuthorClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isOwner = trip.authorId == currentUserId
+
+    // TalkBack announces the pane title when this screen opens (WCAG 2.4.2).
+    val screenTitle = stringResource(R.string.trip_detail_title)
+    Column(modifier = modifier.fillMaxSize().semantics { paneTitle = screenTitle }) {
+        // Top bar with the back arrow and, on your own trips, the pencil.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.action_back)
+                )
+            }
+            Text(
+                text = stringResource(R.string.trip_detail_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f).semantics { heading() }
+            )
+            if (isOwner) {
+                IconButton(onClick = onEditClick) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = stringResource(R.string.cd_edit_trip, trip.name)
+                    )
+                }
+            }
+        }
+
+        // SCROLL: the author row, the trip title and one section per
+        // visited place live in this LazyColumn. The weight(1f) is what
+        // makes it scrollable: inside this Column, a LazyColumn with
+        // fillMaxSize() gets unbounded height and gets cut off instead.
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "author") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onAuthorClick)
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Avatar(username = author?.username ?: "T", size = 40.dp, photoUrl = author?.avatarUrl)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    // Weighted so a long username shrinks (ellipsis)
+                    // instead of pushing the hour and the like button
+                    // out of the row at a large font scale.
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = author?.username ?: stringResource(R.string.traveler_fallback),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.trip_detail_view_profile),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    // Blank when the trip has no creation date.
+                    if (trip.timeLabel.isNotEmpty()) {
+                        Text(
+                            text = trip.timeLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    // Like the trip from the detail as well.
+                    LikeButton(
+                        isLiked = isLiked,
+                        count = trip.likedBy.size,
+                        onClick = onLikeClick
+                    )
+                }
+            }
+
+            item(key = "title") {
+                Text(
+                    text = trip.name,
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            // A trip saved without stops must say so instead of showing
+            // a blank body below the title.
+            if (trip.places.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = stringResource(R.string.trip_detail_no_stops),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+
+            // One section per visited place: the name of the place (with
+            // its own date) and, right below it, the gallery with the
+            // photos taken there.
+            trip.places.forEachIndexed { index, place ->
+                item(key = "place_$index") {
+                    PlaceSection(
+                        place = place,
+                        tripName = trip.name,
+                        date = place.date
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One stop of the trip: the name of the place and its own date; below
+ * the name, the description of the place and the gallery with the photos
+ * taken there.
+ */
+@Composable
+private fun PlaceSection(
+    place: TripPlace,
+    tripName: String,
+    date: String,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // One heading per stop ("Las Palmas, 17/11/2026"), so TalkBack
+        // users can jump from stop to stop.
+        Row(
+            modifier = Modifier.semantics(mergeDescendants = true) { heading() },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = place.kind.icon,
+                contentDescription = place.kind.label,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            // Weighted with an ellipsis: the name yields the space so
+            // the date on the right never disappears.
+            Text(
+                text = place.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (date.isNotBlank()) {
+                Text(
+                    text = date,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (place.description.isNotBlank()) {
+            Text(
+                text = place.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        if (place.photos.isNotEmpty()) {
+            PhotoGallery(photos = place.photos, placeName = place.name, tripName = tripName)
+        }
+    }
+}
+
+/**
+ * Gallery with the photos of one place: swipeable pager, "2 / 3" counter
+ * and side arrows so the photos can also be changed with a single tap
+ * (handy when the app runs on the emulator with a mouse). Every photo
+ * shows its own description right below it.
+ */
+@Composable
+private fun PhotoGallery(photos: List<TripPhoto>, placeName: String, tripName: String) {
+    val pagerState = rememberPagerState(pageCount = { photos.size })
+    val scope = rememberCoroutineScope()
+
+    Column {
+        Box {
+            // SCROLL: swipe this pager to browse a stop's photos; the trip
+            // content around it stays in the vertical list above.
+            HorizontalPager(
+                state = pagerState,
+                pageSpacing = 8.dp
+            ) { page ->
+                PhotoThumb(
+                    photo = photos[page],
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(230.dp),
+                    cornerRadius = 16.dp,
+                    contentDescription = stringResource(
+                        R.string.cd_trip_detail_photo, page + 1, photos.size, placeName, tripName
+                    ).let { base ->
+                        val caption = photos[page].description
+                        if (caption.isBlank()) base else stringResource(R.string.cd_photo_with_caption, base, caption)
+                    }
+                )
+            }
+
+            if (photos.size > 1) {
+                GalleryArrow(
+                    isNext = false,
+                    onClick = {
+                        if (pagerState.currentPage > 0) {
+                            scope.launch {
+                                pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                            }
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
+                GalleryArrow(
+                    isNext = true,
+                    onClick = {
+                        if (pagerState.currentPage < photos.size - 1) {
+                            scope.launch {
+                                pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                            }
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.photo_position, pagerState.currentPage + 1, photos.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.surface
+                    )
+                }
+            }
+        }
+
+        // Each photo carries its own description, right below the image.
+        val caption = photos[pagerState.currentPage].description
+        if (caption.isNotBlank()) {
+            Text(
+                text = caption,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+    }
+}
+
+/** Round side arrow of a gallery. */
+@Composable
+private fun GalleryArrow(
+    isNext: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier
+            .padding(8.dp)
+            .background(
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                shape = CircleShape
+            )
+    ) {
+        Icon(
+            imageVector = if (isNext) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
+            contentDescription = stringResource(if (isNext) R.string.cd_next_photo else R.string.cd_previous_photo),
+            tint = MaterialTheme.colorScheme.surface
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF5EFDF)
+@Composable
+private fun TripDetailScreenPreview() {
+    PAMNTheme {
+        val trip = PreviewData.trips.first()
+        TripDetailScreen(
+            trip = trip,
+            author = PreviewData.users.find { it.id == trip.authorId },
+            currentUserId = trip.authorId,
+            isLiked = true,
+            onLikeClick = {},
+            onEditClick = {},
+            onBack = {},
+            onAuthorClick = {}
+        )
+    }
+}

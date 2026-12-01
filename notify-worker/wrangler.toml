@@ -1,0 +1,14 @@
+name = "tripping-notify"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+
+[vars]
+PROJECT_ID = "tripping-a4ced"
+
+# Dedupe keys with a TTL, so repeated events (like / unlike / like) send one push.
+[[kv_namespaces]]
+binding = "DEDUPE"
+id = "db81e63260b247efa3be6fd15f1fe6c2"
+
+# Secret (never committed): SERVICE_ACCOUNT, the service account JSON of the Firebase project.
+# Set it with `npx wrangler secret put SERVICE_ACCOUNT`; locally it goes into .dev.vars.

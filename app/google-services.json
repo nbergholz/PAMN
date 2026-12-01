@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "733717223311",
+    "project_id": "tripping-a4ced",
+    "storage_bucket": "tripping-a4ced.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:733717223311:android:db11244bba98d66b6addfa",
+        "android_client_info": {
+          "package_name": "com.ulpgc.tripping"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDnCktsj_VFMTVpovuLtdTmBclRDX1sElU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
