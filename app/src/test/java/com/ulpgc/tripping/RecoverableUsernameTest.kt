@@ -5,26 +5,27 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Unit tests for [recoverableUsername], the healing of a half-done sign-up. */
+/**
+ * Unit tests for [recoverableUsername], the healing of a half-done sign-up.
+ * The function takes the display name only: the e-mail is deliberately not
+ * a source of usernames anymore (issue #40, a second claim from the e-mail
+ * local part), so no test can ask it for one.
+ */
 class RecoverableUsernameTest {
 
     @Test
-    fun `prefers the username kept as the Auth display name`() {
-        assertEquals("ana", recoverableUsername("ana", "ana@example.com"))
+    fun `keeps the username kept as the Auth display name`() {
+        assertEquals("lucia.travels", recoverableUsername("lucia.travels"))
+        assertEquals("ana", recoverableUsername("ana"))
     }
 
     @Test
-    fun `falls back to the e-mail when there is no display name`() {
-        assertEquals("ana", recoverableUsername(null, "ana@example.com"))
-        // Blank display names (e.g. an account created before this change)
-        // are ignored instead of producing a document without a username.
-        assertEquals("ana", recoverableUsername("   ", "ana@example.com"))
-    }
-
-    @Test
-    fun `returns null when nothing usable is left`() {
-        assertNull(recoverableUsername(null, null))
-        assertNull(recoverableUsername(null, ""))
-        assertNull(recoverableUsername(null, "@example.com"))
+    fun `blank display names are ignored`() {
+        // A blank display name (e.g. an account created before the
+        // display name was stored) must not produce a document without a
+        // username: the Profile screen keeps its not-found state instead.
+        assertNull(recoverableUsername(null))
+        assertNull(recoverableUsername(""))
+        assertNull(recoverableUsername("   "))
     }
 }

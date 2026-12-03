@@ -180,8 +180,12 @@ class FirebaseAuthRepository(
             // and the loser re-runs the block against the winner's claim.
             db.runTransaction<Boolean> { txn ->
                 // A rename releases the old claim (AppDataRepository.updateAccount),
-                // so an existing claim always belongs to a current name.
-                if (txn.get(usernames.document(username)).exists()) {
+                // so an existing claim always belongs to a current name. A claim
+                // already held by THIS account is the repair of a sign-up that got
+                // interrupted before this transaction (loadSessionUser →
+                // healMissingProfile): not a conflict, just rewrite both documents.
+                val owner = txn.get(usernames.document(username)).getString("uid")
+                if (owner != null && owner != account.uid) {
                     true
                 } else {
                     // The claim carries the e-mail for the login by
