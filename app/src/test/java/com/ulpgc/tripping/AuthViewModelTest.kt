@@ -171,6 +171,46 @@ class AuthViewModelTest {
     }
 
     @Test
+    fun `a sign-up in progress does not log the UI in before its profile exists`() {
+        // Issue #40: Firebase Auth signs in as soon as the account exists,
+        // but register() writes the profile document after that, in the
+        // same call. Publishing the session in between would navigate to
+        // the main graph while the profile is still missing, so the
+        // healing of "interrupted" registrations raced the registration
+        // and left a second username claim built from the e-mail
+        // ("lucia" for "lucia.travels"), which also logged in.
+        var loggedInDuringRequest: Boolean? = null
+        repository.duringRegister = {
+            loggedInDuringRequest = viewModel.uiState.value.isLoggedIn
+        }
+
+        viewModel.register("Lucía Fernández", "lucia.travels", "lucia@example.com", "password1", "password1")
+
+        // The auth-state event fired inside register(): it must be ignored...
+        assertEquals(false, loggedInDuringRequest)
+        // ...and the session appears once the sign-up really finished,
+        // together with the push token of the new account (which only the
+        // ignored listener event used to store).
+        assertTrue(viewModel.uiState.value.isLoggedIn)
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertEquals(1, tokens.registered)
+    }
+
+    @Test
+    fun `a failed sign-up does not swallow a later session`() {
+        // The sign-up guard must be released when the request answers, also
+        // with an error: a session arriving afterwards (a retry, a restored
+        // session) has to reach the UI again.
+        repository.error = AuthError.NETWORK
+        viewModel.register("Ana Pérez", "ana", "ana@example.com", "password1", "password1")
+        assertEquals(AuthError.NETWORK, viewModel.uiState.value.registerError)
+        assertFalse(viewModel.uiState.value.isLoggedIn)
+
+        repository.isSignedIn = true // the auth-state listener fires again
+        assertTrue(viewModel.uiState.value.isLoggedIn)
+    }
+
+    @Test
     fun `register with a taken username shows the error`() {
         repository.error = AuthError.USERNAME_TAKEN
         viewModel.register("Ana Pérez", "ana", "ana@example.com", "password1", "password1")

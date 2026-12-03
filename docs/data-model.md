@@ -52,7 +52,10 @@ re-runs, finds the claim and fails with `USERNAME_TAKEN`.
   old claim and updates `users/{uid}`. An existing claim therefore always belongs to a current name.
 - **Changing the e-mail** updates Firebase Auth first, then the claim in the same transaction.
 - If the profile document is missing after an interrupted registration, the app rebuilds it together
-  with its claim (`healMissingProfile`).
+  with its claim (`healMissingProfile`), from the **Auth display name** (the username chosen at
+  sign-up) only — the e-mail never becomes a username. A claim already held by the registering
+  account is that repair: the registration transaction rewrites it instead of failing with
+  `USERNAME_TAKEN`.
 
 ### `trips/{tripId}`: one document per trip, stops included
 
