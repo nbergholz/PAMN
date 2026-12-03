@@ -229,13 +229,15 @@ interface AppDataRepository {
 
 /**
  * Username used to rebuild the profile of an interrupted registration: the
- * name kept as the Auth display name at sign-up, or the part before the '@'
- * of the e-mail as a last resort. Null when neither gives a usable name (the
- * Profile screen then keeps showing its not-found state with a retry).
+ * name kept as the Auth display name at sign-up, which is the username the
+ * user chose. The e-mail is deliberately **not** a fallback: its local part
+ * is not necessarily the username, and healing with it used to leave a
+ * second claim next to the real one, which also logged in (issue #40).
+ * Null when the display name is missing (the Profile screen then keeps
+ * showing its not-found state with a retry).
  */
-internal fun recoverableUsername(displayName: String?, email: String?): String? =
+internal fun recoverableUsername(displayName: String?): String? =
     displayName?.takeIf { it.isNotBlank() }
-        ?: email?.substringBefore('@')?.takeIf { it.isNotBlank() }
 
 /** Another account already holds the username (see [AppDataRepository.updateAccount]). */
 class UsernameTakenException : Exception("Username already taken")
@@ -294,7 +296,11 @@ class FirebaseAppDataRepository(
     }
 
     private suspend fun healMissingProfile(account: FirebaseUser): User? {
-        val username = recoverableUsername(account.displayName, account.email) ?: return null
+        // Only the display name: it is the username chosen at sign-up.
+        // The e-mail local part must never be used here — it wrote a second
+        // claim ("lucia" for "lucia.travels") that also logged in and
+        // blocked the name for others (issue #40).
+        val username = recoverableUsername(account.displayName) ?: return null
         val data: Map<String, Any?> = mapOf(
             "realname" to username,
             "username" to username,

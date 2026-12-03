@@ -37,6 +37,14 @@ class FakeAuthRepository(
     var signInCalls = 0
     var lastRegister: List<String>? = null
 
+    /**
+     * Runs inside a successful [register], right after Firebase Auth has
+     * signed in and *before* the profile would be written — the exact
+     * moment of the race of issue #40, when the auth-state listener fires
+     * while register() is still running.
+     */
+    var duringRegister: (() -> Unit)? = null
+
     override suspend fun signIn(identifier: String, password: String): AuthError? {
         signInCalls++
         if (error == null) isSignedIn = true
@@ -50,7 +58,11 @@ class FakeAuthRepository(
         password: String
     ): AuthError? {
         lastRegister = listOf(fullName, username, email, password)
-        if (error == null) isSignedIn = true
+        if (error == null) {
+            // Firebase Auth signs in as soon as the account exists...
+            isSignedIn = true
+            duringRegister?.invoke()
+        }
         return error
     }
 
