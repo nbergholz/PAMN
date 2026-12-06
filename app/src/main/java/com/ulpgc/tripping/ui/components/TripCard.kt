@@ -126,11 +126,13 @@ fun TripCard(
 
         Column(
             // Capped so the bubble (and the photo strip inside it) does
-            // not stretch edge to edge on tablets.
+            // not stretch edge to edge on tablets, while still growing
+            // from the original 480dp so it reads well on large screens
+            // (about 80 characters per line at 640dp).
             // The cap sits outside the fraction, so on phones — where
-            // the screen is narrower than 480dp — nothing changes.
+            // the screen is narrower than 640dp — nothing changes.
             modifier = Modifier
-                .widthIn(max = 480.dp)
+                .widthIn(max = 640.dp)
                 .fillMaxWidth(0.82f),
             horizontalAlignment = if (isOwnTrip) Alignment.End else Alignment.Start
         ) {
