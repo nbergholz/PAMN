@@ -153,7 +153,7 @@ Source of truth: [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 | MapLibre Android | 13.8.0 |
 | Coil | 2.7.0 |
 | `minSdk` / `compileSdk` / `targetSdk` | 24 (Android 7.0) / 37.1 / 37 |
-| `applicationId` / `versionName` | `com.ulpgc.tripping` / 1.1.0 |
+| `applicationId` / `versionName` | `com.ulpgc.tripping` / 1.2.0 |
 
 ## 🛠️ Build and test
 
@@ -201,9 +201,8 @@ HTML report is attached to each run as the `lint-report` artifact.
   transactions and live sync, how photos are stored.
 * [docs/wcag-checklist.md](docs/wcag-checklist.md): status of all 50 WCAG 2.1 A/AA criteria, with
   evidence and the open items.
-* [docs/pruebas.md](docs/pruebas.md) (Spanish): automated and manual tests, error cases covered,
-  bugs found and their fixes.
-* [docs/memoria.md](docs/memoria.md) (Spanish): draft of the course report.
+* The course report (`MEMORIA PAMN.md` in the delivery folder, Spanish): the ten sections with the
+  tests, manual cases, error cases and their fixes.
 * [notify-worker/README.md](notify-worker/README.md): the push Worker's API, checks, duplicate
   protection, free-plan limits and deployment.
 * [firebase/README.md](firebase/README.md): the Firestore security rules, what each one allows, their

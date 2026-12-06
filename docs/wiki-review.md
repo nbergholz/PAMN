@@ -44,7 +44,7 @@ Legend: ✅ implemented · ⚠️ partly done · ❌ missing
 ## ⚠️ Partly done
 
 1. **Performance profiling** (interface design, coroutines). Measured on the emulator with 2 cores
-   ([pruebas.md](pruebas.md), section 3.4): Java memory is low and stable, process death and
+   (see the course report, section 7.6): Java memory is low and stable, process death and
    trim-memory are handled. Frame times are not meaningful on this emulator (the system Settings app
    drops as many frames). Two bugs were found: the release build crashed on start because of R8's
    partial mode (bug 12, fixed: R8 now optimizes the whole app), and every visit to the Map tab keeps

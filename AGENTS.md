@@ -8,8 +8,9 @@ Guidance for coding agents working on **Tripping**, a native Android travel diar
 - Implemented Firestore data model and queries: [docs/data-model.md](docs/data-model.md)
 - Accessibility status per WCAG 2.1 criterion: [docs/wcag-checklist.md](docs/wcag-checklist.md); keep it
   in sync when accessibility changes.
-- Test overview, manual test cases and bugs found: [docs/pruebas.md](docs/pruebas.md); draft of
-  the course report: [docs/memoria.md](docs/memoria.md). Both are written in **Spanish**.
+- Test overview, manual test cases and bugs found: the course report itself
+  (`MEMORIA PAMN.md` in the delivery folder); keep its facts (test counts, bugs, features)
+  up to date.
 - Push Worker (API, checks, limits, deployment): [notify-worker/README.md](notify-worker/README.md)
 - Security rules and their tests: [firebase/README.md](firebase/README.md)
 
@@ -118,8 +119,8 @@ code:
   (`AppDataRepository`, `AuthRepository`). Keep this pattern for new services (e.g. notifications).
 - `ui/theme/`: use theme colors and typography, no hard-coded colors in screens.
 - Code, identifiers and comments and PR texts in **English**. README in **English** (the professor reads it).
-  Other Markdown files are English too, except `docs/memoria.md` and `docs/pruebas.md` (Spanish,
-  source of the course report); keep their facts (test counts, bugs, features) up to date.
+  Other Markdown files are English too, except the course report (`MEMORIA PAMN.md` in the delivery
+  folder, written in **Spanish**); keep its facts (test counts, bugs, features) up to date.
 - UI texts live in `res/values/strings.xml` (English) **and** `res/values-es/strings.xml` (Spanish, Spain,
   informal "tú"); never hard-code them in Kotlin. Every new string needs both entries with the same
   name and placeholders. Previews and `PreviewData.kt` may use plain demo texts.

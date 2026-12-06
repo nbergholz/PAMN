@@ -161,7 +161,7 @@ fun rememberTripMapView(onMapReady: (MapLibreMap) -> Unit): MapView {
  * A map that outlives the screen showing it: the Map tab keeps one instance
  * for as long as the user is logged in instead of creating a new one per
  * visit. MapLibre does not give back all the native memory of a destroyed
- * map (about 6 MB each, see docs/pruebas.md, bug 13), so a new map per visit
+ * map (about 6 MB each, see the errors section of the course report, bug 13), so a new map per visit
  * made the app grow with every switch to the Map tab.
  *
  * Whatever the screen adds to the map's style (sources, layers, images)
