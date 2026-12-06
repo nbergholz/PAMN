@@ -362,7 +362,7 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(stringResource(R.string.settings_change_password))
+                        Text(stringResource(R.string.action_save_changes))
                     }
                     ResultMessage(message = passwordMessage, success = passwordOk)
                 }
