@@ -7,10 +7,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import com.ulpgc.tripping.data.local.AndroidLanguageStore
 import com.ulpgc.tripping.data.local.AppLanguage
 import com.ulpgc.tripping.data.local.SharedPreferencesOnboardingStore
@@ -44,21 +47,40 @@ class MainActivity : ComponentActivity() {
         setContent {
             PAMNTheme {
                 // The language is state so that picking another one recomposes the UI.
-                val languageState = remember { mutableStateOf(language) }
-                PamnApp(
-                    pushTarget = pushTarget,
-                    onPushTargetOpened = { pushTarget = null },
-                    hasSeenOnboarding = hasSeenOnboarding,
-                    onOnboardingSeen = onboardingStore::markOnboardingSeen,
-                    language = languageState.value,
-                    onLanguageChange = { newLanguage ->
-                        if (newLanguage != languageState.value) {
-                            languageStore.setLanguage(newLanguage)
-                            applyLanguageInPlace(newLanguage)
-                            languageState.value = newLanguage
-                        }
+                var currentLanguage by remember { mutableStateOf(language) }
+                // Providing a fresh Configuration and Resources instance changes
+                // LocalResources.current by reference, so every stringResource(...)
+                // (including inside Buttons, Dialogs and the bottom bar) recomposes
+                // without recreating the activity. LocalContext stays the Activity
+                // so permissions and finish() keep working.
+                val baseConfig = LocalConfiguration.current
+                val localizedConfig = remember(baseConfig, currentLanguage) {
+                    Configuration(baseConfig).apply {
+                        setLocale(Locale.forLanguageTag(currentLanguage.tag))
                     }
-                )
+                }
+                val localizedResources = remember(localizedConfig) {
+                    createConfigurationContext(localizedConfig).resources
+                }
+                CompositionLocalProvider(
+                    LocalConfiguration provides localizedConfig,
+                    LocalResources provides localizedResources
+                ) {
+                    PamnApp(
+                        pushTarget = pushTarget,
+                        onPushTargetOpened = { pushTarget = null },
+                        hasSeenOnboarding = hasSeenOnboarding,
+                        onOnboardingSeen = onboardingStore::markOnboardingSeen,
+                        language = currentLanguage,
+                        onLanguageChange = { newLanguage ->
+                            if (newLanguage != currentLanguage) {
+                                languageStore.setLanguage(newLanguage)
+                                applyLanguageInPlace(newLanguage)
+                                currentLanguage = newLanguage
+                            }
+                        }
+                    )
+                }
             }
         }
     }

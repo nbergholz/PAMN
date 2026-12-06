@@ -24,17 +24,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocal
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -214,11 +210,6 @@ private fun tabRouteOf(route: String?): String? =
  * [pushTarget] is the screen of a tapped notification; it is opened once
  * somebody is signed in, then reported back with [onPushTargetOpened].
  */
-// The language the UI is being rendered in. PamnApp provides it so screens
-// reading it recompose when the user picks another language, without
-// restarting the activity or remounting the screen.
-val LocalAppLanguage = compositionLocalOf<AppLanguage> { AppLanguage.DEFAULT }
-
 @Composable
 fun PamnApp(
     pushTarget: PushTarget? = null,
@@ -406,8 +397,7 @@ fun PamnApp(
                 PamnBottomBar(
                     selectedRoute = selectedTabRoute,
                     profileUsername = me?.username,
-                    profilePhotoUrl = me?.avatarUrl,
-                    language = language
+                    profilePhotoUrl = me?.avatarUrl
                 ) { route ->
                     // Opening the Friends tab from another screen starts the
                     // tab over: the previous search is dropped so the tab
@@ -879,37 +869,33 @@ fun PamnApp(
                         onRetry = viewModel::load,
                         onBack = { navController.popBackStack() }
                     )
-                    else -> {
-                        CompositionLocalProvider(LocalAppLanguage provides language) {
-                            SettingsScreen(
-                            user = me,
-                            onBack = { navController.popBackStack() },
-                            onUpdateProfile = viewModel::updateProfile,
-                            onChangePassword = authViewModel::changePassword,
-                            onSetPrivate = viewModel::setProfilePrivate,
-                            onPickPhoto = { uri -> scope.launch { viewModel.setProfilePhoto(uri) } },
-                            onRemovePhoto = viewModel::removeProfilePhoto,
-                            notificationPrefs = state.notificationPrefs,
-                            onNotificationPrefsChange = viewModel::setNotificationPrefs,
-                            onShowTour = { navController.navigateSingle(Routes.TOUR) },
-                            language = language,
-                            onLanguageChange = onLanguageChange,
-                            accountDeletion = state.accountDeletion,
-                            onDeleteAccount = viewModel::deleteAccount,
-                            onDeleteAccountDialogClosed = viewModel::clearAccountDeletionError,
-                            onLogout = {
-                                // The LaunchedEffect above sees isLoggedIn turn
-                                // false and clears the whole back stack (incl.
-                                // saved tab states) on its own, so Back cannot
-                                // return into the app. A removal still waiting
-                                // for its undo snackbar is written while the
-                                // session is still signed in.
-                                viewModel.commitPendingRemoval()
-                                authViewModel.logout()
-                            }
-                            )
+                    else -> SettingsScreen(
+                        user = me,
+                        onBack = { navController.popBackStack() },
+                        onUpdateProfile = viewModel::updateProfile,
+                        onChangePassword = authViewModel::changePassword,
+                        onSetPrivate = viewModel::setProfilePrivate,
+                        onPickPhoto = { uri -> scope.launch { viewModel.setProfilePhoto(uri) } },
+                        onRemovePhoto = viewModel::removeProfilePhoto,
+                        notificationPrefs = state.notificationPrefs,
+                        onNotificationPrefsChange = viewModel::setNotificationPrefs,
+                        onShowTour = { navController.navigateSingle(Routes.TOUR) },
+                        language = language,
+                        onLanguageChange = onLanguageChange,
+                        accountDeletion = state.accountDeletion,
+                        onDeleteAccount = viewModel::deleteAccount,
+                        onDeleteAccountDialogClosed = viewModel::clearAccountDeletionError,
+                        onLogout = {
+                            // The LaunchedEffect above sees isLoggedIn turn
+                            // false and clears the whole back stack (incl.
+                            // saved tab states) on its own, so Back cannot
+                            // return into the app. A removal still waiting
+                            // for its undo snackbar is written while the
+                            // session is still signed in.
+                            viewModel.commitPendingRemoval()
+                            authViewModel.logout()
                         }
-                    }
+                    )
                 }
             }
         }
@@ -921,43 +907,40 @@ private fun PamnBottomBar(
     selectedRoute: String?,
     profileUsername: String?,
     profilePhotoUrl: String?,
-    language: AppLanguage,
     onNavigate: (String) -> Unit
 ) {
-    key(language) {
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-            bottomTabs.forEach { tab ->
-                NavigationBarItem(
-                    selected = selectedRoute == tab.route,
-                    onClick = { onNavigate(tab.route) },
-                    icon = {
-                        // The Profile tab shows your circular photo instead of
-                        // the generic person icon; the Avatar falls
-                        // back to your initial while the photo loads or when
-                        // there is none yet.
-                        if (tab.route == Routes.PROFILE && profileUsername != null) {
-                            Avatar(
-                                username = profileUsername,
-                                size = 24.dp,
-                                photoUrl = profilePhotoUrl
-                            )
-                        } else {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = stringResource(tab.contentDescription)
-                            )
-                        }
-                    },
-                    label = { Text(stringResource(tab.label)) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+        bottomTabs.forEach { tab ->
+            NavigationBarItem(
+                selected = selectedRoute == tab.route,
+                onClick = { onNavigate(tab.route) },
+                icon = {
+                    // The Profile tab shows your circular photo instead of
+                    // the generic person icon; the Avatar falls
+                    // back to your initial while the photo loads or when
+                    // there is none yet.
+                    if (tab.route == Routes.PROFILE && profileUsername != null) {
+                        Avatar(
+                            username = profileUsername,
+                            size = 24.dp,
+                            photoUrl = profilePhotoUrl
+                        )
+                    } else {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = stringResource(tab.contentDescription)
+                        )
+                    }
+                },
+                label = { Text(stringResource(tab.label)) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
+            )
         }
     }
 }
