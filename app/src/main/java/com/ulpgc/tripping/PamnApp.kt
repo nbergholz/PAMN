@@ -912,38 +912,40 @@ private fun PamnBottomBar(
     language: AppLanguage,
     onNavigate: (String) -> Unit
 ) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        bottomTabs.forEach { tab ->
-            NavigationBarItem(
-                selected = selectedRoute == tab.route,
-                onClick = { onNavigate(tab.route) },
-                icon = {
-                    // The Profile tab shows your circular photo instead of
-                    // the generic person icon; the Avatar falls
-                    // back to your initial while the photo loads or when
-                    // there is none yet.
-                    if (tab.route == Routes.PROFILE && profileUsername != null) {
-                        Avatar(
-                            username = profileUsername,
-                            size = 24.dp,
-                            photoUrl = profilePhotoUrl
-                        )
-                    } else {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = stringResource(tab.contentDescription)
-                        )
-                    }
-                },
-                label = { Text(stringResource(tab.label)) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    key(language) {
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            bottomTabs.forEach { tab ->
+                NavigationBarItem(
+                    selected = selectedRoute == tab.route,
+                    onClick = { onNavigate(tab.route) },
+                    icon = {
+                        // The Profile tab shows your circular photo instead of
+                        // the generic person icon; the Avatar falls
+                        // back to your initial while the photo loads or when
+                        // there is none yet.
+                        if (tab.route == Routes.PROFILE && profileUsername != null) {
+                            Avatar(
+                                username = profileUsername,
+                                size = 24.dp,
+                                photoUrl = profilePhotoUrl
+                            )
+                        } else {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = stringResource(tab.contentDescription)
+                            )
+                        }
+                    },
+                    label = { Text(stringResource(tab.label)) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 )
-            )
+            }
         }
     }
 }
