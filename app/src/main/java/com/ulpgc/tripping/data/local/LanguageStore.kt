@@ -61,18 +61,19 @@ class AndroidLanguageStore(context: Context) : LanguageStore {
     override val language: AppLanguage
         get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val locales = appContext.getSystemService(LocaleManager::class.java).applicationLocales
-            AppLanguage.fromTag(locales.toLanguageTags())
+            if (locales.size() == 0) AppLanguage.fromTag(savedTag(appContext))
+            else AppLanguage.fromTag(locales.toLanguageTags())
         } else {
             AppLanguage.fromTag(savedTag(appContext))
         }
 
+    /**
+     * Saves the chosen language in the app preferences; the caller applies it
+     * to the context itself, so switching languages does not need an activity
+     * restart (and with it a blank frame).
+     */
     override fun setLanguage(language: AppLanguage) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            appContext.getSystemService(LocaleManager::class.java).applicationLocales =
-                LocaleList.forLanguageTags(language.tag)
-        } else {
-            prefs(appContext).edit { putString(KEY_LANGUAGE, language.tag) }
-        }
+        prefs(appContext).edit { putString(KEY_LANGUAGE, language.tag) }
     }
 }
 
@@ -87,8 +88,7 @@ class AndroidLanguageStore(context: Context) : LanguageStore {
 fun Context.withAppLanguage(): Context {
     val language = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val chosen = getSystemService(LocaleManager::class.java).applicationLocales
-        if (!chosen.isEmpty) return this
-        AppLanguage.DEFAULT
+        if (chosen.size() == 0) AppLanguage.fromTag(savedTag(this)) else AppLanguage.fromTag(chosen.toLanguageTags())
     } else {
         AppLanguage.fromTag(savedTag(this))
     }
