@@ -7,15 +7,15 @@ WCAG was written for the web; for a native Android app, criteria are read the wa
 the W3C note [Guidance on Applying WCAG 2 to Non-Web ICT](https://www.w3.org/TR/wcag2ict/)
 suggests (a "page" is a screen, "keyboard" includes hardware keyboards and Switch Access).
 
-**Last reviewed:** 26/11/2026, after the TalkBack check of screen changes ([pruebas.md](pruebas.md),
-section 3.4). Before that: the accessibility audit (section 3.1), the move of all texts to
+**Last reviewed:** 26/11/2026, after the TalkBack check of screen changes (see the course report,
+section 7.4). Before that: the accessibility audit (section 7.5), the move of all texts to
 `strings.xml` and the Spanish translation.
 
 **How it was checked:** accessibility tree dumps of every screen in the emulator
 (`uiautomator`, the data TalkBack reads), a script for touch targets and missing
 labels, WCAG contrast calculation for every theme color pair, and a pass at 200 %
 system font size. On 26/11/2026 TalkBack 17 itself was run in the emulator and its spoken output
-was read from its verbose log while the screens were opened (section 3.4 of pruebas.md). Swiping
+was read from its verbose log while the screens were opened (section 7.4 of the course report). Swiping
 from element to element could not be automated (adb's injected gestures and keys bypass TalkBack),
 so the full swipe-through and the keyboard pass are still open; criteria that depend on them say
 **Not tested** or **Partial**.

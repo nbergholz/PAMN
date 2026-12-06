@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -125,12 +124,9 @@ fun TripCard(
         }
 
         Column(
-            // Capped so the bubble (and the photo strip inside it) does
-            // not stretch edge to edge on tablets.
-            // The cap sits outside the fraction, so on phones — where
-            // the screen is narrower than 480dp — nothing changes.
+            // The bubble fills 82% of the row so it adapts to the width
+            // of every device, from phones to tablets, with no cap.
             modifier = Modifier
-                .widthIn(max = 480.dp)
                 .fillMaxWidth(0.82f),
             horizontalAlignment = if (isOwnTrip) Alignment.End else Alignment.Start
         ) {
