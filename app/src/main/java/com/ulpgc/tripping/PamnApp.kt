@@ -871,33 +871,35 @@ fun PamnApp(
                         onRetry = viewModel::load,
                         onBack = { navController.popBackStack() }
                     )
-                    else -> SettingsScreen(
-                        user = me,
-                        onBack = { navController.popBackStack() },
-                        onUpdateProfile = viewModel::updateProfile,
-                        onChangePassword = authViewModel::changePassword,
-                        onSetPrivate = viewModel::setProfilePrivate,
-                        onPickPhoto = { uri -> scope.launch { viewModel.setProfilePhoto(uri) } },
-                        onRemovePhoto = viewModel::removeProfilePhoto,
-                        notificationPrefs = state.notificationPrefs,
-                        onNotificationPrefsChange = viewModel::setNotificationPrefs,
-                        onShowTour = { navController.navigateSingle(Routes.TOUR) },
-                        language = language,
-                        onLanguageChange = onLanguageChange,
-                        accountDeletion = state.accountDeletion,
-                        onDeleteAccount = viewModel::deleteAccount,
-                        onDeleteAccountDialogClosed = viewModel::clearAccountDeletionError,
-                        onLogout = {
-                            // The LaunchedEffect above sees isLoggedIn turn
-                            // false and clears the whole back stack (incl.
-                            // saved tab states) on its own, so Back cannot
-                            // return into the app. A removal still waiting
-                            // for its undo snackbar is written while the
-                            // session is still signed in.
-                            viewModel.commitPendingRemoval()
-                            authViewModel.logout()
-                        }
-                    )
+                    else -> key(language) {
+                        SettingsScreen(
+                            user = me,
+                            onBack = { navController.popBackStack() },
+                            onUpdateProfile = viewModel::updateProfile,
+                            onChangePassword = authViewModel::changePassword,
+                            onSetPrivate = viewModel::setProfilePrivate,
+                            onPickPhoto = { uri -> scope.launch { viewModel.setProfilePhoto(uri) } },
+                            onRemovePhoto = viewModel::removeProfilePhoto,
+                            notificationPrefs = state.notificationPrefs,
+                            onNotificationPrefsChange = viewModel::setNotificationPrefs,
+                            onShowTour = { navController.navigateSingle(Routes.TOUR) },
+                            language = language,
+                            onLanguageChange = onLanguageChange,
+                            accountDeletion = state.accountDeletion,
+                            onDeleteAccount = viewModel::deleteAccount,
+                            onDeleteAccountDialogClosed = viewModel::clearAccountDeletionError,
+                            onLogout = {
+                                // The LaunchedEffect above sees isLoggedIn turn
+                                // false and clears the whole back stack (incl.
+                                // saved tab states) on its own, so Back cannot
+                                // return into the app. A removal still waiting
+                                // for its undo snackbar is written while the
+                                // session is still signed in.
+                                viewModel.commitPendingRemoval()
+                                authViewModel.logout()
+                            }
+                        )
+                    }
                 }
             }
         }
