@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -397,7 +398,8 @@ fun PamnApp(
                 PamnBottomBar(
                     selectedRoute = selectedTabRoute,
                     profileUsername = me?.username,
-                    profilePhotoUrl = me?.avatarUrl
+                    profilePhotoUrl = me?.avatarUrl,
+                    language = language
                 ) { route ->
                     // Opening the Friends tab from another screen starts the
                     // tab over: the previous search is dropped so the tab
@@ -907,6 +909,7 @@ private fun PamnBottomBar(
     selectedRoute: String?,
     profileUsername: String?,
     profilePhotoUrl: String?,
+    language: AppLanguage,
     onNavigate: (String) -> Unit
 ) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
