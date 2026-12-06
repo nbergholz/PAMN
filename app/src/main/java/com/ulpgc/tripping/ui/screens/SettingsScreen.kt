@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ulpgc.tripping.LocalAppLanguage
 import com.ulpgc.tripping.R
 import com.ulpgc.tripping.data.PreviewData
 import com.ulpgc.tripping.data.local.AppLanguage
@@ -146,6 +148,10 @@ fun SettingsScreen(
     var profileMessage by remember { mutableStateOf("") }
     // The result messages are set inside coroutines, outside composition.
     val resources = LocalResources.current
+    // The UI language, provided by PamnApp: reading it here makes this
+    // screen recompose whenever the user picks another language, so every
+    // localized string is resolved again in the new one.
+    val appLanguage: AppLanguage = LocalAppLanguage.current
     var profileOk by remember { mutableStateOf(false) }
     // The profile is saved against Firestore: the result arrives async.
     val scope = rememberCoroutineScope()
@@ -435,12 +441,12 @@ fun SettingsScreen(
                     // Each language is named in itself, so it can be found in any language.
                     LanguageOption(
                         stringResource(R.string.language_english),
-                        language == AppLanguage.ENGLISH,
+                        appLanguage == AppLanguage.ENGLISH,
                         localeTag = AppLanguage.ENGLISH.tag
                     ) { onLanguageChange(AppLanguage.ENGLISH) }
                     LanguageOption(
                         stringResource(R.string.language_spanish),
-                        language == AppLanguage.SPANISH,
+                        appLanguage == AppLanguage.SPANISH,
                         localeTag = AppLanguage.SPANISH.tag
                     ) { onLanguageChange(AppLanguage.SPANISH) }
                 }

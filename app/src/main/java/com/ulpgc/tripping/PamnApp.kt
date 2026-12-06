@@ -24,8 +24,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocal
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -211,6 +214,11 @@ private fun tabRouteOf(route: String?): String? =
  * [pushTarget] is the screen of a tapped notification; it is opened once
  * somebody is signed in, then reported back with [onPushTargetOpened].
  */
+// The language the UI is being rendered in. PamnApp provides it so screens
+// reading it recompose when the user picks another language, without
+// restarting the activity or remounting the screen.
+val LocalAppLanguage = compositionLocalOf<AppLanguage> { AppLanguage.DEFAULT }
+
 @Composable
 fun PamnApp(
     pushTarget: PushTarget? = null,
@@ -871,8 +879,9 @@ fun PamnApp(
                         onRetry = viewModel::load,
                         onBack = { navController.popBackStack() }
                     )
-                    else -> key(language) {
-                        SettingsScreen(
+                    else -> {
+                        CompositionLocalProvider(LocalAppLanguage provides language) {
+                            SettingsScreen(
                             user = me,
                             onBack = { navController.popBackStack() },
                             onUpdateProfile = viewModel::updateProfile,
@@ -898,7 +907,8 @@ fun PamnApp(
                                 viewModel.commitPendingRemoval()
                                 authViewModel.logout()
                             }
-                        )
+                            )
+                        }
                     }
                 }
             }
