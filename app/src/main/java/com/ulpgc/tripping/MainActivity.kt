@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     onOnboardingSeen = onboardingStore::markOnboardingSeen,
                     language = languageState.value,
                     onLanguageChange = { newLanguage ->
-                        if (newLanguage != language) {
+                        if (newLanguage != languageState.value) {
                             languageStore.setLanguage(newLanguage)
                             applyLanguageInPlace(newLanguage)
                             languageState.value = newLanguage
