@@ -11,10 +11,22 @@ chat-style feed, and friends get push notifications when you post something.
 |:---:|:---:|:---:|:---:|:---:|
 | <img src="app/src/main/res/drawable-nodpi/onboarding_map.webp" width="150" alt="Map with the pins of a trip"> | <img src="app/src/main/res/drawable-nodpi/onboarding_add.webp" width="150" alt="New stop form"> | <img src="app/src/main/res/drawable-nodpi/onboarding_feed.webp" width="150" alt="Friends feed"> | <img src="app/src/main/res/drawable-nodpi/onboarding_privacy.webp" width="150" alt="Private profile with a follow request"> | <img src="app/src/main/res/drawable-nodpi/onboarding_activity.webp" width="150" alt="Activity screen"> |
 
-## 👥 Authors
+## 👥 Authors & Individual Contributions
+
+**Group:** P16 (*Grupo de prácticas 16*)
 
 * **Daniela Melián Salem** ([@daniela280704](https://github.com/daniela280704))
 * **Niklas Bergholz Cabrera** ([@nbergholz](https://github.com/nbergholz))
+
+| Area | Daniela Melián Salem | Niklas Bergholz Cabrera |
+|------|----------------------|-------------------------|
+| **Data** | Data model and Firestore data layer (`data/model/Models.kt`, `data/remote/AppDataRepository.kt`): transactional writes, pagination and live sync | — |
+| **Screens** | *Friends* (`ExploreScreen`) and *Profile* with their dialogs and lists (search, followers/following, follow requests) and components (`TripCard`, `TripRow`, `UserRow`, `LoadMoreFooter`, avatars); *TripDetail* and *EditTrip* | *Map* (`MapScreen`, `TripMapView`, clustering and selection), *AddEntry*, *Settings*, *Activity*, *Onboarding*, *Login/Register*, `AuthViewModel` and photo compression (`PhotoCompressor`) |
+| **Testing** | JVM unit tests (`AppViewModelTest`, `AuthViewModelTest`, remaining test classes) and test CI in GitHub Actions | Firestore security rules with 34 emulator tests (`firebase/`) and Android Lint in CI |
+| **Infrastructure & quality** | — | Push notifications (Cloudflare Worker and FCM), Crashlytics, accessibility (WCAG 2.1 AA), Spanish translation (i18n), build and project configuration |
+| **Documentation & delivery** | Project technical report (*Memoria*) and releases `1.1.0` and `1.2.0` (PRs #42 and #44) | `README.md`, `docs/` guides (plan, data model, WCAG) and wiki; releases `1.0.0` and `1.1.0` with Git Flow (PRs #39 and #42) |
+
+Initial screen mockups were designed jointly by both members. Based on the Git history: **127 commits** by Daniela and **88 commits** by Niklas, with cross-reviews via Pull Requests on shared screens and features.
 
 ## ✨ Features
 
